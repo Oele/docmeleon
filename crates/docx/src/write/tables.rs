@@ -43,7 +43,8 @@ impl<'a> Writer<'a> {
         if aligned != Alignment::Left {
             put!(out, "<w:jc w:val=\"{}\"/>", alignment(aligned));
         }
-        put!(out, "<w:tblInd w:w=\"{left}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>");
+        let indent = left + if self.layout.has_tables_out() { room(first.padding) } else { 0 };
+        put!(out, "<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>");
         put!(out, "<w:tblCellMar>{}</w:tblCellMar></w:tblPr><w:tblGrid>", sides(first.padding));
         for pair in columns.windows(2) {
             put!(out, "<w:gridCol w:w=\"{}\"/>", pair[1] - pair[0]);

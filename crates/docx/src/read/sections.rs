@@ -10,6 +10,7 @@ use super::Reader;
 use super::events::Events;
 use super::lists::number_kind;
 use super::properties::measure;
+use crate::layout::Layout;
 use crate::names::{Event, Node, Of, Xml, has, is_on, val, val_of};
 
 /// What the numbers of notes look like where nothing is said.
@@ -117,6 +118,7 @@ impl<'p> Reader<'p> {
         document.footnotes = usual_numbers(NoteKind::Footnote);
         document.endnotes = usual_numbers(NoteKind::Endnote);
         let mut parts_words = None;
+        let mut layout = Layout::of(None);
         let mut xml = Xml::new(&self.package.settings);
         while let Some(event) = xml.next() {
             let Event::Start(e) = event else { continue };
@@ -133,14 +135,12 @@ impl<'p> Reader<'p> {
                 }
                 "footnotePr" => document.footnotes = numbers(Some(&node), document.footnotes),
                 "endnotePr" => document.endnotes = numbers(Some(&node), document.endnotes),
-                "compat" => {
-                    let mode = |n: &&Node| n.get("name") == Some("compatibilityMode");
-                    let mode = node.children.iter().find(mode).and_then(|n| val(n)?.trim().parse().ok());
-                    self.is_old = mode.unwrap_or(12) < 15;
-                }
+                "compat" => layout = Layout::of(Some(&node)),
                 _ => {}
             }
         }
+        layout.keep(document);
+        self.has_tables_out = layout.has_tables_out();
         let own = &mut document.default_paras.hyphenation;
         *own = match parts_words {
             Some(true) => Some(own.unwrap_or(true)),
@@ -190,6 +190,7 @@ impl<'p> Reader<'p> {
             .iter()
             .any(|name| node.child(name).is_some_and(|n| is_on(n) && val(n) != Some("lrTb")))
             || val_of(node, "vAlign") == Some("both")
+            || node.child("docGrid").and_then(|n| n.get("type")).is_some_and(|kind| kind != "default")
         {
             self.lose(What::Section, How::Approximated);
         }

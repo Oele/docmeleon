@@ -193,6 +193,50 @@ fn tables() {
 }
 
 #[test]
+fn a_file_of_an_older_word_stays_one() {
+    let table = "<w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>";
+    let mode = |n: u8| {
+        format!(
+            "<w:compat><w:useFELayout/><w:noLeading w:val=\"0\"/><w:spaceForUL/>\
+             <w:compatSetting w:name=\"compatibilityMode\" w:uri=\"x\" w:val=\"{n}\"/></w:compat>"
+        )
+    };
+    for (settings, left, says) in [
+        (
+            mode(14),
+            -115,
+            "<w:compat><w:spaceForUL/><w:useFELayout/><w:compatSetting w:name=\"compatibilityMode\"",
+        ),
+        (mode(15), 0, "<w:compat><w:spaceForUL/><w:useFELayout/>"),
+        // One that does not say it is as Word 2007 made it.
+        (String::new(), -115, "w:val=\"12\"/></w:compat>"),
+    ] {
+        let mut document = open(&package(table, &[("settings", &settings)]), &Limits::default()).unwrap().0;
+        for _ in 0..2 {
+            let Block::Table(table) = &document.sections[0].blocks[0] else { panic!() };
+            assert_eq!(table.rows[0].left, Length::twips(left), "{settings}");
+            let bytes = save(&document, &Limits::default()).unwrap().0;
+            let limits = Limits::default();
+            let part = File::parse(&bytes, &limits).unwrap().part("word/settings.xml", &limits).unwrap();
+            let part = String::from_utf8(part.unwrap()).unwrap();
+            assert!(part.contains(says), "{part}");
+            document = open(&bytes, &limits).unwrap().0;
+        }
+    }
+}
+
+#[test]
+fn a_field_without_an_end() {
+    let mark = |kind: &str| format!("<w:r><w:fldChar w:fldCharType=\"{kind}\"/></w:r>");
+    let begin = mark("begin");
+    let field = format!("{begin}<w:r><w:instrText>QUOTE</w:instrText></w:r>");
+    let body =
+        format!("<w:p>{begin}{field}{}<w:r><w:t>one</w:t></w:r>{}</w:p>", mark("separate"), mark("end"));
+    let (document, losses) = open(&package(&body, &[]), &Limits::default()).unwrap();
+    assert!(document.sections[0].blocks.len() == 1 && !losses.is_empty());
+}
+
+#[test]
 fn fields_and_links() {
     let run = |what: &str| format!("<w:r>{what}</w:r>");
     let mark = |kind: &str| run(&format!("<w:fldChar w:fldCharType=\"{kind}\"/>"));

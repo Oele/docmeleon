@@ -19,6 +19,7 @@ use docmeleon_packing::xml::escape;
 use docmeleon_text::{Document, Info, StyleId};
 
 use crate::File;
+use crate::layout::Layout;
 use crate::read::properties::SIGN_FONTS;
 use lists::{Counts, Numbers};
 use pictures::Media;
@@ -45,6 +46,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
+        layout: Layout::kept(document),
         budget,
         losses: Losses::new(),
         lost,
@@ -71,6 +73,8 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
 
 struct Writer<'a> {
     document: &'a Document,
+    /// How Word is to lay it out.
+    layout: Layout,
     budget: Budget,
     losses: Losses,
     /// What was lost and has not been told yet.

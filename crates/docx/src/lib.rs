@@ -4,6 +4,7 @@
 //! file of a document; both say what was lost.
 
 mod file;
+mod layout;
 mod names;
 mod read;
 mod write;

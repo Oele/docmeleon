@@ -57,7 +57,7 @@ struct Reader<'p> {
     /// The notes by their names in the file, each at its start.
     notes: HashMap<(NoteKind, String), Events<'p>>,
     /// The sides of tables stand out by the room in their cells, as before Word 2013.
-    is_old: bool,
+    has_tables_out: bool,
     /// How wide the text of each section is.
     widths: Vec<Length>,
     /// What the text ends with.
@@ -86,7 +86,7 @@ impl<'p> Reader<'p> {
             lists,
             pictures: Pictures::default(),
             notes: HashMap::new(),
-            is_old: true,
+            has_tables_out: true,
             widths: Vec::new(),
             last_section: None,
             count: 0,

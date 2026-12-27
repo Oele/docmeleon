@@ -146,10 +146,8 @@ impl<'a> Writer<'a> {
                 note_numbers(&mut out, &format!("{name}Pr"), kind, own, &lines);
             }
         }
-        out.push_str(
-            "<w:compat><w:compatSetting w:name=\"compatibilityMode\" \
-             w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>",
-        );
+        self.layout.write(&mut out);
+        out.push_str("</w:settings>");
         out
     }
 }

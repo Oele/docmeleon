@@ -109,7 +109,8 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
         Some(Position::Raised(by)) => half_points(by).clamp(-FARTHEST, FARTHEST),
         _ => 0,
     };
-    if props.position.is_some() {
+    // Of this and `w:vertAlign` only the one that says it: with both, LibreOffice takes the last.
+    if matches!(props.position, Some(Position::Raised(_) | Position::Normal)) {
         put!(out, "<w:position w:val=\"{raised}\"/>");
     }
     if let Some(size) = props.size {
@@ -123,12 +124,13 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
     if let Some(background) = props.background {
         shade(out, background, What::CharacterFormat, lost);
     }
-    if let Some(position) = props.position {
-        let word = match position {
-            Position::Super => "superscript",
-            Position::Sub => "subscript",
-            _ => "baseline",
-        };
+    let word = match props.position {
+        Some(Position::Super) => Some("superscript"),
+        Some(Position::Sub) => Some("subscript"),
+        Some(Position::Normal) => Some("baseline"),
+        Some(Position::Raised(_)) | None => None,
+    };
+    if let Some(word) = word {
         put!(out, "<w:vertAlign w:val=\"{word}\"/>");
     }
     if is_rtl {

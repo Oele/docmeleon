@@ -12,6 +12,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 |---|---|---|---|
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
+| Word 2007 and later (.docx) | yes | yes | [about it](docs/docx.md) |
 | WordPerfect 5.0 and 5.1 | yes | version 5.1 | [about it](docs/wordperfect.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
 

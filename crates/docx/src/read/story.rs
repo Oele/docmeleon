@@ -197,6 +197,10 @@ impl<'p> Reader<'p> {
             self.begin_paragraph()?;
             self.end_paragraph()?;
         }
+        // The text in the instruction of a field without an end shows nowhere.
+        if self.story().fields.iter().any(|field| !field.shows && !field.instruction.trim().is_empty()) {
+            self.lose(What::Field, How::Dropped);
+        }
         let mut story = self.at.stories.pop().unwrap_or_default();
         let mut marks = std::mem::take(&mut story.marks);
         if let Some(last) = last_inlines(&mut story.blocks) {
@@ -503,7 +507,7 @@ impl<'p> Reader<'p> {
         let width = self.story().width;
         let styles = &mut self.sheet.tables;
         let planned =
-            tables::plan(xml.clone(), styles, width, self.is_old, &mut self.lost, &mut self.budget)?;
+            tables::plan(xml.clone(), styles, width, self.has_tables_out, &mut self.lost, &mut self.budget)?;
         self.tell();
         self.end_table();
         self.story().table = Some(OpenTable {

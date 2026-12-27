@@ -272,12 +272,12 @@ struct About {
 }
 
 /// Looks through a table that has just started, up to its end. The text around it is `column` wide. Those of files from before Word
-/// 2013 (`is_old`) stand out at the left by the room in their cells.
+/// 2013 stand out at the left by the room in their cells (`is_out`).
 pub(super) fn plan(
     mut xml: Events,
     styles: &mut TableStyles,
     column: Length,
-    is_old: bool,
+    is_out: bool,
     lost: &mut Lost,
     budget: &mut Budget,
 ) -> Result<Vec<Planned>, Error> {
@@ -320,7 +320,7 @@ pub(super) fn plan(
     let room = [Length::ZERO, ROOM, Length::ZERO, ROOM];
     let room = [0, 1, 2, 3].map(|side| own.room[side].or(style.room[side]).unwrap_or(room[side]));
     let aligned = own.alignment.or(style.alignment);
-    let out = if is_old { room[3] } else { Length::ZERO };
+    let out = if is_out { room[3] } else { Length::ZERO };
     let left = own.indent.or(style.indent).unwrap_or_default() - out;
     let mut planned: Vec<Planned> = Vec::with_capacity(rows.len());
     let mut has_other_room = false;
