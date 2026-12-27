@@ -490,6 +490,15 @@ fn notes_with_a_typed_mark() {
     );
     // In one group: otherwise LibreOffice gives the note a number as well.
     has(rtf, &[r"{\plain\fs24\super*{\footnote"], &[]);
+    // And only the mark: it takes all raised text there as that, and shows it before the note.
+    for (text, written) in [
+        (r"{\super 7, }{\super 8{\footnote{\super 8} d}}", r"\super 7, }{\plain\fs24\super 8{\footnote"),
+        (r"{\super 2}{\super *{\footnote * d}}", r"\super 2}{\plain\fs24\super*{\footnote"),
+        (r"{\super 2, }{\super *{\footnote d}}", r"\super 2, }{\plain\fs24\super*{\footnote"),
+        (r"{\super , {\footnote d}}", r"{\plain\fs24\super, {\footnote"),
+    ] {
+        has(&format!(r"{{\rtf1 {text}}}"), &[written], &[]);
+    }
     // Not if they do not look the same.
     has(r"{\rtf1 {\super *}{\footnote * d}}", &[r"\super*}{\plain\fs24{\footnote"], &[]);
     // Not the number that it would have, or part of another.

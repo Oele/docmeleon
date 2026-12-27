@@ -738,19 +738,20 @@ impl Writer<'_> {
                 self.lose(What::Own, How::Dropped);
             }
             let chars = self.chars_at(&inline.props, style, paragraph);
-            self.out.open();
-            self.out.word("plain");
-            if let Some(number) = style.and_then(|id| self.number_of(id)) {
-                self.out.number("cs", number);
-            }
-            self.chars(&chars, Some(&self.chars_of_styles(style, paragraph)));
+            self.start_piece(&chars, style, paragraph);
             // LibreOffice takes a typed mark for that only if the note is in the same group. Otherwise it adds a number.
             let is_mark_of =
                 |next: &&Inline| is_typed(next) && (next.style, &next.props) == (inline.style, &inline.props);
             if let InlineKind::Text(text) = &inline.kind
                 && let Some(note) = inlines.next_if(is_mark_of)
             {
-                self.text(text, &chars)?;
+                let (before, mark) = text.split_at(self.start_of_mark(text, note));
+                if !before.is_empty() {
+                    self.text(before, &chars)?;
+                    self.out.close();
+                    self.start_piece(&chars, style, paragraph);
+                }
+                self.text(mark, &chars)?;
                 if note.own.iter().any(|own| own.format != NAME) {
                     self.lose(What::Own, How::Dropped);
                 }
@@ -772,6 +773,34 @@ impl Writer<'_> {
         }
         self.leave();
         Ok(())
+    }
+
+    /// Opens a group for a piece of text that looks like this.
+    fn start_piece(&mut self, chars: &CharProps, style: Option<StyleId>, paragraph: Option<StyleId>) {
+        self.out.open();
+        self.out.word("plain");
+        if let Some(number) = style.and_then(|id| self.number_of(id)) {
+            self.out.number("cs", number);
+        }
+        self.chars(chars, Some(&self.chars_of_styles(style, paragraph)));
+    }
+
+    /// Where in the text before a note its typed mark starts. That is the end of the text with which the note begins too,
+    /// or its last word.
+    fn start_of_mark(&self, text: &str, note: &Inline) -> usize {
+        let InlineKind::Note(id) = note.kind else { return 0 };
+        let note = self.document.notes.get(id.0 as usize);
+        let first = match note.and_then(|note| note.blocks.first()) {
+            Some(Block::Paragraph(p)) => p.inlines.iter().find_map(|inline| match &inline.kind {
+                InlineKind::Text(text) if !text.trim().is_empty() => Some(text.trim_start()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        // No mark is longer.
+        let ends = text.char_indices().rev().map_while(|(at, c)| (!c.is_whitespace()).then_some(at)).take(20);
+        let is_repeated = |at: &usize| first.is_some_and(|first| first.starts_with(&text[*at..]));
+        ends.clone().filter(is_repeated).last().or(ends.last()).unwrap_or(0)
     }
 
     /// A note. If its mark is typed, that is the text before it, and it has no number.
