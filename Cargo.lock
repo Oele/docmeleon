@@ -25,6 +25,7 @@ name = "docmeleon"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
+ "docmeleon-docx",
  "docmeleon-macwrite",
  "docmeleon-rtf",
  "docmeleon-testing",
@@ -43,6 +44,16 @@ dependencies = [
 [[package]]
 name = "docmeleon-core"
 version = "0.0.0"
+
+[[package]]
+name = "docmeleon-docx"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
 
 [[package]]
 name = "docmeleon-macwrite"

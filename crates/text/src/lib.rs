@@ -6,9 +6,11 @@
 
 mod absent;
 mod document;
+mod formula;
 mod list;
 mod properties;
 mod style;
+mod word_field;
 
 pub use absent::{Feature, tell_absent};
 pub use document::{
@@ -17,9 +19,11 @@ pub use document::{
     Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Row, RowHeight, Section, SectionStart, Sides,
     Table, VerticalAlign,
 };
+pub use formula::Formula;
 pub use list::{Counter, Item, Label, LabelEnd, LabelPart, Level, List, ListId, NumberKind};
 pub use properties::{
     Alignment, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position, Strike, TabKind, TabLeader,
     TabStop, Underline,
 };
 pub use style::{Style, StyleId, StyleKind};
+pub use word_field::Symbol;

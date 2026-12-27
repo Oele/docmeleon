@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::{Alignment, CharProps, Inline, Own, ParaProps};
+use crate::{Alignment, CharProps, Inline, InlineKind, Own, ParaProps, Underline};
 
 /// Letters go on with two and more of the same: aa, bb, …, but no further than this.
 const MOST_SIGNS: u32 = 40;
@@ -62,6 +62,16 @@ impl Default for Level {
             chars: CharProps::default(),
             paras: ParaProps::default(),
         }
+    }
+}
+
+impl Level {
+    /// How the label looks before a paragraph whose mark at its end says this beyond its style: as the mark, but without a line
+    /// below it, and shown also if the mark is hidden.
+    pub fn label_props(&self, mark: &CharProps) -> CharProps {
+        let plain =
+            CharProps { underline: Some(Underline::None), hidden: Some(false), ..CharProps::default() };
+        self.chars.over(&plain).over(mark)
     }
 }
 
@@ -316,7 +326,26 @@ impl Counter {
         Some(n)
     }
 
-    /// What stands before the last item that was counted of this level, without what is behind it.
+    /// What stands before the item that was counted last, as [`Label::inlines`] has it. `mark` is what the mark at the end of its
+    /// paragraph says.
+    pub fn show(&self, list: &List, item: Item, mark: &CharProps, language: Option<&str>) -> Vec<Inline> {
+        let Some(level) = list.levels.get(usize::from(item.level)) else { return Vec::new() };
+        let mut text = self.label(list, item.list, item.level, language);
+        if level.after == LabelEnd::Space {
+            text.push(' ');
+        }
+        let props = level.label_props(mark);
+        let mut inlines = Vec::new();
+        if !text.is_empty() {
+            inlines.push(Inline { props: props.clone(), ..Inline::text(text) });
+        }
+        if level.after == LabelEnd::Tab {
+            inlines.push(Inline { props, ..Inline::new(InlineKind::Tab) });
+        }
+        inlines
+    }
+
+    /// The text before the last item that was counted of this level, without what is behind it.
     pub fn label(&self, list: &List, id: ListId, level: u8, language: Option<&str>) -> String {
         let Some(of) = list.levels.get(usize::from(level)) else { return String::new() };
         let mut out = String::new();

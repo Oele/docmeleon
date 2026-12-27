@@ -413,6 +413,12 @@ pub enum PictureKind {
     Dib,
     /// WordPerfect's graphics.
     Wpg,
+    /// GIF.
+    Gif,
+    /// TIFF.
+    Tiff,
+    /// SVG.
+    Svg,
 }
 
 /// A picture where it stands.

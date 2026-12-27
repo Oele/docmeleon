@@ -1,0 +1,74 @@
+# .docx
+
+What this library makes of the documents of Word 2007 and later, and of other programs that save such files, and where it had to choose. The sources are in [PROVENANCE.md](../PROVENANCE.md).
+
+## The file
+
+A file is a ZIP package with parts, most of them XML. `is_docx` goes by what is in the package: the main part has to be a document of Word's, by its relation or its type. A template (.dotx) and a file with macros
+(.docm) are the same to it, and the macros stay behind.
+
+`File::parse` keeps the bytes, and `to_bytes` gives the same file. `File::part` gives a part by its name, and `File::from_parts` makes a file of parts. A package that ends too soon gives the parts that are there. Both forms of
+the standard are read, the strict one and the transitional one that Word saves. A file with a password gives `Error::Protected`.
+
+## What is read
+
+| In the file | In the document |
+|---|---|
+| The defaults and the styles for paragraphs and characters | The same, each with what it says itself. The name is the one that Word shows |
+| Properties that a paragraph style and a character style both switch on | Off, as in Word |
+| Fonts of the theme | Their names |
+| A font whose letters are signs | The codes, at U+F000 and up, with the font |
+| Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
+| Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text. A cell that is wider stays so; cells that are one down the page are joined |
+| Fields | Fields, with the result that the file has; links too |
+| Footnotes and endnotes, with their marks | The same. How they are counted holds for the whole document |
+| Headers and footers of sections | The same. A section without one goes on with that of the section before |
+| Pictures in the text and beside it | Pictures in the text, in the size and with the parts cut off that the file says |
+| Text boxes | Paragraphs after the one that they are in. That is told |
+| Changes that were tracked | As if they were accepted. That is told |
+| Formulas | Text on one line: `(a+b)/2`. That is told |
+| How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for this format only |
+| Content controls, smart tags | What is in them |
+
+Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
+
+Left out without a word: marks of spelling and of editing sessions, what is only for the screen, kerning and ligatures, and what the table of fonts says of a font.
+
+Where a file has a thing in two forms, one for newer programs, the reader takes the one that it knows all of.
+
+## What is written
+
+The transitional form, as Word 2013 and later save it. A document that came from a file of an older version stays one for that version, since Word sets some things otherwise there: the sides of tables stand out by the room in
+their cells, and the space above a paragraph counts at the top of a page or not. Any other needs no "compatibility mode". What the document says stays where it says it: a style says what the style says, and text says only what differs. What
+has no place, or has it in another way:
+
+- **Text without a style.** In Word all text has one. If the document has a style by the name of Normal, text without a style gets an empty one, *Without Style*, which this reader takes out again. If it has none, the empty one is Normal.
+- **Names of styles.** Of two with the same name the second gets a number. Capitals make no difference in the names that Word has itself.
+- **Letters in a font of signs,** such as Symbol. Word shows signs for them, so they are written in the font of the document, and that is told.
+- **An item that shows something else than Word would count to** is text with a typed number.
+- **Text in a cell that goes on from the one above it.** Word does not show it, so it goes to the first of these cells. Cells are joined only if they are as wide as each other.
+- **A note in a header or in another note** becomes text below the paragraph, with its mark or a `*`.
+- **A text ends with a paragraph,** also after a table.
+- **Lines** are at most 12 points wide, and lengths at most 22 inches.
+- **Leaders** of tabs are those of Word. One of `=` becomes one of `-`.
+- **Endnotes** cannot be counted anew on each page.
+- **A picture without a size** gets that of its file, or an inch if this library cannot find it there.
+
+Two tables with nothing between them look like one in Word. That is told.
+
+## On what this rests
+
+On 2026-12-27:
+
+- 20,000 random documents written and read back, and all the same but for what stands above; and the same once more after that. Damaged files are read without harm. By themselves the tests take fewer; `DOCMELEON_SEEDS` and
+  `DOCMELEON_FROM` set how many.
+- 10,442 files of others. 73 are none of ours: they have a password, are no .docx, or have no text in them on purpose. Of the other 10,369, 8,051 are read without a loss. The text of all was
+  compared with the text in the file: only what Word does not show either is missing.
+- All 10,369 written and read again: 10,297 are the same, and what differs in the others stands above.
+- 400 random documents and 660 of those files fit the schemas of the standard, part by part.
+- 323 files that are read without a loss, and what this library makes of them, laid out by LibreOffice with one font for all letters: in 274 every word stands in the same place. The others were looked at one by one.
+  In them LibreOffice goes its own way (files without styles, page numbers in a simple field, numbers that go on from another list), a paragraph stands after a last table, or the page has the
+  grid of a Chinese page. That grid was not told as a loss then; it is now.
+- 648 files to the other formats of this library: the same words, but for what those formats have no place for.
+
+Not tested: Word itself.
