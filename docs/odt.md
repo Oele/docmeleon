@@ -1,0 +1,105 @@
+# OpenDocument text
+
+What this library makes of text documents in OpenDocument, the format of LibreOffice and OpenOffice that ISO has as standard 26300, and where it had to choose. The sources are in
+[PROVENANCE.md](../PROVENANCE.md).
+
+## The file
+
+An `.odt` is a ZIP file. The first part in it is `mimetype`, stored as it is, so the kind of document stands at a fixed place. `content.xml` has the text, `styles.xml` the named styles with the pages, headers
+and footers, `meta.xml` the title and the like, `settings.xml` what only the program that wrote it understands, and `META-INF/manifest.xml` the list of parts. Pictures are parts of their own. An `.ott`, a template,
+is the same with another `mimetype`. An `.fodt` is all of it in one XML file, with the pictures as Base64.
+
+`File::parse` takes all of these and keeps every byte. Without a `mimetype` the list of parts, or else the text, says what a file is. `File::parts` takes a file apart and `File::from_parts` makes one. A file with a password gives `Error::Protected`. Spreadsheets
+and drawings, which have the same packing, are no text documents and are refused.
+
+## What is read
+
+| In the file | In the document |
+|---|---|
+| Common styles for paragraphs and text, default styles | Styles, with what they are based on, the next one and the outline level; the document's defaults |
+| Automatic styles | Nothing by themselves: what they say goes to the text that has them |
+| `text:p`, `text:h` | Paragraphs. The level of a heading is the paragraph's own if its style has another |
+| An empty paragraph with an empty `text:span` | The mark at its end looks like the span, for the empty line is as high as that |
+| Percents for sizes and margins | Worked out from the style below |
+| Page breaks, master pages and page layouts | Sections, with paper, margins, columns, headers and footers, the first number and the kind of numbers |
+| A master page that is followed by another | A first page that differs; two that follow each other in turn are right and left pages |
+| `text:section` with columns | A section that goes on on the same page |
+| Lists, numbers of headings, `text:numbered-paragraph` | The list, the level, and a start of its own where the number is not the next one; the label as it is shown |
+| Footnotes and endnotes, with how they are numbered | The same. A note with a label of its own keeps it |
+| `text:page-number`, `date`, `time`, `title`, … | Fields, with the result that the file has |
+| `text:a`, bookmarks, references to them | Links and bookmarks |
+| Tables, in each other too | Tables with joined cells, lines, shades and heading rows. A row or cell that the file has once for many becomes many |
+| Pictures: PNG, JPEG, GIF, TIFF, SVG, BMP, PICT, WMF, EMF, WPG | Pictures in the line, with the size at which they are shown and what is cut off |
+| `text:line-break`, `text:s`, `text:tab` | A new line, spaces and a tab. White space in the XML is one space, as the standard has it |
+
+Told as a loss, but with their words kept:
+
+- text in frames and shapes, which comes after the paragraph that the frame hangs on;
+- pictures beside or behind the text, or higher or lower in the line, which come to stand on the line;
+- tables of contents and other indexes, which are the text that they were when they were made last;
+- fields that the document has no word for, which are what they show;
+- formulas, which are the letters in them, one after the other;
+- labels that are pictures, which become a dot.
+
+Left out, and told: comments, tracked changes (what was put in is there, what was taken out is not), other embedded documents, forms, line numbers in the margin, properties that the user made, and text in cells that are covered by others.
+The document has one room for a row's cells, at the left and right only, so a cell with other room, such as above and below its text, is told. A row or cell with a note that the file has once for many has the note
+once, and that is told too.
+
+Of two pictures in one frame that show the same, the first is read that is not SVG: few formats have a place for that.
+
+Left out without a word: what programs have for themselves, such as where the cursor was.
+
+## What is written
+
+An `.odt` of version 1.3, with nothing in it that the standard does not have but one attribute of LibreOffice's: how the numbers in a label are put together, where the standard cannot say it. Other programs then see the label with dots
+between its numbers.
+
+- A paragraph or a stretch of text that says something itself gets an automatic style. The same looks have one style.
+- A page can only end between paragraphs. A page break in a paragraph parts it, and one in a cell or a note becomes a new line. Both are told.
+- A document that has footnotes gets the styles that LibreOffice looks for by name, such as "Footnote anchor". It does not look at the names that the standard says to look at.
+- A label has its font, size and colour from a style that is called "Label" and a number, since LibreOffice does not look at what the list itself says of them. After reading such a file again these styles are in the document.
+- Where only the first page has a header, the others get an empty one, and the other way round.
+- Lines between paragraphs in one frame become lines around each of them. Tab stops that draw a line are left out. Both are told.
+- Fields that OpenDocument has not become the text that they show, and so do fields in which more than plain text stands.
+
+A file from LibreOffice has a hundred or so settings that decide where its lines and pages end. The document keeps those that are a yes or no, with whether letters stand closer in pairs, as `own` data named "layout", and they go back into the next
+`.odt`. Other formats have no place for them, and tell so. A document from elsewhere gets those that LibreOffice itself gives to
+the documents of other word processors. Without any, it takes a file for one of OpenOffice 1 and has other heights of lines, other numbers and other places for pictures.
+
+## Where programs differ
+
+This is of LibreOffice 26.2, the only one that was tried.
+
+- **Tab stops** count from the paragraph's margin, unless a setting says that they count from the edge of the page's text. The document always has the second. The stops that all paragraphs have follow the setting, so a document from elsewhere is written with the second.
+- **Small capitals and capitals** are two properties in the standard and one in LibreOffice, where the last word counts. The writer says last what both come to.
+- **The room above and below a paragraph,** and whether there is none between two of the same style, are three properties in the standard and one in LibreOffice: what a style does not say is nothing there, and not what
+  the style below it says. The writer says all three as soon as one is said.
+- **A page that says no margins** has 2 cm in LibreOffice, and so here.
+- **What stands before and after the sign of an item** is not shown, so it is not read.
+- **Rows with text that the file has once for many** are shown once by LibreOffice. This reader follows the standard, and repeats them.
+- **The height of a header** has the room below it in it.
+- **Where a list goes on** in a later `text:list`, the file says so by the other one's name. Without that it begins again. An item that only has a list in it, and no paragraph, does not count.
+- **The number of the first note** is one less in the file.
+- **A link** has its look from a style in the file only if that is a common one.
+- **Columns with room at both sides**, as some converters write them, keep their widths, but the document has no room at the left of the first. They start a few points further to the left, and that is told.
+
+## On what this rests
+
+On 2026-12-27:
+
+- 30,000 random documents written and read back, and all the same but for what stands above. As many with anything in them that a document can have: no letter was lost without a word. As many damaged files are read without
+  harm. By themselves the tests take fewer; `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
+- 851 files of others. 846 are read, 4 have a password, and 1 is no such file. Written and read again, 781 are the same. In the others these differ: a header that is empty where a page had none, cells without a width, the styles of
+  labels, links in links, the order of lists, and a cut of a picture by less than a point.
+- 279 files that LibreOffice made of old documents. All are read; written and read again, 266 are the same. In the others these differ: widths of columns by less than a twip, and the styles of the numbers of notes.
+- What this library wrote of 600 random documents and of all those files fits the schemas of the standard, part by part, but for the one attribute named above. One file has links to `http://` and nothing more, which is no address by the
+  standard; they are kept as they are.
+- How LibreOffice lays out a file and what this library makes of it, word by word. This was done while the library was being made, and not again after the last repairs, most of which came from it. Of the 279 files every word stands in the
+  same place in 198. Of 805 files of others that is so in 172, from before those repairs: numbers of headings, margins that a file does not say, and the room between paragraphs were wrong then. The rest
+  was looked at in part: pictures and frames beside the text, room in cells, and columns with room at their left.
+- 216 RTF files, as they are and as `.odt` by this library, laid out by LibreOffice: every word in the same place in 5. LibreOffice sets letters closer in pairs in RTF by itself. With that on in both, and the same documents written as RTF by this
+  library, it is 69. Why the others differ was not looked into.
+
+Not tested: Word, OpenOffice, Google Docs and every other program but LibreOffice; and whether colours, lines and shades look the same, for only the places of words were compared.
+
+Still open: the kind of a font (with or without serifs) is not kept, so a program without that font may take another one than before; whether letters stand closer in pairs is kept for the whole document and not for each style; a formula is its letters only.
