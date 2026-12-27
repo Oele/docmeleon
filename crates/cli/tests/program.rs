@@ -1,0 +1,55 @@
+//! The program as a whole.
+
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+fn run(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_docmeleon")).args(args).output().unwrap()
+}
+
+fn folder(name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn converts_and_never_over_a_file() {
+    let folder = folder("converts");
+    let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
+    std::fs::write(path("a.rtf"), br"{\rtf1 one\tab two{\*\bkmkstart x}\par three}").unwrap();
+
+    let done = run(&["--text", &path("a.rtf")]);
+    assert_eq!((done.status.code(), &done.stdout[..]), (Some(0), &b"one\ttwo\nthree\n"[..]));
+    assert!(String::from_utf8(done.stderr).unwrap().starts_with("bookmark: left out, 1 ×"));
+
+    assert_eq!(run(&[&path("a.rtf"), &path("b.rtf")]).status.code(), Some(0));
+    assert_eq!(run(&["--text", &path("b.rtf")]).stdout, b"one\ttwo\nthree\n");
+    let was = std::fs::read(path("a.rtf")).unwrap();
+    assert_eq!(run(&[&path("b.rtf"), &path("a.rtf")]).status.code(), Some(1));
+    assert_eq!(std::fs::read(path("a.rtf")).unwrap(), was);
+
+    let about = run(&[&path("b.rtf")]);
+    assert!(String::from_utf8(about.stdout).unwrap().contains("1 section, 2 paragraphs, 0 styles"));
+}
+
+#[test]
+fn says_what_is_wrong() {
+    let folder = folder("wrong");
+    let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
+    std::fs::write(path("a.txt"), "no document").unwrap();
+    for (args, status) in [
+        (vec![], 2),
+        (vec!["--what".to_owned()], 2),
+        (vec![path("not there")], 1),
+        (vec![path("a.txt")], 1),
+        (vec![path("a.txt"), path("b.xyz")], 1),
+    ] {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let done = run(&args);
+        assert_eq!(done.status.code(), Some(status), "{args:?}");
+        assert!(done.stdout.is_empty() && !done.stderr.is_empty(), "{args:?}");
+    }
+    assert_eq!(run(&["--formats"]).stdout, b"rtf   Rich Text Format\n");
+}

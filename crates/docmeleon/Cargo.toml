@@ -1,0 +1,20 @@
+[package]
+name = "docmeleon"
+description = "Reads and writes the documents of word processors, old ones first"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["rtf"]
+# Rich Text Format.
+rtf = ["dep:docmeleon-rtf"]
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-rtf = { workspace = true, optional = true }
+docmeleon-text.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,162 @@
+//! Reads and writes the documents of word processors.
+//!
+//! [`open`] finds out by itself what format a file is in, and gives the document with a list of what the file has and the
+//! document has not. [`save`] writes a document in a format, with a list of what that format has no place for. Nothing is
+//! lost without a word.
+//!
+//! ```
+//! # #[cfg(feature = "rtf")] {
+//! use docmeleon::{Format, Limits, open, save};
+//!
+//! let opened = open(br"{\rtf1 Hello, {\b world}!\par}", &Limits::default())?;
+//! assert_eq!(opened.format, Format::Rtf);
+//! assert!(opened.losses.is_empty());
+//! let saved = save(&opened.document, Format::Rtf, &Limits::default())?;
+//! assert!(saved.data.starts_with(b"{\\rtf1"));
+//! # }
+//! # Ok::<(), docmeleon::Error>(())
+//! ```
+//!
+//! Each format is a feature of this package, and all are on unless that is changed.
+
+pub use docmeleon_core as core;
+pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "rtf")]
+pub use docmeleon_rtf as rtf;
+pub use docmeleon_text as text;
+pub use docmeleon_text::Document;
+
+/// The formats this library knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Format {
+    /// Rich Text Format, of all versions.
+    #[cfg(feature = "rtf")]
+    Rtf,
+}
+
+/// How sure it is that a file is in a format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Match {
+    /// It is not.
+    No,
+    /// It may be, and nothing in it is against it. The format has no mark of its own.
+    Maybe,
+    /// It says so itself.
+    Sure,
+}
+
+impl Format {
+    /// All formats that are on.
+    pub const ALL: &[Format] = &[
+        #[cfg(feature = "rtf")]
+        Format::Rtf,
+    ];
+
+    /// The name to call it by.
+    pub fn name(self) -> &'static str {
+        match self {
+            #[cfg(feature = "rtf")]
+            Format::Rtf => "Rich Text Format",
+        }
+    }
+
+    /// How the names of its files end. It never decides what a file is.
+    pub fn extension(self) -> &'static str {
+        match self {
+            #[cfg(feature = "rtf")]
+            Format::Rtf => "rtf",
+        }
+    }
+
+    /// Whether a file is in this format, by its bytes.
+    pub fn matches(self, data: &[u8]) -> Match {
+        // Not used if every format is off.
+        let _ = data;
+        match self {
+            #[cfg(feature = "rtf")]
+            Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
+            #[cfg(feature = "rtf")]
+            Format::Rtf => Match::No,
+        }
+    }
+}
+
+/// The formats a file may be in, the surest only: more than one if they are equal, and none if it is not known.
+pub fn recognise(data: &[u8]) -> (Match, Vec<Format>) {
+    let all = || Format::ALL.iter().map(|&format| (format.matches(data), format));
+    let best = all().map(|(sure, _)| sure).max().unwrap_or(Match::No);
+    let formats = all().filter(|&(sure, _)| sure == best && sure != Match::No).map(|(_, format)| format);
+    (best, formats.collect())
+}
+
+/// A document that was opened.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Opened {
+    /// What it was in.
+    pub format: Format,
+    /// The document.
+    pub document: Document,
+    /// What the file has and the document has not.
+    pub losses: Losses,
+}
+
+/// A document that was saved.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Saved {
+    /// The bytes of the file.
+    pub data: Vec<u8>,
+    /// What the document has and the file has not.
+    pub losses: Losses,
+}
+
+/// Opens a file of a format that is found out. Of formats that are equally likely, the first that can read it.
+pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
+    let mut error = Error::NotThisFormat;
+    for format in recognise(data).1 {
+        match open_as(data, format, limits) {
+            Ok(opened) => return Ok(opened),
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
+}
+
+/// Opens a file as one of a format.
+pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
+    let _ = (data, limits);
+    match format {
+        #[cfg(feature = "rtf")]
+        Format::Rtf => {
+            let (document, losses) = docmeleon_rtf::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+    }
+}
+
+/// Saves a document in a format.
+pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Saved, Error> {
+    let _ = (document, limits);
+    match format {
+        #[cfg(feature = "rtf")]
+        Format::Rtf => {
+            let (data, losses) = docmeleon_rtf::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+    }
+}
+
+#[cfg(all(test, feature = "rtf"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_known_by_their_bytes() {
+        assert_eq!(recognise(b"{\\rtf1 a}"), (Match::Sure, vec![Format::Rtf]));
+        assert_eq!(recognise(b"{\\pard a}"), (Match::No, vec![]));
+        assert_eq!(recognise(b""), (Match::No, vec![]));
+        assert_eq!(open(b"plain text", &Limits::default()), Err(Error::NotThisFormat));
+    }
+}
