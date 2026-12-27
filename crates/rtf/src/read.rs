@@ -295,7 +295,6 @@ impl Reader {
     fn open(&mut self) -> Result<(), Error> {
         self.skip = 0;
         self.budget.depth(self.stack.len() + 1)?;
-        self.budget.work(self.state.para.tabs.len())?;
         self.stack.push(self.state.clone());
         self.state.end = End::Nothing;
         self.is_opened = true;

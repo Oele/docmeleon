@@ -50,7 +50,8 @@ enum Letters {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Para {
     said: ParaProps,
-    pub(super) tabs: Vec<TabStop>,
+    /// Groups in each other have the same until one says more.
+    tabs: Arc<Vec<TabStop>>,
     /// What is said of the next tab stop.
     tab: TabStop,
     spacing: Option<i32>,
@@ -96,7 +97,7 @@ impl Para {
     }
 
     pub(super) fn props(&self) -> ParaProps {
-        let mut tabs = self.tabs.clone();
+        let mut tabs = self.tabs.to_vec();
         tabs.sort_by_key(|tab| tab.position);
         tabs.dedup_by_key(|tab| tab.position);
         let line_spacing = self.spacing.map(|n| match n {
@@ -391,8 +392,13 @@ impl Reader {
             "tx" | "tb" => {
                 let tab = std::mem::take(&mut para.tab);
                 let kind = if name == "tb" { TabKind::Bar } else { tab.kind };
-                para.tabs.push(TabStop { position: length, kind, ..tab });
+                if Arc::strong_count(&para.tabs) > 1 {
+                    // It becomes a copy.
+                    self.budget.memory(size_of_val(&para.tabs[..]))?;
+                    self.budget.work(para.tabs.len())?;
+                }
                 self.budget.memory(2 * size_of::<TabStop>())?;
+                Arc::make_mut(&mut para.tabs).push(TabStop { position: length, kind, ..tab });
             }
             "brdrt" | "brdrb" | "brdrl" | "brdrr" | "box" | "brdrbtw" | "brdrbar" => {
                 self.edge = Edge::Paragraph;
