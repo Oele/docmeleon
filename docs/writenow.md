@@ -64,7 +64,8 @@ Lengths are rounded to points, which is not counted as a loss.
 Where WriteNow fails or loses text, the writer keeps away from it:
 
 - Text that is kept on one page and is higher than that is printed beyond the paper, or stops WriteNow. It is not kept.
-- WriteNow has a table on one page, with the paragraph after it, and lines below the page's end are gone. A table that is higher becomes several, one below the other.
+- WriteNow has a table on one page, with the paragraph after it, and lines below the page's end are gone. A table that is higher becomes several, one below the other. The first of them is
+  as high as there is room for on the page, by the writer's estimate, so that a heading above it does not stand alone.
 - A row ends where the text of its cells does, and WriteNow does not make it higher when it opens the file. So rows are written with some room to spare.
 
 WriteNow's header starts at the top of the paper and its footer at the top of its room. Empty lines bring them where the document has them.
@@ -79,7 +80,7 @@ If the page is still as it was read, WriteNow's own page and print record are wr
 
 ## What is written for WriteNow 2.2
 
-The same, with less. All of it is told, but for the last two:
+The same, with less. All of it is told, but for the last three:
 
 - Styles are gone: text has the look that they gave it. So are colours and lines through text, and every line below text is a single one.
 - A table is lines with tabs where its cells begin.
@@ -89,6 +90,8 @@ The same, with less. All of it is told, but for the last two:
 - A paragraph has two bytes for its length. One of more than about 51,000 letters is parted, and a picture of more than 64 KB is left out, since it stands in a paragraph. A header or a note that is longer, or
   a file of more than 16 MB, is an error.
 - A header is as high as its text there, and so is the room for it. An empty line below its text fills that room, so that the text of the page starts where it should.
+- WriteNow 4 forgets how the first paragraph of a file's first header looks, so where there is room above the header that paragraph is an empty one of WriteNow's own height. Without that room the first line of the header
+  is in the middle and 16 points high there.
 - The text is cut into blocks of some 500 letters, as WriteNow 4 cuts a long one, which is not to be seen.
 
 What WriteThen leaves for characters and spaces is there as well.
@@ -119,7 +122,14 @@ And of files for WriteNow 2.2:
 
 In WriteNow 4.0.2 itself, on an emulated Macintosh, WriteThen's agent tried 21 documents that this library wrote, with all that is named above. WriteNow opened and saved all of them without a message.
 What it saved has the same content when it is read here: text, looks, styles, notes, tables, pictures and headers. A WriteNow document keeps the characters and the spaces of its own records as described.
-Three faults were seen and are mended since: the two that are named above, and a header that came a page too early. A fourth was seen here in what WriteNow had saved: a paragraph that is in a document more than
-once did not get its characters back.
+Three faults were seen, and a fourth here in what WriteNow had saved: a paragraph that is in a document more than once did not get its characters back. All are mended.
 
-Not tested: what was mended, in WriteNow again; WriteNow 2.2, and whether it opens what is written for it; Zapf Dingbats, which that Macintosh did not have; other printers than a LaserWriter.
+In a second round WriteNow opened all 21 again, and the same 21 written for version 2.2, without a message and with all their text. The three faults were gone on the screen, in Print Preview, on paper and after Save.
+What was left there:
+
+- A heading stood alone above a long table, and in version 2.2 the first header stood 20 points too high. Both are mended since, as said above.
+- Some rows are up to two lines higher than their text needs, and text after a leader stands 1 to 3 points further right than without one.
+- What WriteNow 4 makes of a file of version 2.2 has no characters or spaces of WriteThen's records any more, and no height for header and footer but that of their text.
+- In lines that stand for a table's rows, a cell with more text than fits before the next tab runs on, and the cells after it follow behind it.
+
+Not tested: those two repairs, in WriteNow again; WriteNow 2.2 itself; Zapf Dingbats, which that Macintosh did not have; other printers than a LaserWriter.

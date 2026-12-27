@@ -10,6 +10,9 @@ use crate::read::{RECORD, SETUP};
 #[derive(Clone, Default)]
 pub(super) struct Bands<'a>([[Option<&'a [Block]>; 2]; 2]);
 
+/// So high is a line of which nothing is said.
+const PLAIN_LINE: i64 = 16;
+
 fn is_same(a: Option<&[Block]>, b: Option<&[Block]>) -> bool {
     match (a, b) {
         // Most are the very same, and one can be long.
@@ -156,7 +159,14 @@ impl<'a> Writer<'a> {
         if away >= 4 {
             self.lose_all(What::Header, How::Approximated);
             let away = if self.is_old { away } else { away.min(1000) };
-            let mut empty = self.empty_lines(away, look, &ruler);
+            let mut empty = Vec::new();
+            let mut left = away;
+            if self.is_old && !is_footer && away >= 2 * PLAIN_LINE {
+                // WriteNow 4 forgets how the first paragraph of a file's first header looks, so it gets one that has no look.
+                empty.push(Item::Letters(b"\r".to_vec()));
+                left -= PLAIN_LINE;
+            }
+            empty.extend(self.empty_lines(left, look, &ruler));
             // What comes after it has its own look, or it is that of a file's first text.
             empty.extend(std::mem::take(&mut text.items));
             text.items = empty;

@@ -391,6 +391,27 @@ fn a_table_higher_than_a_page_is_parted() {
 }
 
 #[test]
+fn a_long_table_starts_below_the_text_above_it() {
+    let heights = |above: usize| {
+        let rows = (0..100).map(|n| row(&[&format!("{n}"), "x"])).collect();
+        let mut document = document((0..above).map(|_| paragraph("above")).collect());
+        document.sections[0].blocks.push(Block::Table(Table { rows }));
+        let mut heights = Vec::new();
+        written(&document, |parts| {
+            assert!(!parts.main[0].keep);
+            heights = parts.main[1..].iter().filter(|text| text.keep).map(|text| text.height).collect();
+        });
+        heights
+    };
+    let (few, many) = (heights(1), heights(20));
+    // WriteNow has each part on one page. The first is as high as there is room for on this one, and the next is as always.
+    assert!(few[0] > many[0] + 200 && many[0] > 100, "{few:?} {many:?}");
+    assert_eq!(few[1], many[1]);
+    // Where no row fits on the page any more, the first part is not less high for it.
+    assert_eq!(heights(200)[0], many[1]);
+}
+
+#[test]
 fn a_table_in_a_cell_becomes_lines() {
     let mut outer = row(&["out"]);
     let inner = Table { rows: vec![row(&["a", "b"]), row(&["c", "d"])] };

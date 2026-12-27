@@ -91,6 +91,15 @@ impl<'a> Writer<'a> {
         for cell in &cells {
             is_free[cell.rows[0] + 1..=cell.rows[1]].fill(false);
         }
+        // The first part goes where there is still room on the page, if a row fits there.
+        let all: i64 = heights.iter().sum();
+        let rest = if self.out.start == Start::Below { most - self.out.used } else { most };
+        let mut down = 0;
+        let fits = (1..table.len()).find(|&r| {
+            down += heights[r - 1];
+            is_free[r]
+        });
+        let mut limit = if all > most && fits.is_some() && down <= rest { rest } else { most };
         let mut parts = vec![0];
         let (mut high, mut since, mut last_free) = (0, 0, 0);
         for (r, height) in heights.iter().enumerate() {
@@ -98,7 +107,8 @@ impl<'a> Writer<'a> {
                 last_free = r;
             }
             high += height;
-            if self.out.kind == Kind::Main && high > most && last_free > since {
+            if self.out.kind == Kind::Main && high > limit && last_free > since {
+                limit = most;
                 parts.push(last_free);
                 since = last_free;
                 high = heights[since..=r].iter().sum();

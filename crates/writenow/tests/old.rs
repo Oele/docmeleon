@@ -181,6 +181,25 @@ fn headers_make_room_for_the_text() {
 }
 
 #[test]
+fn the_first_line_of_the_first_header_has_no_look() {
+    let band = |text: &str| Some(vec![Block::Paragraph(paragraph(text))]);
+    let mut document = document(vec![paragraph("a")]);
+    let section = &mut document.sections[0];
+    section.page.margins.top = Length::points(144);
+    section.page.header = Length::points(36);
+    section.headers = Bands { other: band("header"), ..Bands::default() };
+    written(&document, |_, parts| {
+        // WriteNow 4 forgets it, and gives the line 16 points; the next one makes up the rest.
+        let rulers = parts.bands[0].items.iter().filter_map(|item| match item {
+            Item::Ruler(ruler) => Some((ruler.spacing, ruler.fixed)),
+            _ => None,
+        });
+        assert_eq!(rulers.take(2).collect::<Vec<_>>(), [(16, false), (20, true)]);
+        assert!(words(&parts.bands[0]).starts_with("\\r\\rheader\\r"), "{}", words(&parts.bands[0]));
+    });
+}
+
+#[test]
 fn a_long_text_is_in_blocks() {
     let kept = ParaProps { keep_together: Some(true), ..ParaProps::default() };
     let line = "word ".repeat(20);
