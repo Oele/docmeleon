@@ -27,10 +27,12 @@ dependencies = [
  "docmeleon-core",
  "docmeleon-docx",
  "docmeleon-macwrite",
+ "docmeleon-odt",
  "docmeleon-rtf",
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-wordperfect",
+ "docmeleon-write",
  "docmeleon-writenow",
 ]
 
@@ -77,6 +79,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-odt"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-packing"
 version = "0.0.0"
 dependencies = [
@@ -113,6 +125,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-wordperfect"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-write"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

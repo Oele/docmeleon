@@ -1,17 +1,20 @@
 //! What control words say of characters, paragraphs, rows and pages.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Color, Error, How, Length, Unit, What};
 use docmeleon_packing::language;
 use docmeleon_text::{
-    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Columns, LineSpacing, Lines, Page,
-    ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind, TabLeader, TabStop,
-    Underline, VerticalAlign,
+    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Column, Columns, LineSpacing, Lines,
+    NumberKind, Own, Page, ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind,
+    TabLeader, TabStop, Underline, VerticalAlign,
 };
 
 use super::story::RowProps;
 use super::{Dest, Reader};
+use crate::kept::{self, Kept};
+use crate::numbers;
 
 /// How characters look, as far as the file has said it since the last `\plain`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -22,34 +25,107 @@ pub(super) struct Chars {
     pub(super) style: Option<i32>,
     /// It was taken out of the text while changes were tracked.
     pub(super) is_deleted: bool,
+    /// Superscript or subscript, or neither.
+    script: Option<Position>,
+    /// How far it is raised. RTF says it beside the other, and what says one leaves the other as it is.
+    raised: Option<Length>,
+}
+
+/// Which font holds for which letters, as far as the file has said it since the last `\plain`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Fonts {
+    /// The one for the letters of ASCII.
+    low: Option<i32>,
+    /// The text counts as that of East Asia, and has its font from an `\f` that is only for that.
+    is_double: bool,
+    /// What the font is for that is named next.
+    next: Letters,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Letters {
+    #[default]
+    All,
+    Low,
+    High,
+    Double,
 }
 
 /// How paragraphs stand, as far as the file has said it since the last `\pard`.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Para {
     said: ParaProps,
-    pub(super) tabs: Vec<TabStop>,
+    /// Groups in each other have the same until one says more.
+    tabs: Arc<Vec<TabStop>>,
     /// What is said of the next tab stop.
     tab: TabStop,
     spacing: Option<i32>,
     is_multiple: bool,
     pub(super) style: Option<i32>,
+    /// Which list it is an item of, and of which level.
+    pub(super) list: Option<i32>,
+    pub(super) level: Option<i32>,
     pub(super) in_table: bool,
     pub(super) nesting: usize,
+    /// Where it stands, if that is not in the flow of the text.
+    frame: Kept,
+    /// The lines around it.
+    borders: Kept,
+    /// What is behind it.
+    shading: Kept,
+    /// The room above and below it is up to the program.
+    auto: [Option<bool>; 2],
 }
 
 impl Para {
+    /// Whether it says something of what is kept by this key, be it that there is none.
+    pub(super) fn says(&self, key: &str) -> bool {
+        (key == kept::FRAME.key && !self.frame.is_empty())
+            || (key == kept::BORDERS.key && !self.borders.is_empty())
+            || (key == kept::SHADING.key && !self.shading.is_empty())
+            || (key == kept::SPACING.key && self.auto != [None; 2])
+    }
+
+    /// What it says that only RTF has.
+    pub(super) fn own(&self) -> Vec<Own> {
+        let mut spacing = Kept::default();
+        for (word, length, is_auto) in
+            [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
+        {
+            if is_auto == Some(true) {
+                spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
+            }
+        }
+        // The model has what it can say.
+        let (borders, shading) = (self.borders.lines().colored(), self.shading.colored());
+        let rest = |kept: Kept, is_all: bool| if is_all { Kept::default() } else { kept };
+        let all = [
+            (&self.frame, &kept::FRAME),
+            (&rest(borders, self.borders.borders().1), &kept::BORDERS),
+            (&rest(shading, self.shading.background().1), &kept::SHADING),
+            (&spacing, &kept::SPACING),
+        ];
+        all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
+    }
+
     pub(super) fn props(&self) -> ParaProps {
-        let mut tabs = self.tabs.clone();
+        let mut tabs = self.tabs.to_vec();
         tabs.sort_by_key(|tab| tab.position);
         tabs.dedup_by_key(|tab| tab.position);
         let line_spacing = self.spacing.map(|n| match n {
             0 => LineSpacing::default(),
-            n if self.is_multiple => LineSpacing::Multiple(Lines::new(n.unsigned_abs(), 240)),
+            // A number that is too large for it would come back as another. This is some 200,000 lines.
+            n if self.is_multiple => LineSpacing::Multiple(Lines::new(n.unsigned_abs().min(50_000_000), 240)),
             1.. => LineSpacing::AtLeast(Length::twips(n.into())),
             n => LineSpacing::Exactly(-Length::twips(n.into())),
         });
-        ParaProps { tabs: (!tabs.is_empty()).then_some(tabs), line_spacing, ..self.said.clone() }
+        ParaProps {
+            tabs: (!tabs.is_empty()).then_some(tabs),
+            line_spacing,
+            borders: (!self.borders.is_empty()).then(|| self.borders.borders().0),
+            background: (!self.shading.is_empty()).then(|| self.shading.background().0),
+            ..self.said.clone()
+        }
     }
 }
 
@@ -57,6 +133,8 @@ impl Para {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Edge {
     None,
+    /// Of the paragraph, which keeps for itself which one.
+    Paragraph,
     Top,
     Right,
     Bottom,
@@ -64,7 +142,7 @@ pub(super) enum Edge {
 }
 
 /// What a file says of pages.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct SectionProps {
     start: Option<SectionStart>,
     width: Option<Length>,
@@ -79,12 +157,55 @@ pub(super) struct SectionProps {
     columns: Option<u16>,
     gap: Option<Length>,
     line: bool,
+    align: VerticalAlign,
+    page_numbers: NumberKind,
     is_titled: bool,
     first_page: Option<u32>,
     pub(super) restart: Option<()>,
+    /// What the model has no place for.
+    pub(super) kept: Kept,
+    /// What is said of its columns by their numbers: how wide each is, and the room after it.
+    widths: BTreeMap<i32, [Option<i32>; 2]>,
+    /// The column that is spoken of.
+    column: Option<i32>,
 }
 
+/// Word has at most 45 columns on a page.
+const MOST_COLUMNS: i32 = 100;
+
 impl SectionProps {
+    /// The memory that this takes, and once more in the document.
+    pub(super) fn size(&self) -> usize {
+        2 * 64 * (self.widths.len() + self.kept.iter().count())
+    }
+
+    /// Whether some columns have widths of their own, but not all that there are. One column is as wide as the page.
+    pub(super) fn has_lost_widths(&self) -> bool {
+        self.count() > 1 && !self.widths.is_empty() && !self.has_widths()
+    }
+
+    fn has_widths(&self) -> bool {
+        self.count() > 1
+            && (1..=self.count()).all(|n| self.widths.get(&n).is_some_and(|column| column[0].is_some()))
+    }
+
+    /// The columns, if they are not all as wide.
+    fn uneven(&self, gap: Length) -> Vec<Column> {
+        if !self.has_widths() {
+            return Vec::new();
+        }
+        let twips = |n: i32| Length::twips(n.into());
+        let columns = self.widths.range(1..=self.count()).map(|(&n, [width, room])| Column {
+            width: width.map_or(Length::ZERO, twips),
+            gap: if n == self.count() { Length::ZERO } else { room.map_or(gap, twips) },
+        });
+        columns.collect()
+    }
+
+    fn count(&self) -> i32 {
+        self.columns.unwrap_or(1).max(1).into()
+    }
+
     /// The section, where `document` holds for what is not said.
     pub(super) fn section(&self, document: &SectionProps) -> Section {
         let twips = |n| Length::twips(n);
@@ -101,13 +222,22 @@ impl SectionProps {
             header: self.header.unwrap_or(twips(720)),
             footer: self.footer.unwrap_or(twips(720)),
         };
-        let columns = Columns {
-            count: self.columns.unwrap_or(1).max(1),
-            gap: self.gap.unwrap_or(twips(720)),
-            line: self.line,
-            uneven: Vec::new(),
-        };
+        let gap = self.gap.unwrap_or(twips(720));
+        let columns = Columns { count: self.count() as u16, gap, line: self.line, uneven: self.uneven(gap) };
+        let mut kept = self.kept.clone();
+        // Words that say nothing without another.
+        let (has_lines, has_grid) =
+            (kept.has("linemod"), kept.iter().any(|(word, _)| word.starts_with("sectspecify")));
+        let has_heading = kept.has("pgnhn");
+        kept.retain(|word| match word {
+            "linex" | "linestarts" | "linerestart" | "lineppage" => has_lines,
+            "sectexpand" | "sectlinegrid" => has_grid,
+            _ => has_heading || !word.starts_with("pgnhns"),
+        });
         Section {
+            own: (!kept.is_empty()).then(|| kept.own(&kept::SECTION)).into_iter().collect(),
+            align: self.align,
+            page_numbers: self.page_numbers,
             start: self.start.unwrap_or_default(),
             page,
             columns,
@@ -124,24 +254,66 @@ impl Reader {
         color.unwrap_or_default()
     }
 
+    pub(super) fn font_name(&self, number: i32) -> Option<Arc<str>> {
+        self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty())
+    }
+
+    /// How this text looks. Latin letters may have a font of their own: in text that counts as that of East Asia, and
+    /// where no font is said of all letters.
+    pub(super) fn chars_of(&self, text: &str) -> Chars {
+        let mut chars = self.state.chars.clone();
+        let Fonts { low: Some(low), is_double, .. } = self.state.fonts else { return chars };
+        if (is_double || chars.font.is_none())
+            && !text.contains(|c| c >= '\u{2e80}')
+            && let Some(name) = self.font_name(low)
+        {
+            (chars.font, chars.props.font) = (Some(low), Some(name));
+        }
+        chars
+    }
+
+    /// Takes what a word says of how high characters stand.
+    fn place_chars(&mut self, script: Option<Position>, raised: Option<Length>) {
+        let chars = &mut self.state.chars;
+        (chars.script, chars.raised) = (script.or(chars.script), raised.or(chars.raised));
+        let is_script = matches!(chars.script, Some(Position::Super | Position::Sub));
+        chars.props.position = match chars.raised.filter(|&by| by != Length::ZERO) {
+            Some(by) => Some(Position::Raised(by)),
+            None if is_script => chars.script,
+            None => Some(Position::Normal),
+        };
+        if is_script && matches!(chars.props.position, Some(Position::Raised(_))) {
+            // Word makes them small as well.
+            self.lose(What::CharacterFormat, How::Approximated);
+        }
+    }
+
     /// A word about characters. Whether it was one.
     pub(super) fn char_word(&mut self, name: &str, n: Option<i32>) -> bool {
         let on = n != Some(0);
         let number = n.unwrap_or(0);
         let color = matches!(name, "cf" | "cb" | "chcbpat" | "highlight").then(|| self.color_at(n));
         let underlined = |kind| Some(if on { kind } else { Underline::None });
-        let raised = |sign: i64| {
-            let n = sign * i64::from(n.unwrap_or(6));
-            Some(if n == 0 { Position::Normal } else { Position::Raised(Length::new(n, Unit::HALF_POINT)) })
-        };
+        let raised = |sign: i64| Some(Length::new(sign * i64::from(n.unwrap_or(6)), Unit::HALF_POINT));
         let props = &mut self.state.chars.props;
         match name {
             "plain" => {
-                self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() }
+                self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() };
+                self.state.fonts = Fonts::default();
+            }
+            "loch" => self.state.fonts.next = Letters::Low,
+            "hich" => self.state.fonts.next = Letters::High,
+            "dbch" => self.state.fonts.next = Letters::Double,
+            "af" => {
+                let fonts = &mut self.state.fonts;
+                if std::mem::take(&mut fonts.next) == Letters::Low {
+                    fonts.low = n;
+                }
             }
             "f" => {
-                let font =
-                    self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty());
+                let fonts = &mut self.state.fonts;
+                fonts.is_double = std::mem::take(&mut fonts.next) == Letters::Double;
+                let font = self.font_name(number);
                 self.state.chars.font = Some(number);
                 if font.is_none() {
                     self.lose(What::Font, How::Dropped);
@@ -173,12 +345,16 @@ impl Reader {
             "ulwave" | "ulhwave" => props.underline = underlined(Underline::Wave),
             "cf" => props.color = color,
             "cb" | "chcbpat" | "highlight" => props.background = color,
-            "super" => props.position = Some(if on { Position::Super } else { Position::Normal }),
-            "sub" => props.position = Some(if on { Position::Sub } else { Position::Normal }),
-            "nosupersub" => props.position = Some(Position::Normal),
-            "up" => props.position = raised(1),
-            "dn" => props.position = raised(-1),
-            "expnd" => props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT)),
+            "super" => self.place_chars(Some(if on { Position::Super } else { Position::Normal }), None),
+            "sub" => self.place_chars(Some(if on { Position::Sub } else { Position::Normal }), None),
+            "nosupersub" => self.place_chars(Some(Position::Normal), None),
+            "up" => self.place_chars(None, raised(1)),
+            "dn" => self.place_chars(None, raised(-1)),
+            // It is written in twips, five of which make one of these.
+            "expnd" => {
+                let number = number.clamp(-i32::MAX / 5, i32::MAX / 5);
+                props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT));
+            }
             "expndtw" => props.spacing = Some(Length::twips(number.into())),
             // 1024 is text that is not checked, whatever its language.
             "lang" if number != 1024 => {
@@ -189,6 +365,7 @@ impl Reader {
             }
             "deleted" => self.state.chars.is_deleted = on,
             "embo" | "impr" | "animtext" | "charscalex" | "chshdng" | "chbrdr" | "fittext" | "ulc" if on => {
+                self.edge = Edge::None;
                 self.lose(What::CharacterFormat, How::Dropped);
             }
             _ => return false,
@@ -200,6 +377,7 @@ impl Reader {
     pub(super) fn para_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
         let on = n != Some(0);
         let length = Length::twips(n.unwrap_or(0).into());
+        let color = self.color_at(n);
         let para = &mut self.state.para;
         let said = &mut para.said;
         match name {
@@ -208,6 +386,8 @@ impl Reader {
                 self.story().has_pard = true;
             }
             "s" => para.style = n,
+            "ls" => para.list = n,
+            "ilvl" => para.level = n,
             "intbl" => para.in_table = on,
             "itap" => para.nesting = usize::try_from(n.unwrap_or(1)).unwrap_or(0),
             "ql" => said.alignment = Some(Alignment::Left),
@@ -223,6 +403,10 @@ impl Reader {
             "fi" => said.first_line = Some(length),
             "sb" => said.above = Some(length),
             "sa" => said.below = Some(length),
+            "sbauto" => para.auto[0] = Some(n == Some(1)),
+            "saauto" => para.auto[1] = Some(n == Some(1)),
+            // What it means is up to the document. See `settle_styles`.
+            "hyphpar" => said.hyphenation = Some(on),
             "contextualspace" => said.none_between_same = Some(on),
             "sl" => (para.spacing, para.is_multiple) = (n, false),
             "slmult" => para.is_multiple = n == Some(1),
@@ -250,17 +434,43 @@ impl Reader {
             "tx" | "tb" => {
                 let tab = std::mem::take(&mut para.tab);
                 let kind = if name == "tb" { TabKind::Bar } else { tab.kind };
-                para.tabs.push(TabStop { position: length, kind, ..tab });
+                if Arc::strong_count(&para.tabs) > 1 {
+                    // It becomes a copy.
+                    self.budget.memory(size_of_val(&para.tabs[..]))?;
+                    self.budget.work(para.tabs.len())?;
+                }
                 self.budget.memory(2 * size_of::<TabStop>())?;
+                Arc::make_mut(&mut para.tabs).push(TabStop { position: length, kind, ..tab });
             }
             "brdrt" | "brdrb" | "brdrl" | "brdrr" | "box" | "brdrbtw" | "brdrbar" => {
+                self.edge = Edge::Paragraph;
+                para.borders.keep_line(name, None);
+            }
+            "pgbrdrt" | "pgbrdrb" | "pgbrdrl" | "pgbrdrr" => {
                 self.edge = Edge::None;
-                self.lose(What::ParagraphFormat, How::Dropped);
+                self.lose(What::Section, How::Dropped);
             }
-            "cbpat" | "shading" | "posx" | "posy" | "absw" | "dropcapli" if n.is_some_and(|n| n != 0) => {
-                self.lose(What::ParagraphFormat, How::Dropped);
+            "brdrcf" | "cbpat" | "cfpat" => {
+                let n = match color {
+                    Color::Auto => None,
+                    Color::Rgb(rgb) => {
+                        let [red, green, blue] = rgb.to_bytes();
+                        Some(i32::from_be_bytes([0, red, green, blue]))
+                    }
+                };
+                if name != "brdrcf" {
+                    para.shading.keep(&kept::SHADING, name, n);
+                } else if self.edge == Edge::Paragraph {
+                    para.borders.keep_line(name, n);
+                }
             }
-            _ => return Ok(false),
+            _ if name.starts_with("brdr") || name == "brsp" => {
+                return Ok(self.edge != Edge::Paragraph || para.borders.keep_line(name, n));
+            }
+            "shading" if !on => para.shading.retain(|word| word != name),
+            _ if para.shading.keep(&kept::SHADING, name, n) => {}
+            "abslock" | "absnoovrlp" if !on => {}
+            _ => return Ok(para.frame.keep(&kept::FRAME, name, n)),
         }
         Ok(true)
     }
@@ -294,10 +504,17 @@ impl Reader {
                 self.row().cell.fill = color;
                 return Ok(true);
             }
-            "clbrdrt" => self.edge = Edge::Top,
-            "clbrdrr" => self.edge = Edge::Right,
-            "clbrdrb" => self.edge = Edge::Bottom,
-            "clbrdrl" => self.edge = Edge::Left,
+            _ if name.starts_with("clbrdr") => {
+                self.is_thick = false;
+                self.edge = match name {
+                    "clbrdrt" => Edge::Top,
+                    "clbrdrr" => Edge::Right,
+                    "clbrdrb" => Edge::Bottom,
+                    "clbrdrl" => Edge::Left,
+                    _ => Edge::None,
+                };
+                return Ok(true);
+            }
             "trbrdrt" | "trbrdrr" | "trbrdrb" | "trbrdrl" | "trbrdrh" | "trbrdrv" => {
                 self.edge = Edge::None;
                 self.row().has_borders = true;
@@ -312,7 +529,10 @@ impl Reader {
             "trqc" => row.alignment = Alignment::Center,
             "trqr" => row.alignment = Alignment::Right,
             "trleft" => row.left = length,
-            "trgaph" => row.padding = length,
+            "trgaph" => row.gap = length,
+            "trpaddl" => row.padding = length,
+            // Only then it is in twips, and holds.
+            "trpaddfl" => row.has_padding = number == 3,
             "trrh" => {
                 row.height = match number {
                     0 => RowHeight::Auto,
@@ -328,6 +548,7 @@ impl Reader {
             "clvertalt" => row.cell.align = VerticalAlign::Top,
             "clvertalc" => row.cell.align = VerticalAlign::Middle,
             "clvertalb" => row.cell.align = VerticalAlign::Bottom,
+            _ if ["tpos", "tph", "tpv"].iter().any(|start| name.starts_with(start)) => row.has_place = true,
             _ => return Ok(name.starts_with("clbrdr") || name.starts_with("trbrdr")),
         }
         Ok(true)
@@ -337,12 +558,14 @@ impl Reader {
     fn border_word(&mut self, name: &str, n: Option<i32>) -> bool {
         let edge = self.edge;
         let color = self.color_at(n);
+        let was_thick = self.is_thick;
         let borders = &mut self.row().cell.borders;
         let border = match edge {
             // Lines of paragraphs and rows are counted as lost where they are named.
             Edge::None => {
                 return !matches!(name, "brdrt" | "brdrb" | "brdrl" | "brdrr" | "brdrbtw" | "brdrbar");
             }
+            Edge::Paragraph => return false,
             Edge::Top => &mut borders.top,
             Edge::Right => &mut borders.right,
             Edge::Bottom => &mut borders.bottom,
@@ -350,7 +573,8 @@ impl Reader {
         };
         let kind = match name {
             "brdrw" => {
-                border.get_or_insert_default().width = Length::twips(n.unwrap_or(0).into());
+                let width = Length::twips(n.unwrap_or(0).into());
+                border.get_or_insert_default().width = if was_thick { width + width } else { width };
                 return true;
             }
             "brdrcf" => {
@@ -374,7 +598,12 @@ impl Reader {
             "brdrdash" | "brdrdashsm" => Some(BorderKind::Dashed),
             _ => None,
         };
-        *border = Some(Border { kind: kind.unwrap_or_default(), ..border.unwrap_or_default() });
+        // A thick line is twice as wide as is said.
+        let is_thick = name == "brdrth";
+        let before = border.unwrap_or_default();
+        let width = if is_thick { before.width + before.width } else { before.width };
+        *border = Some(Border { kind: kind.unwrap_or_default(), width, ..before });
+        self.is_thick = is_thick;
         if kind.is_none() {
             self.lose(What::Table, How::Approximated);
         }
@@ -387,6 +616,11 @@ impl Reader {
         let length = Some(Length::twips(number.into()));
         let count = u32::try_from(number).ok();
         let (pages, section) = (&mut self.pages, &mut self.section);
+        if let Some(kind) = numbers::of_pages(name) {
+            section.kept.keep(&kept::SECTION, "pgndec", None);
+            section.page_numbers = kind;
+            return Ok(true);
+        }
         match name {
             "paperw" => pages.width = length,
             "paperh" => pages.height = length,
@@ -418,10 +652,40 @@ impl Reader {
             "titlepg" => section.is_titled = true,
             "pgnrestart" => section.restart = Some(()),
             "pgnstarts" => section.first_page = count,
-            "colno" | "linemod" | "vertalc" | "vertalb" | "vertalj" if n != Some(0) => {
-                self.lose(What::Section, How::Dropped);
+            "colno" => {
+                section.column = n.filter(|n| (1..=MOST_COLUMNS).contains(n));
+                section.widths.extend(section.column.map(|n| (n, [None; 2])));
             }
-            _ => return Ok(false),
+            "colw" | "colsr" => {
+                if let Some(column) = section.column.and_then(|n| section.widths.get_mut(&n)) {
+                    column[usize::from(name == "colsr")] = Some(number);
+                }
+            }
+            "linemod" | "pgnhn" if n == Some(0) => section.kept.retain(|word| word != name),
+            "vertalt" | "vertalc" | "vertalb" | "vertal" => {
+                section.kept.keep(&kept::SECTION, "vertalt", None);
+                section.align = match name {
+                    "vertalt" => VerticalAlign::Top,
+                    "vertalc" => VerticalAlign::Middle,
+                    _ => VerticalAlign::Bottom,
+                };
+            }
+            _ => {
+                self.has_own_numbers |= match name {
+                    "sftnstart" => number != 1,
+                    "sftnbj" | "sftntj" | "sftnrstcont" | "sftnnar" => false,
+                    _ => name.starts_with("sftn"),
+                };
+                let is_known = section.kept.keep(&kept::SECTION, name, n);
+                // What is kept is instead of what the model has.
+                if section.kept.has("vertalj") {
+                    section.align = VerticalAlign::Top;
+                }
+                if section.kept.has_page_numbers() {
+                    section.page_numbers = NumberKind::Decimal;
+                }
+                return Ok(is_known);
+            }
         }
         Ok(true)
     }

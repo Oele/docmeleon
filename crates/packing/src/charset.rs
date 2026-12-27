@@ -55,11 +55,22 @@ pub fn windows_west(c: char) -> Option<u8> {
     match c {
         ' '..='~' | '\u{a0}'..='\u{ff}' => Some(c as u8),
         _ => {
-            let mut text = [0; 4];
-            let (bytes, _, lost) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut text));
-            // The five codes that the set leaves empty stand for control characters.
-            (!lost && bytes.len() == 1 && !c.is_control()).then(|| bytes[0])
+            let (bytes, len) = encode(WINDOWS_WEST, c)?;
+            (len == 1).then_some(bytes[0])
         }
+    }
+}
+
+/// The bytes of a character in one of Windows' sets, and how many there are, if the set has it.
+pub fn encode(page: u16, c: char) -> Option<([u8; 2], usize)> {
+    let mut text = [0; 4];
+    let (bytes, _, lost) = encoding(page)?.encode(c.encode_utf8(&mut text));
+    // Codes that a set leaves empty stand for control characters.
+    match bytes[..] {
+        _ if lost || c.is_control() => None,
+        [one] => Some(([one, 0], 1)),
+        [one, two] => Some(([one, two], 2)),
+        _ => None,
     }
 }
 

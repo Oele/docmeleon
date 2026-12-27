@@ -15,12 +15,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
-use docmeleon_packing::xml::escape;
+use docmeleon_packing::{windows_font, xml::escape};
 use docmeleon_text::{Document, Info, StyleId};
 
 use crate::File;
 use crate::layout::Layout;
-use crate::read::properties::SIGN_FONTS;
 use lists::{Counts, Numbers};
 use pictures::Media;
 use properties::{Lost, attribute, put};
@@ -169,7 +168,7 @@ struct Fonts {
 
 /// Whether Word shows signs for the letters in a font.
 fn has_signs(font: &str) -> bool {
-    SIGN_FONTS.iter().any(|name| name.eq_ignore_ascii_case(font.trim()))
+    windows_font::has_signs(font.trim())
 }
 
 /// The font of text that nothing says a font of.

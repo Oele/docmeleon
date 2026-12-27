@@ -15,11 +15,13 @@ docmeleon-core = { path = "crates/core" }
 docmeleon-docx = { path = "crates/docx" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-writenow = { path = "crates/writenow" }
+docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
+docmeleon-write = { path = "crates/write" }
 encoding_rs = "0.8.44"
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 oem_cp = "2.1.2"

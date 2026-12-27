@@ -25,12 +25,16 @@ pub use docmeleon_core::{Error, Limits, Losses};
 pub use docmeleon_docx as docx;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
+#[cfg(feature = "odt")]
+pub use docmeleon_odt as odt;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
+#[cfg(feature = "write")]
+pub use docmeleon_write as write;
 #[cfg(feature = "writenow")]
 pub use docmeleon_writenow as writenow;
 
@@ -44,12 +48,18 @@ pub enum Format {
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
+    /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
+    #[cfg(feature = "odt")]
+    OpenDocument,
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
     /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
     #[cfg(feature = "wordperfect")]
     WordPerfect5,
+    /// Write, of Windows 1.0 to 3.11. What is saved is for that of Windows 3.0 too if no picture in it needs a later one.
+    #[cfg(feature = "write")]
+    Write,
     /// WriteNow, versions 3 and 4. What is saved is of version 4.
     #[cfg(feature = "writenow")]
     WriteNow,
@@ -76,10 +86,14 @@ impl Format {
         Format::Docx,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
+        #[cfg(feature = "odt")]
+        Format::OpenDocument,
         #[cfg(feature = "rtf")]
         Format::Rtf,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5,
+        #[cfg(feature = "write")]
+        Format::Write,
         #[cfg(feature = "writenow")]
         Format::WriteNow,
         #[cfg(feature = "writenow")]
@@ -93,10 +107,14 @@ impl Format {
             Format::Docx => "Word 2007 and later",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
+            #[cfg(feature = "write")]
+            Format::Write => "Windows Write",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "WriteNow 3 and 4",
             #[cfg(feature = "writenow")]
@@ -111,10 +129,14 @@ impl Format {
             Format::Docx => "docx",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "wp5",
+            #[cfg(feature = "write")]
+            Format::Write => "wri",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "wn",
             #[cfg(feature = "writenow")]
@@ -135,6 +157,10 @@ impl Format {
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
             Format::MacWrite => Match::No,
+            #[cfg(feature = "odt")]
+            Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => Match::No,
             #[cfg(feature = "rtf")]
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
@@ -145,6 +171,10 @@ impl Format {
                 Ok(_) | Err(Error::Protected) => Match::Sure,
                 Err(_) => Match::No,
             },
+            #[cfg(feature = "write")]
+            Format::Write if docmeleon_write::is_write(data) => Match::Sure,
+            #[cfg(feature = "write")]
+            Format::Write => Match::No,
             #[cfg(feature = "writenow")]
             Format::WriteNow if writenow::version(data) == Some(writenow::Version::New) => Match::Sure,
             #[cfg(feature = "writenow")]
@@ -211,6 +241,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_macwrite::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "odt")]
+        Format::OpenDocument => {
+            let (document, losses) = docmeleon_odt::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
@@ -219,6 +254,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "write")]
+        Format::Write => {
+            let (document, losses) = docmeleon_write::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "writenow")]
@@ -246,6 +286,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_macwrite::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "odt")]
+        Format::OpenDocument => {
+            let (data, losses) = docmeleon_odt::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
@@ -254,6 +299,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (data, losses) = docmeleon_wordperfect::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "write")]
+        Format::Write => {
+            let (data, losses) = docmeleon_write::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "writenow")]
