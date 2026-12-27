@@ -509,12 +509,9 @@ impl Writer<'_> {
         self.out.line();
     }
 
-    /// The words of a list that go along with something.
+    /// The words of a list that go along with something. They are written at once, so what is written pays for the memory.
     fn kept_with(&mut self, own: &[Own], list: &List) -> Result<Option<Kept>, Error> {
-        for own in own {
-            self.budget.work(own.data.len())?;
-            self.budget.memory(own.data.len().saturating_mul(16))?;
-        }
+        self.budget.work(own.iter().filter(|own| own.key == list.key).map(|own| own.data.len()).sum())?;
         Ok(Kept::of(own, list))
     }
 

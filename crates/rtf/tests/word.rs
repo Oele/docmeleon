@@ -355,6 +355,19 @@ fn lines_around_a_paragraph() {
     assert!(own(1).is_empty());
 }
 
+/// What each paragraph has may take as much memory to write as it took to read, not many times more.
+#[test]
+fn many_paragraphs_with_lines() {
+    let line = |edge: char| format!(r"\brdr{edge}\brdrs\brdrw10\brsp20\brdrcf1");
+    let lines: String = "tblr".chars().map(line).collect();
+    let text = format!(r"\pard{lines}\shading2000\cbpat1\posx100\posy200\absw3000 text\par").repeat(2000);
+    let limits = Limits { memory: 20 << 20, ..Limits::default() };
+    let rtf = format!(r"{{\rtf1{{\colortbl;\red255\green0\blue0;}}{text}}}");
+    let document = open(rtf.as_bytes(), &limits).unwrap().0;
+    let written = save(&document, &limits).unwrap().0;
+    assert_eq!(open(&written, &limits).unwrap().0, document);
+}
+
 #[test]
 fn cells_with_thick_lines_and_padding() {
     let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
