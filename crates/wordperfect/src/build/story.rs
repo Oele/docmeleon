@@ -10,7 +10,7 @@ use super::table::Frame;
 
 /// What kind of text it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     /// The text of the document itself.
     Main,
     /// A footnote or endnote.
@@ -20,79 +20,79 @@ pub(super) enum Kind {
 }
 
 /// Where a text stands between: its left and its right edge, both from the left edge of the paper.
-pub(super) type Edges = [i32; 2];
+pub(crate) type Edges = [i32; 2];
 
 /// Columns, as a code defines them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Columns {
-    pub(super) edges: Vec<Edges>,
+pub(crate) struct Columns {
+    pub(crate) edges: Vec<Edges>,
     /// Each stretch with columns is as a row of a table.
-    pub(super) is_parallel: bool,
+    pub(crate) is_parallel: bool,
     /// All of such a stretch is on one page.
-    pub(super) is_kept: bool,
+    pub(crate) is_kept: bool,
 }
 
 /// Something that jumps to a place in the line.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Jump {
+pub(crate) struct Jump {
     /// Which of the paragraph's inlines it is.
-    pub(super) at: usize,
-    pub(super) kind: TabKind,
-    pub(super) target: i32,
-    pub(super) has_dots: bool,
+    pub(crate) at: usize,
+    pub(crate) kind: TabKind,
+    pub(crate) target: i32,
+    pub(crate) leader: TabLeader,
     /// The place is not a tab stop, but the middle between the margins, or the right margin.
-    pub(super) is_between: bool,
+    pub(crate) is_between: bool,
 }
 
 /// A paragraph of which the end is still to come.
 #[derive(Default)]
-pub(super) struct Open {
-    pub(super) inlines: Vec<Inline>,
+pub(crate) struct Open {
+    pub(crate) inlines: Vec<Inline>,
     /// What held where it starts.
-    pub(super) state: Option<State>,
-    pub(super) jumps: Vec<Jump>,
+    pub(crate) state: Option<State>,
+    pub(crate) jumps: Vec<Jump>,
     /// Where the text starts, if codes for an indent come before it.
-    pub(super) start: Option<i32>,
+    pub(crate) start: Option<i32>,
     /// The left edge that such a code gives.
-    pub(super) left: Option<i32>,
+    pub(crate) left: Option<i32>,
     /// How much more room it gives at the right.
-    pub(super) right: i32,
+    pub(crate) right: i32,
     /// There is more in it than tabs.
-    pub(super) has_text: bool,
+    pub(crate) has_text: bool,
     /// How many lines of it are done.
-    pub(super) lines: u32,
-    pub(super) starts_page: bool,
+    pub(crate) lines: u32,
+    pub(crate) starts_page: bool,
     /// There is a box with text in it that stands in the line like a letter.
-    pub(super) is_box: bool,
+    pub(crate) is_box: bool,
 }
 
-pub(super) struct Story {
-    pub(super) kind: Kind,
-    pub(super) state: State,
-    pub(super) blocks: Vec<Block>,
-    pub(super) open: Open,
+pub(crate) struct Story {
+    pub(crate) kind: Kind,
+    pub(crate) state: State,
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) open: Open,
     /// Between what it stands where no margins count, as in a box.
-    pub(super) edges: Option<Edges>,
+    pub(crate) edges: Option<Edges>,
     /// Tables and parallel columns that it is in now.
-    pub(super) frames: Vec<Frame>,
+    pub(crate) frames: Vec<Frame>,
     /// The last columns that were defined.
-    pub(super) columns: Option<Rc<Columns>>,
+    pub(crate) columns: Option<Rc<Columns>>,
     /// The next text starts a new column.
-    pub(super) is_new_column: bool,
+    pub(crate) is_new_column: bool,
     /// A line has started at the end of the last paragraph, and nothing is in it yet.
-    pub(super) is_new_line: bool,
+    pub(crate) is_new_line: bool,
     /// The paragraph ends with its text, a cell or a header.
-    pub(super) is_last: bool,
+    pub(crate) is_last: bool,
     /// Boxes whose text comes after the paragraph.
-    pub(super) after: Vec<Block>,
+    pub(crate) after: Vec<Block>,
     /// The next paragraph stays with the one after it.
-    pub(super) is_held: bool,
+    pub(crate) is_held: bool,
     /// How characters look here, if that is worked out already.
-    pub(super) dress: Option<CharProps>,
+    pub(crate) dress: Option<CharProps>,
 }
 
 impl Story {
-    pub(super) fn new(kind: Kind, state: State, edges: Option<Edges>) -> Story {
+    pub(crate) fn new(kind: Kind, state: State, edges: Option<Edges>) -> Story {
         Story {
             kind,
             state,
@@ -113,7 +113,7 @@ impl Story {
 
 impl Open {
     /// Takes the tabs away that come before an indent: the indent says where the text starts.
-    pub(super) fn clear_start(&mut self) {
+    pub(crate) fn clear_start(&mut self) {
         if !self.has_text {
             self.inlines.clear();
             self.jumps.clear();
@@ -121,37 +121,37 @@ impl Open {
     }
 
     /// Ends a line, if there is something in it.
-    pub(super) fn end_line(&mut self) {
+    pub(crate) fn end_line(&mut self) {
         self.lines += u32::from(self.has_text);
     }
 
     /// Where the next tab starts from, if no text says otherwise.
-    pub(super) fn place(&self, margin: i32) -> i32 {
+    pub(crate) fn place(&self, margin: i32) -> i32 {
         self.jumps.last().map(|jump| jump.target).or(self.start).or(self.left).unwrap_or(margin)
     }
 }
 
 /// What a paragraph stands between.
-pub(super) struct Room {
+pub(crate) struct Room {
     /// The edges of the text, that the document counts from.
-    pub(super) edges: Edges,
+    pub(crate) edges: Edges,
     /// The margins that hold for the paragraph.
-    pub(super) margins: Edges,
+    pub(crate) margins: Edges,
     /// The columns next to each other that it may be in. The document counts from those of the first.
-    pub(super) columns: Vec<Edges>,
+    pub(crate) columns: Vec<Edges>,
     /// The edges may still become others, and until then the tab stops stay as they are in the file.
-    pub(super) may_move: bool,
+    pub(crate) may_move: bool,
 }
 
 /// Moves a table to the right, if it does not stand in the middle or at the right edge.
-pub(super) fn move_table(table: &mut Table, by: Length) {
+pub(crate) fn move_table(table: &mut Table, by: Length) {
     for row in table.rows.iter_mut().filter(|row| row.alignment == Alignment::Left) {
         row.left = row.left + by;
     }
 }
 
 /// Makes a paragraph, and says what of it is lost.
-pub(super) fn paragraph(
+pub(crate) fn paragraph(
     mut open: Open,
     end: &State,
     room: &Room,
@@ -171,16 +171,17 @@ pub(super) fn paragraph(
         .unwrap_or(0);
     let place = |x: i32| x - shift;
 
-    let left = open.left.map_or(margins[0], place);
-    let start = open.start.map_or(margins[0], place);
+    let indents = state.more.indents;
+    let left = open.left.map_or(margins[0] + indents[0], place);
+    let start = open.start.map_or(margins[0] + indents[0] + state.more.first_line, place);
     let mut props = state.paras();
     props.left = Some(length(left - edges[0]));
-    props.right = Some(length(edges[1] - margins[1] + open.right));
+    props.right = Some(length(edges[1] - margins[1] + indents[1] + open.right));
     props.first_line = Some(length(start - left));
     props.page_break_before = open.starts_page.then_some(true);
 
     // A line that is in the middle or right as a whole is a paragraph that stands so.
-    if let [Jump { at: 0, kind, has_dots: false, is_between: true, .. }] = open.jumps[..]
+    if let [Jump { at: 0, kind, leader: TabLeader::None, is_between: true, .. }] = open.jumps[..]
         && open.lines == 0
         && open.left.is_none()
         && open.start.is_none()
@@ -194,8 +195,8 @@ pub(super) fn paragraph(
     // Tabs say themselves what they are and where they go to. Mostly that is as the tab stops say.
     let of_ruler: Vec<TabStop> = state.ruler.stops(margins[0], edges[0], (!may_move).then_some(width));
     let is_plain = open.jumps.iter().all(|jump| {
-        let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.has_dots);
-        jump.kind == TabKind::Left && !jump.has_dots
+        let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.leader);
+        jump.kind == TabKind::Left && jump.leader == TabLeader::None
             || of_ruler
                 .binary_search_by_key(&stop.position, |tab| tab.position)
                 .is_ok_and(|at| of_ruler[at] == stop)
@@ -205,7 +206,7 @@ pub(super) fn paragraph(
         tabs = of_ruler;
     } else {
         for jump in &open.jumps {
-            let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.has_dots);
+            let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.leader);
             match tabs.binary_search_by_key(&stop.position, |tab| tab.position) {
                 Ok(at) if tabs[at] != stop => lose(What::ParagraphFormat, How::Approximated),
                 Ok(_) => {}
@@ -220,7 +221,7 @@ pub(super) fn paragraph(
         && let Err(at) = tabs.binary_search_by_key(&length(hang), |tab| tab.position)
     {
         // The text goes on where the lines below it start, also in a program that has no tab stop there of itself.
-        tabs.insert(at, tab_stop(hang, TabKind::Left, false));
+        tabs.insert(at, tab_stop(hang, TabKind::Left, TabLeader::None));
     }
     if !may_move {
         without_usual(&mut tabs);

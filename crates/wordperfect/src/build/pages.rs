@@ -15,17 +15,17 @@ const APART: i32 = 200;
 
 /// A header or a footer.
 #[derive(Clone, Debug)]
-pub(super) struct Band {
+pub(crate) struct Band {
     /// 1 on all pages, 2 on odd ones, 4 on even ones.
-    pub(super) pages: u8,
-    pub(super) height: i32,
-    pub(super) blocks: Rc<Vec<Block>>,
+    pub(crate) pages: u8,
+    pub(crate) height: i32,
+    pub(crate) blocks: Rc<Vec<Block>>,
     /// About how much memory a copy takes.
-    pub(super) weight: usize,
+    pub(crate) weight: usize,
 }
 
 impl Band {
-    pub(super) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
+    pub(crate) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
         Band { pages, height, weight: weight(&blocks), blocks: Rc::new(blocks) }
     }
 }
@@ -57,17 +57,17 @@ impl PartialEq for Band {
 
 /// What holds for pages.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Layout {
+pub(crate) struct Layout {
     /// How wide and how high the paper is.
-    pub(super) paper: [i32; 2],
-    pub(super) top: i32,
-    pub(super) bottom: i32,
+    pub(crate) paper: [i32; 2],
+    pub(crate) top: i32,
+    pub(crate) bottom: i32,
     /// Header A and B, footer A and B.
-    pub(super) bands: [Option<Band>; 4],
+    pub(crate) bands: [Option<Band>; 4],
     /// Where the page number stands: 0 nowhere, 1 to 4 above, 5 to 8 below; and what stands around it.
-    pub(super) number: u8,
-    pub(super) number_style: Rc<Vec<Inline>>,
-    pub(super) columns: Option<Rc<Defined>>,
+    pub(crate) number: u8,
+    pub(crate) number_style: Rc<Vec<Inline>>,
+    pub(crate) columns: Option<Rc<Defined>>,
 }
 
 /// Bits of the code that keeps something from a page.
@@ -84,15 +84,15 @@ struct Head {
     first_page: Option<u32>,
 }
 
-pub(super) struct Pages {
+pub(crate) struct Pages {
     /// What the codes said so far.
-    pub(super) next: Layout,
+    pub(crate) next: Layout,
     /// What is kept from the page that starts.
-    pub(super) kept_away: u8,
+    pub(crate) kept_away: u8,
     /// The number of the page that starts.
-    pub(super) number: Option<u32>,
+    pub(crate) number: Option<u32>,
     /// Whether the page that starts has an odd number.
-    pub(super) is_odd: Option<bool>,
+    pub(crate) is_odd: Option<bool>,
     /// The section that the text is in.
     now: Head,
     done: Vec<(Head, Vec<Block>)>,
@@ -105,14 +105,14 @@ pub(super) struct Pages {
 
 /// What a paragraph or a table does with the page that it starts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Start {
+pub(crate) enum Start {
     Here,
     /// It has to say itself that it starts a page.
     NewPage,
 }
 
 impl Pages {
-    pub(super) fn new() -> Pages {
+    pub(crate) fn new() -> Pages {
         let next = Layout {
             paper: LETTER,
             top: 1200,
@@ -136,27 +136,27 @@ impl Pages {
         }
     }
 
-    pub(super) fn is_fresh(&self) -> bool {
+    pub(crate) fn is_fresh(&self) -> bool {
         self.is_fresh
     }
 
     /// Margins as places from the left edge of the paper that the next text is on.
-    pub(super) fn edges(&self, margins: [i32; 2]) -> Edges {
+    pub(crate) fn edges(&self, margins: [i32; 2]) -> Edges {
         if self.is_fresh { &self.next } else { &self.now.layout }.edges(margins)
     }
 
     /// The next text is on a new page.
-    pub(super) fn break_page(&mut self) {
+    pub(crate) fn break_page(&mut self) {
         (self.has_break, self.is_fresh) = (true, true);
     }
 
     /// The text goes on to a next page of itself.
-    pub(super) fn flow(&mut self) {
+    pub(crate) fn flow(&mut self) {
         self.is_first = false;
     }
 
     /// Something starts, after these blocks of the section. A section takes them if a new one has to start here.
-    pub(super) fn start(
+    pub(crate) fn start(
         &mut self,
         blocks: &mut Vec<Block>,
         can_say: bool,
@@ -230,7 +230,7 @@ impl Pages {
     }
 
     /// The sections, with the text of the last one, and whether even pages have headers and footers of their own.
-    pub(super) fn end(
+    pub(crate) fn end(
         mut self,
         blocks: Vec<Block>,
         margins: [i32; 2],
@@ -329,7 +329,7 @@ impl Pages {
 }
 
 /// The number of the page.
-pub(super) fn number() -> Inline {
+pub(crate) fn number() -> Inline {
     Inline::new(InlineKind::Field(Field { kind: FieldKind::PageNumber, result: Vec::new() }))
 }
 

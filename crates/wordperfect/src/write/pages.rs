@@ -1,8 +1,8 @@
 //! Pages: paper, margins, headers and footers, columns.
 
 use super::*;
+use crate::build::pages::is_blank;
 use crate::codes::shows;
-use crate::read::pages::is_blank;
 
 /// The room that WordPerfect leaves between a header or a footer and the text.
 const APART: i32 = 200;
