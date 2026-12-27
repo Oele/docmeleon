@@ -3,11 +3,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use docmeleon_core::{Error, How, What};
+use docmeleon_core::{Color, Error, How, Length, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{
-    Block, Bookmark, Break, CharProps, Field, FieldKind, Inline, InlineKind, Note, NoteId, NoteKind,
-    Paragraph, StyleId, StyleKind,
+    Block, Bookmark, Break, Capitals, CharProps, Field, FieldKind, Inline, InlineKind, Note, NoteId,
+    NoteKind, Paragraph, Position, Strike, StyleId, StyleKind, Underline,
 };
 
 use super::properties::{Said, attribute, chars, paras, put};
@@ -25,7 +25,7 @@ pub(super) enum Within<'a> {
     Note(NoteKind, Option<&'a str>),
 }
 
-/// The names of places. Word has only letters, figures and `_` in them, and no more than forty.
+/// The names of places in the file, which have no more than forty letters.
 #[derive(Debug, Default)]
 pub(super) struct Names {
     known: HashMap<Arc<str>, String>,
@@ -65,6 +65,25 @@ struct Looks {
     /// What it says in the file.
     says: CharProps,
 }
+
+/// What nothing being said comes to.
+const PLAIN: CharProps = CharProps {
+    font: None,
+    size: None,
+    bold: Some(false),
+    italic: Some(false),
+    underline: Some(Underline::None),
+    strike: Some(Strike::None),
+    outline: Some(false),
+    shadow: Some(false),
+    capitals: Some(Capitals::None),
+    hidden: Some(false),
+    color: Some(Color::Auto),
+    background: Some(Color::Auto),
+    position: Some(Position::Normal),
+    spacing: Some(Length::ZERO),
+    language: None,
+};
 
 /// The mark of a note that has none of its own, where Word can have no note.
 const MARK: &str = "*";
@@ -135,8 +154,10 @@ impl<'a> Writer<'a> {
         let language = document.default_chars.language.as_deref();
         let numbered = self.story.counts.count(document, &mut self.numbers, p, language);
         if let Some(label) = p.label.as_ref().filter(|label| label.item.is_some()) {
+            let plain = document.default_chars.over(&PLAIN);
             let looks = |inlines: &[Inline]| -> Vec<CharProps> {
-                inlines.iter().map(|i| self.styles.chars_at(&i.props, i.style, style)).collect()
+                let of = |i: &Inline| self.styles.chars_at(&i.props, i.style, style).over(&plain);
+                inlines.iter().map(of).collect()
             };
             match &numbered {
                 Some(item) if label.inlines != item.shows => {

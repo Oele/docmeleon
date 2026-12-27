@@ -308,7 +308,8 @@ pub(super) fn plan(
         _ => {}
     });
     let cells: usize = rows.iter().map(|row| row.cells.len() + row.before).sum();
-    budget.work(xml.place() - start)?;
+    // All of it is gone through for each table that it is in, and that takes longer than what is counted elsewhere.
+    budget.work(4 * (xml.place() - start))?;
     budget
         .memory(cells * (size_of::<RawCell>() + size_of::<Cell>()) + rows.len() * 2 * size_of::<Planned>())?;
 

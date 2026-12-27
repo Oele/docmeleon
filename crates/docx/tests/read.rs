@@ -1,0 +1,314 @@
+//! Files made by hand, and what comes of them.
+
+use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, What};
+use docmeleon_docx::{File, is_docx, open, save};
+use docmeleon_text::*;
+
+const TYPES: &str = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>";
+const MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+/// A package with this in its text and these other parts of it, each by its kind.
+fn package(body: &str, others: &[(&str, &str)]) -> Vec<u8> {
+    let around = |root: &str, content: &str| {
+        format!(
+            "<w:{root} xmlns:w=\"{MAIN}\" xmlns:r=\"{OFFICE}\" \
+             xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" \
+             xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" \
+             xmlns:v=\"urn:schemas-microsoft-com:vml\">{content}</w:{root}>"
+        )
+    };
+    let relations = |all: &str| {
+        format!(
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{all}</Relationships>"
+        )
+    };
+    let relation = |id: &str, kind: &str, target: &str| {
+        format!("<Relationship Id=\"{id}\" Type=\"{OFFICE}/{kind}\" Target=\"{target}\"/>")
+    };
+    let mut parts = vec![
+        ("[Content_Types].xml".to_owned(), TYPES.to_owned()),
+        ("_rels/.rels".into(), relations(&relation("a", "officeDocument", "word/document.xml"))),
+        ("word/document.xml".into(), around("document", &format!("<w:body>{body}</w:body>"))),
+    ];
+    let mut of_text = String::from("<Relationship Id=\"web\" Type=\"");
+    of_text += &format!(
+        "{OFFICE}/hyperlink\" Target=\"https://example.org/?a=1&amp;b=2\" TargetMode=\"External\"/>"
+    );
+    for (kind, content) in others {
+        of_text += &relation(kind, kind, &format!("{kind}.xml"));
+        let root = match *kind {
+            "header" => "hdr",
+            "footer" => "ftr",
+            kind => kind,
+        };
+        parts.push((format!("word/{kind}.xml"), around(root, content)));
+    }
+    parts.push(("word/_rels/document.xml.rels".into(), relations(&of_text)));
+    File::from_parts(parts.iter().map(|(name, text)| (&name[..], text.as_bytes()))).unwrap().to_bytes()
+}
+
+fn read(body: &str, others: &[(&str, &str)]) -> (Document, Losses) {
+    let was = open(&package(body, others), &Limits::default()).unwrap();
+    // Whatever it is, it can be written, and is then the same to a reader.
+    let (bytes, _) = save(&was.0, &Limits::default()).unwrap();
+    let (now, _) = open(&bytes, &Limits::default()).unwrap();
+    assert_eq!(text(&was.0.sections[0].blocks), text(&now.sections[0].blocks));
+    was
+}
+
+fn text(blocks: &[Block]) -> String {
+    fn inlines(all: &[Inline]) -> String {
+        let one = |inline: &Inline| match &inline.kind {
+            InlineKind::Text(text) => text.clone(),
+            InlineKind::Tab => "\t".into(),
+            InlineKind::LineBreak => "\n".into(),
+            InlineKind::Field(field) => format!("<{}>", inlines(&field.result)),
+            InlineKind::Note(_) => "^".into(),
+            InlineKind::NoteNumber => "#".into(),
+            _ => String::new(),
+        };
+        all.iter().map(one).collect()
+    }
+    let one = |block: &Block| match block {
+        Block::Paragraph(p) => format!("{}|", inlines(&p.inlines)),
+        Block::Table(table) => {
+            let rows = table.rows.iter().map(|row| {
+                let cells = row.cells.iter().map(|cell| format!("({})", text(&cell.blocks)));
+                format!("[{}]", cells.collect::<String>())
+            });
+            rows.collect()
+        }
+    };
+    blocks.iter().map(one).collect()
+}
+
+fn paragraphs(document: &Document) -> Vec<&Paragraph> {
+    let blocks = document.sections.iter().flat_map(|section| &section.blocks);
+    blocks.filter_map(|block| if let Block::Paragraph(p) = block { Some(p) } else { None }).collect()
+}
+
+#[test]
+fn text_and_spaces() {
+    let (document, losses) = read(
+        "<w:p><w:r><w:t> a </w:t><w:t xml:space=\"preserve\"> b\n c </w:t><w:tab/><w:t>d</w:t><w:br/><w:t>e</w:t>\
+         <w:noBreakHyphen/><w:softHyphen/><w:t>&#x1F600;&amp;</w:t></w:r></w:p><w:p/>",
+        &[],
+    );
+    assert_eq!(text(&document.sections[0].blocks), "a b  c \td\ne\u{2011}\u{ad}\u{1f600}&||");
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
+fn what_was_changed_is_as_if_accepted() {
+    let (document, losses) = read(
+        "<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id=\"1\"><w:r><w:t>b</w:t></w:r></w:ins>\
+         <w:del w:id=\"2\"><w:r><w:delText>c</w:delText></w:r></w:del></w:p>\
+         <w:p><w:pPr><w:rPr><w:del w:id=\"3\"/></w:rPr></w:pPr><w:r><w:t>d</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>e</w:t></w:r></w:p>",
+        &[],
+    );
+    assert_eq!(text(&document.sections[0].blocks), "ab|de|");
+    assert!(losses.count(What::Revision) > 0);
+}
+
+#[test]
+fn styles_and_what_is_said_twice() {
+    let styles = "<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault></w:docDefaults>\
+        <w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"N\"><w:name w:val=\"Normal\"/></w:style>\
+        <w:style w:type=\"paragraph\" w:styleId=\"H\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"N\"/>\
+        <w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr></w:style>\
+        <w:style w:type=\"character\" w:styleId=\"S\"><w:name w:val=\"Strong\"/><w:rPr><w:b/></w:rPr></w:style>";
+    let (document, losses) = read(
+        "<w:p><w:pPr><w:pStyle w:val=\"H\"/></w:pPr><w:r><w:t>a</w:t></w:r>\
+         <w:r><w:rPr><w:rStyle w:val=\"S\"/></w:rPr><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p>",
+        &[("styles", styles)],
+    );
+    assert!(losses.is_empty(), "{losses:?}");
+    let names: Vec<&str> = document.styles.iter().map(|style| &style.name[..]).collect();
+    assert_eq!(names, ["Normal", "Heading 1", "Strong"]);
+    let all = paragraphs(&document);
+    let bold = |p: &Paragraph, i: usize| {
+        let Inline { props, style, .. } = &p.inlines[i];
+        let props = document.chars_at(props, *style, p.style);
+        (props.bold.unwrap_or(false), props.size.unwrap())
+    };
+    assert_eq!(bold(all[0], 0), (true, Length::points(16)));
+    // Two styles that both say bold come to plain letters in Word.
+    assert_eq!(bold(all[0], 1), (false, Length::points(16)));
+    assert_eq!(bold(all[1], 0), (false, Length::points(11)));
+}
+
+#[test]
+fn lists_are_counted_as_word_does() {
+    let numbering = "<w:abstractNum w:abstractNumId=\"4\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>\
+        <w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/>\
+        <w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"%1%2)\"/><w:suff w:val=\"space\"/></w:lvl></w:abstractNum>\
+        <w:num w:numId=\"7\"><w:abstractNumId w:val=\"4\"/></w:num><w:num w:numId=\"8\"><w:abstractNumId w:val=\"4\"/>\
+        <w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"5\"/></w:lvlOverride></w:num>";
+    let item = |list: u8, level: u8| {
+        format!(
+            "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{list}\"/></w:numPr></w:pPr>\
+             <w:r><w:t>x</w:t></w:r></w:p>"
+        )
+    };
+    let body =
+        [item(7, 0), item(7, 1), item(7, 1), item(7, 0), item(7, 1), item(8, 0), "<w:p/>".into()].concat();
+    let (document, losses) = read(&body, &[("numbering", numbering)]);
+    assert!(losses.is_empty(), "{losses:?}");
+    let label = |p: &&Paragraph| {
+        let inlines = p.label.iter().flat_map(|label| &label.inlines);
+        let one = |inline: &Inline| match &inline.kind {
+            InlineKind::Text(text) => text.clone(),
+            _ => "\t".into(),
+        };
+        inlines.map(one).collect::<String>()
+    };
+    let labels: Vec<String> = paragraphs(&document).iter().map(label).collect();
+    assert_eq!(labels, ["1.\t", "1a) ", "1b) ", "2.\t", "2a) ", "5.\t", ""]);
+}
+
+#[test]
+fn tables() {
+    let (document, losses) = read(
+        "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblInd w:w=\"100\" w:type=\"dxa\"/></w:tblPr>\
+         <w:tblGrid><w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid>\
+         <w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"1000\" w:type=\"dxa\"/><w:vMerge w:val=\"restart\"/>\
+         </w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:shd w:val=\"clear\" w:fill=\"FF0000\"/></w:tcPr>\
+         <w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr>\
+         <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr>\
+         <w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr><w:p><w:r><w:t>d</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>",
+        &[],
+    );
+    assert!(losses.is_empty(), "{losses:?}");
+    assert_eq!(text(&document.sections[0].blocks), "[(a|)(b|)][(|)(c|)][(d|)]|");
+    let Block::Table(table) = &document.sections[0].blocks[0] else { panic!() };
+    let widths = |row: &Row| row.cells.iter().map(|cell| cell.width).collect::<Vec<_>>();
+    assert_eq!(widths(&table.rows[0]), [Length::twips(1000), Length::twips(2000)]);
+    assert_eq!(widths(&table.rows[2]), [Length::twips(3000)]);
+    assert!(table.rows[0].heading && !table.rows[1].heading);
+    let joins = [0, 1, 2].map(|r| table.rows[r].cells[0].join);
+    assert_eq!(joins, [CellJoin::First, CellJoin::WithAbove, CellJoin::None]);
+    assert_eq!(table.rows[0].cells[1].fill, Color::Rgb(Rgb::from_bytes([255, 0, 0])));
+}
+
+#[test]
+fn fields_and_links() {
+    let run = |what: &str| format!("<w:r>{what}</w:r>");
+    let mark = |kind: &str| run(&format!("<w:fldChar w:fldCharType=\"{kind}\"/>"));
+    let body = [
+        "<w:p>".to_owned(),
+        mark("begin"),
+        run("<w:instrText> PA</w:instrText>"),
+        run("<w:instrText>GE </w:instrText>"),
+        mark("separate"),
+        run("<w:t>3</w:t>"),
+        mark("end"),
+        "<w:hyperlink r:id=\"web\"><w:r><w:t>there</w:t></w:r></w:hyperlink>".into(),
+        "<w:fldSimple w:instr=\"NUMPAGES\"><w:r><w:t>9</w:t></w:r></w:fldSimple></w:p>".into(),
+    ]
+    .concat();
+    let (document, losses) = read(&body, &[]);
+    assert!(losses.is_empty(), "{losses:?}");
+    assert_eq!(text(&document.sections[0].blocks), "<3><there><9>|");
+    let kinds: Vec<FieldKind> = paragraphs(&document)[0]
+        .inlines
+        .iter()
+        .filter_map(|i| if let InlineKind::Field(field) = &i.kind { Some(field.kind.clone()) } else { None })
+        .collect();
+    let link = FieldKind::Link("https://example.org/?a=1&b=2".into());
+    assert_eq!(kinds, [FieldKind::PageNumber, link, FieldKind::PageCount]);
+}
+
+#[test]
+fn notes_and_bands() {
+    let (document, losses) = read(
+        "<w:p><w:r><w:t>a</w:t></w:r><w:r><w:footnoteReference w:id=\"2\"/></w:r>\
+         <w:r><w:footnoteReference w:customMarkFollows=\"1\" w:id=\"3\"/><w:t>*</w:t></w:r></w:p>\
+         <w:sectPr><w:headerReference w:type=\"default\" r:id=\"header\"/><w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
+         <w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr>",
+        &[
+            ("header", "<w:p><w:r><w:t>top</w:t></w:r></w:p>"),
+            (
+                "footnotes",
+                "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p/></w:footnote>\
+                 <w:footnote w:id=\"2\"><w:p><w:r><w:footnoteRef/><w:t xml:space=\"preserve\"> one</w:t></w:r></w:p></w:footnote>\
+                 <w:footnote w:id=\"3\"><w:p><w:r><w:t>* two</w:t></w:r></w:p></w:footnote>",
+            ),
+        ],
+    );
+    assert!(losses.is_empty(), "{losses:?}");
+    let section = &document.sections[0];
+    assert_eq!(text(&section.blocks), "a^^|");
+    assert_eq!(text(section.headers.other.as_ref().unwrap()), "top|");
+    assert_eq!(section.page.width, Length::points(612));
+    let notes: Vec<_> =
+        document.notes.iter().map(|note| (note.mark.as_deref(), text(&note.blocks))).collect();
+    assert_eq!(notes, [(None, "# one|".to_owned()), (Some("*"), "# two|".to_owned())]);
+}
+
+#[test]
+fn one_of_two_forms() {
+    let (document, _) = read(
+        "<w:p><mc:AlternateContent><mc:Choice Requires=\"new\"><w:r><w:t>new</w:t></w:r></mc:Choice>\
+         <mc:Fallback><w:r><w:t>old</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>",
+        &[],
+    );
+    assert_eq!(text(&document.sections[0].blocks), "old|");
+}
+
+#[test]
+fn formulas_are_text() {
+    let (document, losses) = read(
+        "<w:p><m:oMath><m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>\
+         </m:oMath></w:p>",
+        &[],
+    );
+    assert_eq!(text(&document.sections[0].blocks), "(a+b)/2|");
+    assert!(losses.iter().all(|loss| loss.how == How::Approximated));
+    assert_eq!(losses.count(What::Object), 1);
+}
+
+#[test]
+fn what_is_no_document() {
+    let limits = Limits::default();
+    let whole = package("<w:p/>", &[]);
+    assert!(is_docx(&whole));
+    assert_eq!(open(b"PK\x03\x04", &limits), Err(Error::NotThisFormat));
+    assert_eq!(open(b"{\\rtf1}", &limits), Err(Error::NotThisFormat));
+    let other = File::from_parts([("[Content_Types].xml", TYPES.as_bytes()), ("mimetype", b"x")]).unwrap();
+    assert_eq!(open(&other.to_bytes(), &limits), Err(Error::NotThisFormat));
+    // One that ends too soon still has its first parts.
+    let file = File::parse(&whole, &limits).unwrap();
+    assert_eq!(file.to_bytes(), whole);
+    let names = file.names(&limits).unwrap();
+    assert_eq!(names.len(), 4);
+    assert!(file.part("WORD/document.xml", &limits).unwrap().is_some());
+}
+
+#[test]
+fn what_is_deep_is_an_error_and_no_crash() {
+    let deep = |open: &str, close: &str, n: usize| {
+        let body = format!("{}<w:p/>{}", open.repeat(n), close.repeat(n));
+        docmeleon_docx::open(&package(&body, &[]), &Limits::default())
+    };
+    let cell = ("<w:tbl><w:tr><w:tc>", "</w:tc></w:tr></w:tbl><w:p/>");
+    let (document, _) = deep(cell.0, cell.1, 20).unwrap();
+    save(&document, &Limits::default()).unwrap();
+    let tables = std::thread::Builder::new().stack_size(1 << 20).spawn(move || {
+        for n in [1_000, 10_000] {
+            match deep(cell.0, cell.1, n) {
+                Ok((document, losses)) => {
+                    assert_eq!(losses.count(What::Damage), 1);
+                    save(&document, &Limits::default()).unwrap();
+                }
+                Err(error) => assert!(matches!(error, Error::Limit(_))),
+            }
+            deep("<w:sdt><w:sdtContent>", "</w:sdtContent></w:sdt>", n).ok();
+            deep("<w:p><w:r><w:pict><w:txbxContent>", "</w:txbxContent></w:pict></w:r></w:p>", n).ok();
+            deep("<m:oMath><m:f><m:num>", "</m:num></m:f></m:oMath>", n).ok();
+            deep("<w:p><w:hyperlink w:anchor=\"a\">", "</w:hyperlink></w:p>", n).ok();
+        }
+    });
+    tables.unwrap().join().unwrap();
+}
