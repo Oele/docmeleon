@@ -118,6 +118,8 @@ The writer does the reverse, and gives all text everything that it comes to.
   LibreOffice moves such a row to the left by that room; ours stays where the file says.
 - **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
   255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.
+- **Two styles of one level.** If two styles name the same list and the same level by `\ilvl`, LibreOffice 26.2 shows no labels in the paragraphs of the second. So the writer leaves out
+  `\ilvl0`, as Word mostly does. For deeper levels there is no such way: 20 of 388 files with lists have two such styles.
 - **A sign with a number in it** (`\levelnfc23` with a level in its `\leveltext`) is made by some program that is not Word. LibreOffice shows `%`. Such a paragraph is not read as an item.
 - **Numbers above 2³¹**, as in `\listid2505818058`, are negative numbers without their sign. They are read as those.
 - **Lines around paragraphs.** LibreOffice draws `\brdrs` without a width, or with 0, 0.75 point thick; so does the reader where the file says no width. It does not draw `\brdrth` and `\brdrtriple`.

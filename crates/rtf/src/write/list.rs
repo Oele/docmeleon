@@ -264,17 +264,23 @@ impl Writer<'_> {
                 }
             }
         }
-        self.out.number("ls", number_of(copy));
-        self.out.number("ilvl", item.level.into());
+        self.names(copy, item.level);
         true
+    }
+
+    /// Names a list by its place, and a level.
+    fn names(&mut self, copy: usize, level: u8) {
+        self.out.number("ls", number_of(copy));
+        // As Word does, the first level goes without saying. If two styles say it, LibreOffice 26.2 shows no labels in the
+        // paragraphs of the second.
+        if level > 0 {
+            self.out.number("ilvl", level.into());
+        }
     }
 
     pub(super) fn item_of_style(&mut self, item: Item) {
         match self.lists.counts.get(&item.list).filter(|_| self.lists.has(self.document, item)) {
-            Some(&(_, at)) => {
-                self.out.number("ls", number_of(at));
-                self.out.number("ilvl", item.level.into());
-            }
+            Some(&(_, at)) => self.names(at, item.level),
             None => self.lose(What::List, How::Dropped),
         }
     }

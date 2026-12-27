@@ -186,6 +186,10 @@ fn a_style_that_is_an_item() {
         [None, Some(Item { list: ListId(0), level: 1, start: None }), None]
     );
     assert!(written.contains(r"\ls1\ilvl1\fs24\snext2 item;"), "{written}");
+    // Two styles of the first level: LibreOffice shows no labels in the paragraphs of the second if both say `\ilvl0`.
+    let styles = r"{\stylesheet{\s0 Normal;}{\s1\ls1\ilvl0 one;}{\s2\ls1\ilvl0 two;}}";
+    let text = r"\pard\plain\s1\ls1\ilvl0 a\par\pard\plain\s2\ls1\ilvl0 b\par";
+    assert!(!again(&file(&list(7), &one_use(7, 1), &format!("{styles}{text}"))).1.contains(r"\ilvl"));
     // A paragraph says itself what it is an item of.
     assert_eq!(items(&document), ["0.1 1.a)→|a", "- |b"]);
 }
