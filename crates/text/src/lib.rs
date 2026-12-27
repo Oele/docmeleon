@@ -9,6 +9,7 @@ mod document;
 mod list;
 mod properties;
 mod style;
+mod word_field;
 
 pub use absent::{Feature, tell_absent};
 pub use document::{
@@ -23,3 +24,4 @@ pub use properties::{
     TabStop, Underline,
 };
 pub use style::{Style, StyleId, StyleKind};
+pub use word_field::Symbol;

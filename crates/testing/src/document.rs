@@ -336,11 +336,12 @@ impl Maker<'_> {
         let mut paragraph = Paragraph {
             style: if styles.is_empty() { None } else { self.random.maybe(2, |r| r.of(&styles)) },
             props: if self.random.one_in(2) { self.paras(5) } else { ParaProps::default() },
-            label: self.label(),
+            label: None,
             inlines: self.inlines(4, 0),
             mark: if self.random.one_in(3) { self.chars(5) } else { CharProps::default() },
             own: Vec::new(),
         };
+        paragraph.label = self.label(&paragraph.mark);
         if self.open.len() > open && self.random.one_in(2) {
             paragraph.inlines.extend(self.ends(open));
         }
@@ -557,22 +558,15 @@ impl Maker<'_> {
     }
 
     /// What stands before an item, as a program shows it.
-    fn label(&mut self) -> Option<Label> {
-        let item = self.item(3).filter(|_| self.has.today)?;
+    fn label(&mut self, mark: &CharProps) -> Option<Label> {
+        if !self.has.today {
+            return None;
+        }
+        let mut item = self.item(3)?;
         let list = self.document.lists.get(item.list.0 as usize)?;
+        // One that gets the number that it would get does not say it.
+        item.start = item.start.filter(|&n| n != self.counter.next(list, item.list, item.level));
         self.counter.count(list, item)?;
-        let of = &list.levels[usize::from(item.level)];
-        let text = self.counter.label(list, item.list, item.level, None);
-        let looks = |kind| Inline { props: of.chars.clone(), ..Inline::new(kind) };
-        let mut inlines = Vec::new();
-        if !text.is_empty() {
-            inlines.push(looks(InlineKind::Text(text)));
-        }
-        match of.after {
-            LabelEnd::Tab => inlines.push(looks(InlineKind::Tab)),
-            LabelEnd::Space => inlines.push(looks(InlineKind::Text(" ".to_owned()))),
-            LabelEnd::Nothing => {}
-        }
-        Some(Label { inlines, item: Some(item) })
+        Some(Label { inlines: self.counter.show(list, item, mark, None), item: Some(item) })
     }
 }
