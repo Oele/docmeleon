@@ -17,13 +17,20 @@ are no reason to refuse a file: the reader closes what is open at the end, and s
 | `\stylesheet` | Styles for paragraphs and characters, each with only what differs from the one it is based on |
 | `\deff`, `\deflang`, `\defchp`, `\defpap` | The document's defaults |
 | `\trowd` … `\row`, `\nestcell` … | Tables, in each other too. Cells that are one with the cell at their left (`\clmrg`) become one cell |
-| `\chftn` with `\footnote` | A note with a number |
+| `\listtable`, `\listoverridetable`, `\ls`, `\ilvl` | Lists that have items, and of each item its list, its level, and its number if that is not the next one: see below |
+| `\listtext`, `\pntext` | What stands before an item |
+| `\chftn` with `\footnote`, `\ftnnar`, `\ftnstart`, … | A note with a number or with a typed mark, and how notes are numbered |
+| `\bkmkstart`, `\bkmkend` | A place with a name |
+| `\brdrt`, `\box`, …, `\cbpat`, `\shading` | Lines around a paragraph and the colour behind it. A pattern becomes one colour |
+| `\hyphpar`, `\hyphauto` | Whether words may be parted |
+| `\colno`, `\colw`, `\colsr` | Columns that are not as wide as each other, if the file says that of each |
+| `\pgndec`, …, `\vertalc`, `\vertalb` | The form of page numbers, and where text stands between top and bottom |
 | `\field`, `\chpgn`, `\chdate`, … | Fields, with the result the file has |
-| `\pict`, `\shppict` | Pictures, with the size at which they are shown and what is cut off |
+| `\pict`, `\shppict` | Pictures, with the size at which they are shown, what is cut off, and their description (`wzDescription`) |
 | `\shp`, `\do`, `\object` | Only a text, a picture or a result in them, told as a loss |
 | `\moMath`, `\moMathPara` | A formula as text on one line, told as a loss: see below |
 
-Lists keep their numbers and dots as text. Changes that were tracked are read as if they were accepted. Bookmarks, comments, lines around
+Numbers and dots before paragraphs of which the file has no list, as in files by Word 6, are read as text only. Changes that were tracked are read as if they were accepted. Comments, lines around
 pages, and the place of a table with text around it have no place in the document yet. Each of these is told.
 
 ## What only RTF has
@@ -33,15 +40,31 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 | Key | On | What |
 |---|---|---|
-| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; how notes are numbered; and `\hyphauto` with what goes with it |
+| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; what goes with `\hyphauto`; and rare kinds of numbers of notes |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
-| `section`, `columns` | a section | The form of page numbers, where text stands between top and bottom, line numbers, and how its notes are numbered; columns of unequal width, if the file says that of each |
+| `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
-| `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers |
+| `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers. Only if the document cannot have all of it, such as a pattern or a rare kind of line, and only written if the document still has what it says |
 | `spacing` | a paragraph, a style | `\sbauto` and `\saauto` |
-| `hyphens` | a paragraph, a style | `\hyphpar0`: no words are parted in it, where `\hyphauto` lets the program do that |
 | `font` | a style | It names its font, although that is the document's default one. Only kept if the text has double spaces: see below |
-| `typed-mark` | a note in the text | The mark is typed in the text, and not given by the program |
+
+## Lists
+
+An item names a use of a list by `\ls`, the use names the list by `\listid`, and that has one level or nine. What the item shows stands in the file too, in `\listtext`, for
+programs that do not know lists. That is what the document gets as its label. If there is none, it gets what the list shows.
+
+The numbers are counted as Word does: per text (the main text, a header, a note) and per list, so that all uses of a list count together. After the items of a level
+those of deeper ones begin again. A use may give a level a number to begin with, but that holds only for the first item that names this use, and only for the level of that item. In the files by Word below this
+gives 11,236 of 11,376 labels. The other 140, in 12 files, are mostly numbers that Word had not renewed, dots of another font, and labels that show nothing. Those keep the label that the file has.
+
+The writer:
+
+- gives each item the list, and its label in `\listtext`. Is the label not what the list shows there, then it becomes text, and the paragraph is no item. That is told.
+- makes a copy of a list where it begins with another number than the next one, with that number in `\levelstartat`. LibreOffice 26.2 follows a number that a use gives only if the
+  list has not begun yet. The copies have a `\listtemplateid` in common, and by that the reader knows them as one list. So does a list that is in more than one text.
+- fills a list up to nine levels with levels that show nothing.
+
+A list has up to 2,000 copies and uses in one file, and a level up to 100 signs between its numbers. Items beyond that become text.
 
 ## Formulas
 
@@ -93,6 +116,11 @@ The writer does the reverse, and gives all text everything that it comes to.
   room at the left and right of such a row, with `\trwWidthB` and `\trwWidthA`, also where the file did not.
 - **Room in cells.** Where a row has `\trpaddl` in twips, that counts, and `\trgaph` does not. By the specification `\trleft` is the edge of the row all the same.
   LibreOffice moves such a row to the left by that room; ours stays where the file says.
+- **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
+  255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.
+- **A sign with a number in it** (`\levelnfc23` with a level in its `\leveltext`) is made by some program that is not Word. LibreOffice shows `%`. Such a paragraph is not read as an item.
+- **Numbers above 2³¹**, as in `\listid2505818058`, are negative numbers without their sign. They are read as those.
+- **Lines around paragraphs.** LibreOffice draws `\brdrs` without a width, or with 0, 0.75 point thick; so does the reader where the file says no width. It does not draw `\brdrth` and `\brdrtriple`.
 - **`\brdrth`** is a line of twice the thickness by the specification. LibreOffice does not double it.
 - **`\linkstyles`.** LibreOffice adds 12 points below paragraphs in files that have it. It is not kept.
 - **A star before a style.** Word 6 to 97 writes `\*\cs1` in the text, also in the middle of a group. The star is for what a program may not know, so the text counts.

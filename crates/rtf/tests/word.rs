@@ -154,7 +154,7 @@ fn a_tab_that_went_wrong_in_a_list() {
             other => panic!("{other:?}"),
         };
         let paragraph = |block: &Block| match block {
-            Block::Paragraph(p) => p.inlines.iter().map(text).collect(),
+            Block::Paragraph(p) => p.typed_label().iter().chain(&p.inlines).map(text).collect(),
             Block::Table(_) => panic!(),
         };
         blocks.map(paragraph).collect()
@@ -658,6 +658,13 @@ fn notes_with_a_typed_mark() {
     ] {
         has(&format!(r"{{\rtf1 {text}}}"), &[written], &[]);
     }
+    // A sign of a font is not in a group of its own there, as it is elsewhere.
+    let fonts = r"{\fonttbl{\f0 Times;}{\f1\fcharset2 Symbol;}}";
+    has(
+        &format!(r"{{\rtf1{fonts}{{\f1\super\'2a{{\footnote d}}}}}}"),
+        &[r"\super\f1\u-4054\'2a{\footnote"],
+        &[r"{\f1\u-4054"],
+    );
     // Also if the note is in no group with it.
     has(r"{\rtf1 {\super *}{\footnote * d}}", &[r"\super*{\footnote"], &[]);
     // What is no mark stays in the text.

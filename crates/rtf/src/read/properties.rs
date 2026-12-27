@@ -58,6 +58,9 @@ pub(super) struct Para {
     spacing: Option<i32>,
     is_multiple: bool,
     pub(super) style: Option<i32>,
+    /// Which list it is an item of, and of which level.
+    pub(super) list: Option<i32>,
+    pub(super) level: Option<i32>,
     pub(super) in_table: bool,
     pub(super) nesting: usize,
     /// Where it stands, if that is not in the flow of the text.
@@ -366,6 +369,8 @@ impl Reader {
                 self.story().has_pard = true;
             }
             "s" => para.style = n,
+            "ls" => para.list = n,
+            "ilvl" => para.level = n,
             "intbl" => para.in_table = on,
             "itap" => para.nesting = usize::try_from(n.unwrap_or(1)).unwrap_or(0),
             "ql" => said.alignment = Some(Alignment::Left),

@@ -42,6 +42,7 @@ fn text(blocks: &[Block]) -> String {
     for block in blocks {
         match block {
             Block::Paragraph(p) => {
+                p.typed_label().iter().for_each(|i| inline(i, &mut out));
                 p.inlines.iter().for_each(|i| inline(i, &mut out));
                 out.push('¶');
             }

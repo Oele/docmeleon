@@ -1,5 +1,6 @@
 //! From an RTF file to a document.
 
+mod list;
 mod math;
 mod picture;
 mod properties;
@@ -18,6 +19,8 @@ use docmeleon_text::{
 
 use crate::kept::{self, EAST, Kept, PLAIN};
 use crate::{File, Kind, NAME, numbers};
+use list::Lists;
+pub(crate) use list::is_same_label;
 use math::Node;
 pub(crate) use picture::DESCRIPTION;
 use picture::PictureBuild;
@@ -62,6 +65,10 @@ enum Dest {
     PropValue,
     /// The name of a place in the text.
     Bookmark,
+    /// The tables of lists, a level in them, and what that shows.
+    Lists,
+    Level,
+    LevelText,
     /// A field, of which the groups count.
     Field,
     Instruction,
@@ -108,7 +115,11 @@ enum End {
     Bookmark {
         is_end: bool,
     },
-    /// The number or dot of an item of a list. Nothing happens, but its text can have a fault.
+    /// A level of a list.
+    Level,
+    /// The number or dot of an item of a list. If it is no label, but a part of the text, nothing happens. Its text can have
+    /// a fault in both.
+    Label,
     ListNumber,
 }
 
@@ -183,6 +194,7 @@ struct Reader {
     edge: Edge,
     /// The last thing in the file was the start of a group.
     is_opened: bool,
+    lists: Lists,
     /// The formula that is read, and the parts of it that are open.
     math: Vec<Node>,
     math_chars: Option<Chars>,
@@ -256,6 +268,7 @@ impl Reader {
             picture: None,
             edge: Edge::None,
             is_opened: false,
+            lists: Lists::default(),
             math: Vec::new(),
             math_chars: None,
             has_formula: false,
@@ -386,6 +399,11 @@ impl Reader {
                 self.story().after.extend(blocks);
             }
             End::Math => self.end_math()?,
+            End::Level => self.end_level()?,
+            End::Label => {
+                self.settle_reference()?;
+                self.story().end_label();
+            }
             End::Bookmark { is_end } => self.end_bookmark(is_end)?,
         }
         match self.stack.pop() {
@@ -426,7 +444,7 @@ impl Reader {
         self.skip -= skipped;
         let mut text = &text[skipped..];
         // Some program has written `\tab` here as a tab and the letters `ab`.
-        if self.state.end == End::ListNumber && text.ends_with(b"\tab") {
+        if matches!(self.state.end, End::Label | End::ListNumber) && text.ends_with(b"\tab") {
             text = &text[..text.len() - 2];
         }
         if text.is_empty() || self.stack.is_empty() {
@@ -468,17 +486,22 @@ impl Reader {
             _ => None,
         };
         let font = number.and_then(|n| self.fonts.get(&n));
+        // Only a font of signs knows what these codes show.
+        let sign = |&b: &u8| match b {
+            0x21.. => char::from_u32(0xf000 + u32::from(b)).unwrap_or(charset::UNKNOWN),
+            b => char::from(b),
+        };
+        let signs = || bytes.iter().map(sign).collect::<String>();
         if self.state.dest == Dest::Text && font.is_some_and(|font| font.has_signs) {
-            // Only the font knows what these codes show.
-            let sign = |&b: &u8| match b {
-                0x21.. => char::from_u32(0xf000 + u32::from(b)).unwrap_or(charset::UNKNOWN),
-                b => char::from(b),
-            };
-            let text: String = bytes.iter().map(sign).collect();
-            return self.put(&text);
+            return self.put(&signs());
         }
         let page = font.and_then(|font| font.page).unwrap_or(self.page);
         let text = charset::decode(page, &bytes);
+        if self.state.dest == Dest::LevelText {
+            // The font of a level comes after its text.
+            self.lists.put_text(&text, &signs());
+            return Ok(());
+        }
         for _ in 0..text.matches(charset::UNKNOWN).count() {
             self.lose(What::Character, How::Replaced);
         }
@@ -517,6 +540,7 @@ impl Reader {
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
             Dest::Generator => self.generator.push_str(text),
+            Dest::LevelText => self.lists.put_text(text, text),
             Dest::Bookmark => self.bookmark.extend(text.chars().filter(|c| !c.is_control())),
             Dest::PropName | Dest::PropValue => {
                 let is_name = self.state.dest == Dest::PropName;
@@ -647,8 +671,10 @@ impl Reader {
             return Ok(());
         }
         let dest = self.state.dest;
-        let has_text =
-            matches!(dest, Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction | Dest::Math);
+        let has_text = matches!(
+            dest,
+            Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction | Dest::Math | Dest::Level
+        );
         match dest {
             Dest::Fonts => self.font_word(name, n),
             Dest::Colors => self.color_word(name, n),
@@ -656,6 +682,7 @@ impl Reader {
                 self.picture.iter_mut().for_each(|picture| picture.word(name, n));
             }
             Dest::Style if self.style_word(name, n, starred) => return Ok(()),
+            Dest::Lists | Dest::Level => self.list_word(name, n, dest == Dest::Level),
             _ => {}
         }
         if matches!(dest, Dest::Text | Dest::RowProps) && self.table_word(name, n)? {
@@ -796,11 +823,28 @@ impl Reader {
             }
             "nesttableprops" => (Dest::RowProps, End::Nothing),
             "listtext" | "pntext" if is_text => {
-                self.lose(What::List, How::Replaced);
                 if self.state.end == End::Nothing {
-                    self.state.end = End::ListNumber;
+                    // Behind other text it is a part of that.
+                    let is_label = self.story().start_label();
+                    self.state.end = if is_label { End::Label } else { End::ListNumber };
+                }
+                if self.state.end != End::Label {
+                    self.lose(What::List, How::Replaced);
                 }
                 return Ok(true);
+            }
+            "listtable" | "listoverridetable" if is_text => {
+                self.lists.start_table(name == "listoverridetable");
+                (Dest::Lists, End::Nothing)
+            }
+            "leveltext" if dest == Dest::Level => (Dest::LevelText, End::Nothing),
+            _ if dest == Dest::Lists && self.lists.start(name) => {
+                if name != "listlevel" {
+                    return Ok(true);
+                }
+                (self.state.chars, self.state.para) = (Chars::default(), Para::default());
+                self.state.fonts = Fonts::default();
+                (Dest::Level, End::Level)
             }
             // It may be in the instruction of a field.
             "bkmkstart" | "bkmkend" if matches!(dest, Dest::Text | Dest::Field | Dest::Instruction) => {
@@ -821,14 +865,13 @@ impl Reader {
             "nonshppict" | "nonesttables" | "shprslt" | "bkmkstart" | "bkmkend" | "atnid" | "atnauthor"
             | "atnref" | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
             | "fontfile" | "fname" | "panose" | "pn" | "pnseclvl" | "listtable" | "listoverridetable"
-            | "rsidtbl" | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping"
-            | "datastore" | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background"
-            | "ftnsep" | "ftnsepc" | "ftncn" | "aftnsep" | "aftnsepc" | "aftncn" | "datafield"
-            | "blipuid" | "picprop" | "keycode" | "userprops" | "operator" | "category" | "manager"
-            | "company" | "hlinkbase" | "creatim" | "revtim" | "printim" | "buptim" | "txe" | "rxe"
-            | "objdata" | "objclass" | "objname" | "objalias" | "objsect" | "oleclsid" => {
-                (Dest::Skip, End::Nothing)
-            }
+            | "listname" | "liststylename" | "listpicture" | "leveltext" | "levelnumbers" | "rsidtbl"
+            | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping" | "datastore"
+            | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background" | "ftnsep" | "ftnsepc"
+            | "ftncn" | "aftnsep" | "aftnsepc" | "aftncn" | "datafield" | "blipuid" | "picprop"
+            | "keycode" | "userprops" | "operator" | "category" | "manager" | "company" | "hlinkbase"
+            | "creatim" | "revtim" | "printim" | "buptim" | "txe" | "rxe" | "objdata" | "objclass"
+            | "objname" | "objalias" | "objsect" | "oleclsid" => (Dest::Skip, End::Nothing),
             "xe" | "tc" | "tcn" => {
                 self.lose(What::Field, How::Dropped);
                 (Dest::Skip, End::Nothing)
@@ -947,6 +990,7 @@ impl Reader {
             return Ok(());
         }
         let bookmark = if is_end { Bookmark::End(name) } else { Bookmark::Start(name) };
+        self.settle_reference()?;
         let story = self.stories.last_mut().expect("the main text stays");
         self.budget.memory(story.put(InlineKind::Bookmark(bookmark), Chars::default()))
     }
@@ -1067,6 +1111,7 @@ impl Reader {
             section
         });
         self.document.sections = sections.collect();
+        self.settle_numbers()?;
         self.keep_options();
         Ok((self.document, self.losses))
     }

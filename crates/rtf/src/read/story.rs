@@ -2,12 +2,13 @@
 
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
-    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Own,
+    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Label, Own,
     Paragraph, Position, Row, RowHeight, Sides, StyleId, Symbol, Table, VerticalAlign,
 };
 
 use docmeleon_packing::charset;
 
+use super::list::Counts;
 use super::properties::{Chars, Fonts};
 use super::{Dest, Reader};
 use crate::kept::NAMED;
@@ -23,6 +24,11 @@ pub(super) struct Story {
     levels: Vec<Level>,
     /// What is in the paragraph so far.
     pieces: Vec<Piece>,
+    /// What stands before it as an item of a list. While that is read, the pieces are of it, and what was before them waits.
+    label: Option<Vec<Piece>>,
+    before_label: Option<Vec<Piece>>,
+    /// How far the lists have come in it.
+    pub(super) counts: Counts,
     /// The fields that are open.
     pub(super) frames: Vec<Frame>,
     /// What comes after the paragraph: the text of boxes that hang on it.
@@ -117,7 +123,10 @@ pub(super) struct CellProps {
 impl Story {
     /// Whether the paragraph has anything in it. A place with a name can wait for the next one.
     pub(super) fn has_text(&self) -> bool {
-        !self.pieces.iter().all(Piece::is_bookmark) || self.reference.is_some() || !self.after.is_empty()
+        self.label.is_some()
+            || !self.pieces.iter().all(Piece::is_bookmark)
+            || self.reference.is_some()
+            || !self.after.is_empty()
     }
 
     /// Whether no paragraph or table has ended or begun.
@@ -153,6 +162,22 @@ impl Story {
             return text.len();
         }
         self.put(InlineKind::Text(text.to_owned()), chars.clone()) + text.len()
+    }
+
+    /// The label of the paragraph starts, unless there is text or a label already.
+    pub(super) fn start_label(&mut self) -> bool {
+        let can = !self.has_text() && self.frames.is_empty() && self.before_label.is_none();
+        if can {
+            self.before_label = Some(std::mem::take(&mut self.pieces));
+        }
+        can
+    }
+
+    pub(super) fn end_label(&mut self) {
+        // Its paragraph may have ended before it.
+        if let Some(before) = self.before_label.take() {
+            self.label = Some(std::mem::replace(&mut self.pieces, before));
+        }
     }
 
     /// Puts places with a name that no paragraph follows at the end of the last one.
@@ -389,6 +414,7 @@ impl Reader {
         self.settle_reference()?;
         self.settle_styles()?;
         self.story().break_fields();
+        self.story().end_label();
         let depth = match depth {
             Some(depth) => depth,
             None if self.state.para.in_table => self.state.para.nesting.max(1),
@@ -425,8 +451,17 @@ impl Reader {
         let props = own.beyond(&below, &unsaid);
         let (below, unsaid) = flat.chars(None, style);
         let mark = mark.beyond(&below, &unsaid);
-        let inlines = self.inlines(pieces, style, &(below, unsaid));
-        Ok(Paragraph { style, props, label: None, inlines, mark, own: kept })
+        let plain = (below, unsaid);
+        let inlines = self.inlines(pieces, style, &plain);
+        let label = self.story().label.take();
+        let found = self.item(self.state.para.list, self.state.para.level)?;
+        let item = found.map(|found| self.count(found));
+        if label.is_some() && item.is_none() {
+            self.lose(What::List, How::Replaced);
+        }
+        let label = (label.is_some() || item.is_some())
+            .then(|| Label { inlines: self.inlines(label.unwrap_or_default(), style, &plain), item });
+        Ok(Paragraph { style, props, label, inlines, mark, own: kept })
     }
 
     /// What of these pieces is not said by the paragraph's style, in which characters stand as `plain` says.

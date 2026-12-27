@@ -3,12 +3,70 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use docmeleon_core::{Color, Error, Length, Limits};
+use docmeleon_core::{Color, Error, Length, Limits, What};
 use docmeleon_rtf::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: false };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true };
+
+/// A random document with only what RTF has.
+fn random(seed: u64) -> Document {
+    let mut document = document(&mut Random::new(seed), HAS);
+    // It has no words for some kinds of numbers there.
+    use NumberKind::*;
+    let has_word = |kind: &NumberKind, signs| {
+        matches!(kind, LowerLetter | UpperLetter | LowerRoman | UpperRoman) || *kind == signs
+    };
+    for section in &mut document.sections {
+        section.page_numbers =
+            Some(section.page_numbers).filter(|kind| has_word(kind, Decimal)).unwrap_or_default();
+    }
+    for numbers in [&mut document.footnotes, &mut document.endnotes] {
+        numbers.kind = Some(numbers.kind).filter(|kind| has_word(kind, Signs)).unwrap_or_default();
+    }
+    if document.endnotes.again == NumbersAgain::Page {
+        document.endnotes.again = NumbersAgain::Never;
+    }
+    // A list without items is not read.
+    let mut used = std::collections::BTreeSet::new();
+    each_item(&mut document, &mut |item| {
+        used.insert(item.list.0);
+    });
+    let now = |item: &mut Item| item.list.0 = used.range(..item.list.0).count() as u32;
+    each_item(&mut document, &mut { now });
+    let mut at = 0..;
+    document.lists.retain(|_| used.contains(&at.next().unwrap()));
+    document
+}
+
+fn each_item(document: &mut Document, act: &mut impl FnMut(&mut Item)) {
+    fn of(blocks: &mut [Block], act: &mut impl FnMut(&mut Item)) {
+        for block in blocks {
+            match block {
+                Block::Paragraph(p) => {
+                    p.label.iter_mut().filter_map(|label| label.item.as_mut()).for_each(&mut *act)
+                }
+                Block::Table(table) => {
+                    table
+                        .rows
+                        .iter_mut()
+                        .flat_map(|row| &mut row.cells)
+                        .for_each(|cell| of(&mut cell.blocks, act));
+                }
+            }
+        }
+    }
+    document.styles.iter_mut().filter_map(|style| style.item.as_mut()).for_each(&mut *act);
+    for section in &mut document.sections {
+        for bands in [&mut section.headers, &mut section.footers] {
+            let all = [&mut bands.first, &mut bands.other, &mut bands.even];
+            all.into_iter().flatten().for_each(|blocks| of(blocks, act));
+        }
+        of(&mut section.blocks, act);
+    }
+    document.notes.iter_mut().for_each(|note| of(&mut note.blocks, act));
+}
 
 /// Things that mean something, where they do not belong.
 const PIECES: &[&[u8]] = &[
@@ -57,6 +115,28 @@ const PIECES: &[&[u8]] = &[
     b"\\sl-7\\slmult1 ",
     b"\\trrh-5 ",
     b"\\tx700 ",
+    b"{\\listtext x\\tab}",
+    b"{\\listtext ",
+    b"{\\pntext 3.}",
+    b"\\ls1 ",
+    b"\\ls2\\ilvl1 ",
+    b"\\ilvl8 ",
+    b"{\\list{\\listlevel{\\leveltext\\'02\\'00.;}}\\listid65536}",
+    b"{\\listlevel\\levelnfc4{\\leveltext\\'04\\'00.\\'01);}}",
+    b"\\listid65536 ",
+    b"\\listtemplateid1 ",
+    b"\\levelstartat4 ",
+    b"\\levelnfcn23 ",
+    b"\\levelnorestart1 ",
+    b"{\\*\\listoverridetable{\\listoverride\\listid65536{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}}",
+    b"{\\lfolevel{\\listlevel{\\leveltext x}}}",
+    b"{\\*\\bkmkstart x}",
+    b"{\\*\\bkmkend x}",
+    b"{\\*\\picprop{\\sp{\\sn wzDescription}{\\sv y}}}",
+    b"\\ftnnauc ",
+    b"\\pgnlcrm ",
+    b"\\brdrb\\brdrs\\brdrw10 ",
+    b"\\cbpat1 ",
     b"\\paperw1 ",
     b"\\up0 ",
     b"{\\object{\\result a}}",
@@ -194,7 +274,7 @@ fn seeds(count: u64, test: impl Fn(u64) + Sync) {
 #[test]
 fn random_documents_come_back() {
     seeds(1000, |seed| {
-        let was = document(&mut Random::new(seed), HAS);
+        let was = random(seed);
         let (bytes, lost) = save(&was, &Limits::default()).unwrap();
         assert!(lost.is_empty(), "seed {seed} written: {lost:?}");
         let file = File::parse(&bytes, &Limits::default()).unwrap();
@@ -213,9 +293,8 @@ fn random_documents_come_back() {
 #[test]
 fn damaged_files_do_no_harm() {
     let limits = Limits { memory: 64 << 20, work: 50_000_000, depth: 100 };
-    let whole: Vec<Vec<u8>> = (0..300)
-        .map(|seed| save(&document(&mut Random::new(seed), HAS), &Limits::default()).unwrap().0)
-        .collect();
+    let whole: Vec<Vec<u8>> =
+        (0..300).map(|seed| save(&random(seed), &Limits::default()).unwrap().0).collect();
     seeds(4000, |seed| {
         let mut random = Random::new(seed ^ 0xdead_beef);
         let bytes = damage(&mut random, &whole[seed as usize % whole.len()], PIECES);
@@ -237,8 +316,20 @@ fn damaged_files_do_no_harm() {
             compare(&was, &now, &format!("seed {seed}"));
             assert_eq!(own(&was), own(&now), "seed {seed}");
         }
-        // From then on nothing changes, and that goes for what only RTF has too.
-        let (again, _) = open(&save(&now, &Limits::default()).unwrap().0, &Limits::default()).unwrap();
+        // From then on nothing changes, and that goes for what only RTF has too. But an item before which no program would show
+        // the number that it has becomes text, and that can leave the next one without the number around its own.
+        let next = |document: &Document| {
+            let (bytes, lost) = save(document, &Limits::default()).unwrap();
+            (open(&bytes, &Limits::default()).unwrap().0, lost.count(What::List) > 0)
+        };
+        let mut now = now;
+        let (mut again, mut is_changed) = next(&now);
+        for _ in 0..10 {
+            if is_changed {
+                now = again;
+                (again, is_changed) = next(&now);
+            }
+        }
         assert!(now == again, "seed {seed}: changes when it is saved again");
     });
 }

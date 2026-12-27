@@ -39,6 +39,8 @@ pub(super) struct Entry {
     next: Option<i32>,
     chars: CharProps,
     paras: ParaProps,
+    /// The list that its paragraphs are items of, and the level.
+    item: [Option<i32>; 2],
     own: Vec<Own>,
     /// The keys of which it says something, for RTF alone.
     says: Vec<&'static str>,
@@ -197,6 +199,7 @@ impl Reader {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
             entry.own = self.state.para.own();
+            entry.item = [self.state.para.list, self.state.para.level];
             let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING];
             entry.says = lists.iter().map(|list| list.key).filter(|key| self.state.para.says(key)).collect();
             if entry.chars.font.is_some() {
@@ -290,6 +293,12 @@ impl Reader {
         let is_whole = !self.generator.contains("libreoffice");
         let inherited = if is_whole { Vec::new() } else { inherit(&mut entries, &based_on) };
         self.budget.memory(inherited.iter().map(|own| 2 * size_of_val(&own[..])).sum())?;
+        self.settle_lists();
+        let mut items = Vec::with_capacity(entries.len());
+        for Entry { item: [list, level], kind, .. } in &entries {
+            let found = if *kind == StyleKind::Paragraph { self.item(*list, *level)? } else { None };
+            items.push(found.map(|found| found.item));
+        }
         self.document.styles = entries
             .into_iter()
             .enumerate()
@@ -301,7 +310,7 @@ impl Reader {
                 based_on: based_on[i],
                 chars: entry.chars,
                 paras: if entry.kind == StyleKind::Paragraph { entry.paras } else { ParaProps::default() },
-                item: None,
+                item: items[i],
                 own: if entry.kind == StyleKind::Paragraph { entry.own } else { Vec::new() },
             })
             .collect();

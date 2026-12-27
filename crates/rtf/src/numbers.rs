@@ -23,6 +23,27 @@ const OF_NOTES: &[(&str, NumberKind)] = &[
     ("cnum", Circled),
 ];
 
+/// The number of a `\levelnfc`.
+const OF_LEVELS: &[(i32, NumberKind)] = &[
+    (0, Decimal),
+    (1, UpperRoman),
+    (2, LowerRoman),
+    (3, UpperLetter),
+    (4, LowerLetter),
+    (5, Ordinal),
+    (6, Words),
+    (7, OrdinalWords),
+    // The specification of RTF leaves this one out. It is that of `NumberFormat` in Word's own formats.
+    (9, Signs),
+    (18, Circled),
+    (22, TwoDigits),
+    (57, Dashes),
+    (255, None),
+];
+
+/// The `\levelnfc` of a level that has a sign and no number.
+pub(crate) const SIGN: i32 = 23;
+
 fn kind(all: &[(&str, NumberKind)], word: &str) -> Option<NumberKind> {
     all.iter().find(|(own, _)| *own == word).map(|&(_, kind)| kind)
 }
@@ -49,4 +70,14 @@ pub(crate) fn of_notes(end: &str) -> Option<NumberKind> {
 /// The end of the control word for notes with numbers of this kind.
 pub(crate) fn for_notes(kind: NumberKind) -> Option<&'static str> {
     word(OF_NOTES, kind)
+}
+
+/// The kind of numbers that a level of a list has.
+pub(crate) fn of_level(n: i32) -> Option<NumberKind> {
+    OF_LEVELS.iter().find(|&&(own, _)| own == n).map(|&(_, kind)| kind)
+}
+
+/// The number for a level of a list that has numbers of this kind.
+pub(crate) fn for_level(kind: NumberKind) -> Option<i32> {
+    word(OF_LEVELS, kind)
 }

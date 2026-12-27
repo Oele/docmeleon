@@ -3,6 +3,7 @@
 //! RTF repeats in the text what its styles say, for programs without styles. So the writer gives every run and every
 //! paragraph all that it comes to.
 
+mod list;
 mod properties;
 mod table;
 
@@ -23,6 +24,7 @@ use crate::kept::{self, Kept, List};
 use crate::read::DESCRIPTION;
 use crate::symbol::is_shown;
 use crate::{File, NAME, numbers};
+use list::Lists;
 
 /// Writes a document as an RTF file, and says what of it is not in the file.
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
@@ -39,6 +41,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         color_numbers: HashMap::new(),
         full: Arc::from([]),
         used_notes: 0,
+        lists: Lists::default(),
         options: Kept::default(),
         has_hyphens: false,
         east: None,
@@ -84,6 +87,7 @@ struct Writer<'a> {
     /// What each style comes to, without the document's defaults.
     full: Arc<[(CharProps, ParaProps)]>,
     used_notes: usize,
+    lists: Lists,
     /// Word's options for the layout.
     options: Kept,
     /// Words are parted somewhere.
@@ -151,7 +155,8 @@ impl Writer<'_> {
             }
             self.collect_blocks(&section.blocks)?;
         }
-        document.notes.iter().try_for_each(|note| self.collect_blocks(&note.blocks))
+        document.notes.iter().try_for_each(|note| self.collect_blocks(&note.blocks))?;
+        self.collect_lists()
     }
 
     fn collect_blocks(&mut self, blocks: &[Block]) -> Result<(), Error> {
@@ -309,6 +314,7 @@ impl Writer<'_> {
         self.fonts_and_colors();
         self.defaults()?;
         self.styles()?;
+        self.list_tables()?;
         self.info();
         self.pages();
         for (i, section) in document.sections.iter().enumerate() {
@@ -443,6 +449,7 @@ impl Writer<'_> {
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, Some(base_paras));
                 self.rest_of_paragraph(&style.own, &paras, base_paras)?;
+                style.item.into_iter().for_each(|item| self.item_of_style(item));
                 let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
                 // That a style has the default font is not said unless it was, just as Word does. If it is, LibreOffice takes
                 // the font for letters of East Asia, and with it the width of double spaces, from elsewhere.
@@ -803,6 +810,7 @@ impl Writer<'_> {
         let props = self.paras_at(&p.props, style);
         self.paras(&props, Some(paras));
         self.rest_of_paragraph(&p.own, &props, paras)?;
+        let is_item = self.item(p, &props);
         // If the mark is raised, that is said in a group around it, as Word does. Otherwise LibreOffice 26.2 forgets the
         // indents of the next paragraph, if that begins with a raised character.
         let mut mark = self.chars_at(&p.mark, None, style);
@@ -811,10 +819,19 @@ impl Writer<'_> {
             mark.position = Some(Position::Normal);
         }
         self.chars(&mark, Some(chars));
-        if p.label.as_ref().is_some_and(|label| label.item.is_some()) {
+        if p.label.is_some() && !is_item {
             self.lose(What::List, How::Replaced);
         }
+        // For programs that do not know lists.
+        let has_label = is_item && !p.typed_label().is_empty();
+        if has_label {
+            self.out.open();
+            self.out.word("listtext");
+        }
         self.inlines(p.typed_label(), style)?;
+        if has_label {
+            self.out.close();
+        }
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != NAME) {
             self.lose(What::Own, How::Dropped);
@@ -916,7 +933,23 @@ impl Writer<'_> {
         };
         self.used_notes += 1;
         match &note.mark {
-            Some(mark) => self.text(mark, chars)?,
+            Some(mark) => {
+                let signs = chars.font.clone().and_then(|name| self.font_numbers.get(&(name, true)).copied());
+                match signs {
+                    // It has to be in the same group as the note.
+                    Some(font) if mark.chars().all(is_sign) => {
+                        self.budget.memory(mark.len().saturating_mul(3))?;
+                        self.out.number("f", font);
+                        self.plain_text(mark);
+                    }
+                    _ => {
+                        if mark.contains(is_sign) {
+                            self.lose(What::Note, How::Approximated);
+                        }
+                        self.text(mark, chars)?;
+                    }
+                }
+            }
             None => self.out.word("chftn"),
         }
         self.out.open();

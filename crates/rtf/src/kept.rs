@@ -452,8 +452,7 @@ impl Kept {
             for &(word, n) in &edge[1..] {
                 let length = Length::twips(n.unwrap_or(0).into());
                 match word {
-                    "brdrw" if length > Length::ZERO => line.width = length,
-                    "brdrw" => {}
+                    "brdrw" => line.width = length,
                     "brdrcf" => line.color = color_of(n),
                     "brsp" => room = length,
                     "brdrs" => line.kind = BorderKind::Single,
