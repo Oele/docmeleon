@@ -279,6 +279,44 @@ fn a_first_page_that_differs() {
 }
 
 #[test]
+fn the_other_headers_wait_for_the_second_page() {
+    let band = |text: &str| Some(blocks(vec![paragraph(text)]));
+    // Ten lines each, so a page has five or six.
+    let long = "The quick brown fox jumps over the lazy dog. ".repeat(20);
+    let with_first = |count: usize| {
+        let mut only = section(vec![paragraph(&long); count]);
+        only.first_page_differs = true;
+        only.headers = Bands { first: band("title"), other: band("rest"), ..Bands::default() };
+        Document { sections: vec![only], ..Document::default() }
+    };
+    let before = |count: usize| {
+        let mut place = None;
+        let losses = written(&with_first(count), |parts| {
+            let words = all_words(&parts.main).concat();
+            place = words.find("[Header]").map(|at| words[..at].matches("\\r").count());
+        });
+        (place, kinds(&losses).contains(&(What::Header, How::Dropped, 1)))
+    };
+    // In WriteNow a header holds for the whole page that it is on, so it is better late than early.
+    let (place, is_lost) = before(12);
+    assert!(place.is_some_and(|n| (5..=9).contains(&n)) && !is_lost, "{place:?}");
+    assert_eq!(before(2), (None, true));
+}
+
+#[test]
+fn what_writenow_wants_to_have_twice() {
+    let mut document = document(vec![paragraph("one")]);
+    let page = &mut document.sections[0].page;
+    (page.margins.top, page.margins.bottom) = (Length::points(144), Length::points(108));
+    let (data, _) = save(&document, Version::New, &Limits::default()).unwrap();
+    let word = |at: usize| u16::from_be_bytes([data[at], data[at + 1]]);
+    let root = usize::from(word(0x16)) + 16;
+    // The room for the footer and the header: WriteNow takes the second ones when it lays out the text anew.
+    assert_eq!([word(root + 0x11e), word(root + 0x120)], [92, 128]);
+    assert_eq!([word(root + 0x14e), word(root + 0x152)], [92, 128]);
+}
+
+#[test]
 fn notes() {
     let named = |n| Inline::new(InlineKind::Note(NoteId(n)));
     let note = |kind, text: &str| {

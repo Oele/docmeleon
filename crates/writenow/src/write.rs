@@ -304,6 +304,10 @@ impl<'a> Writer<'a> {
                 current = self.first_bands(&first_page)?;
             }
             self.bring(current.marks_to(&first_page));
+            if !self.later.is_empty() {
+                // The section before this one has no second page.
+                self.lose_all(What::Header, How::Dropped);
+            }
             self.later = first_page.marks_to(&others);
             self.starts_section = true;
             current = if self.later.is_empty() { first_page } else { others.clone() };
@@ -395,6 +399,12 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// How high text has to be here for what comes next to be on the second page. The heights here are up to half as much
+    /// again as WriteNow's, and headers may come anywhere on their page, but not on the one before it.
+    fn surely(&self, is_last: bool) -> i64 {
+        if is_last { self.page * 3 / 2 } else { self.page * 5 / 3 }
+    }
+
     /// The second page of a section begins, wherever that is.
     fn next_page(&mut self) {
         self.out.used = 0;
@@ -423,6 +433,9 @@ impl<'a> Writer<'a> {
         let mut end = 0;
         for (i, block) in blocks.iter().enumerate() {
             self.budget.work(1)?;
+            if is_main && !self.later.is_empty() && self.out.used > self.surely(i + 1 == blocks.len()) {
+                self.next_page();
+            }
             match block {
                 Block::Paragraph(p) if is_main => {
                     if starts_table(&blocks[i..]) {
@@ -785,10 +798,6 @@ impl<'a> Writer<'a> {
         self.out.letter(b'\r');
         self.out.higher(high * (at / wide + i64::from(at % wide > 0 || at == 0)));
         self.out.after_table = false;
-        if self.out.kind == Kind::Main && !self.out.in_cell && self.out.used > self.page + self.page / 8 {
-            // By now a page has ended.
-            self.next_page();
-        }
         Ok(())
     }
 }

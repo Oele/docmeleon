@@ -27,7 +27,10 @@ pub fn new(width: Length, height: Length, [top, bottom]: [Length; 2]) -> Vec<u8>
     // The job: all pages, once.
     words.extend([1, 9999, 1, 1]);
     let mut record: Vec<u8> = words.into_iter().flat_map(i16::to_be_bytes).collect();
-    record.resize(120, 0);
+    record.resize(82, 0);
+    // The driver's own again. Without this, programs say that the page was set up for another printer.
+    record.extend([0x60, 0x08, 0x00, 0x19, 0x01, 0x90]);
+    record.resize(LENGTH, 0);
     record
 }
 

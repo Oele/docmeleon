@@ -15,3 +15,4 @@ One row per source, written down on the day it is first used. Never the source c
 | WriteNow 4 | 3,725 documents of the experiments on which WriteThen's description of the format rests: most saved by WriteNow 4, the others made by WriteThen. Read and written again | WriteThen | 2026-12-27 |
 | WriteNow 3, 4 | 111 documents of WriteThen's experiments with those records, most of them changed by WriteNow 4 afterwards. Read and written again | WriteThen | 2026-12-27 |
 | WriteNow 1-4 | WriteThen's own reader and writer, compared with ours on those documents and on random ones | WriteThen's repository | 2026-12-27 |
+| WriteNow 4 | WriteNow 4.0.2 as a program: 21 documents that this library wrote, opened and saved in it by WriteThen's agent, and what it saved read again | WriteThen | 2026-12-27 |

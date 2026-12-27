@@ -376,11 +376,11 @@ impl<'a> Records<'a> {
                 let asks = piece.bytes.iter().any(|&b| matches!(b, b'?' | EURO));
                 // A short one can be another.
                 if asks && piece.bytes.len() >= own.len() + 8 {
-                    let entry = known.others.entry(piece.bytes.clone());
-                    let same = Some(own);
-                    entry
-                        .and_modify(|there| *there = there.take().filter(|_| *there == same))
-                        .or_insert(same);
+                    let own = Some(own);
+                    let there = known.others.entry(piece.bytes.clone()).or_insert_with(|| own.clone());
+                    if *there != own {
+                        *there = None;
+                    }
                 }
             }
             pieces.pop();
@@ -690,6 +690,9 @@ mod tests {
         let first = vec![coded("The letter is ł\rThe letter is ż\r", &[])];
         let now = b"The letter is ?\r";
         assert_eq!(read_after(first, usize::MAX, now).0, "The letter is ?\r");
+        // Two that are the same are no matter.
+        let first = vec![coded("The letter is ł\rThe letter is ł\r", &[])];
+        assert_eq!(read_after(first, usize::MAX, now).0, "The letter is ł\r");
     }
 
     #[test]

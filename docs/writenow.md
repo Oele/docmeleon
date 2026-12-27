@@ -69,6 +69,12 @@ Where WriteNow fails or loses text, the writer keeps away from it:
 
 WriteNow's header starts at the top of the paper and its footer at the top of its room. Empty lines bring them where the document has them.
 
+A header holds for the whole page that its mark is on. If a first page has a header of its own, the mark for the others comes where the second page surely has begun by the writer's estimate, some
+paragraphs too late rather than one too early. If the text ends before that, the header of the other pages is left out, and that is told.
+
+The room for header and footer is in the file twice, and WriteNow takes the second pair when it lays out the text anew. The print record has six bytes of the LaserWriter's driver without which WriteNow does
+not print before Page Setup was chosen. Both were left at zero until WriteNow itself was tried.
+
 If the page is still as it was read, WriteNow's own page and print record are written back.
 
 ## What is written for WriteNow 2.2
@@ -111,4 +117,9 @@ And of files for WriteNow 2.2:
 - The 76 written so by WriteThen: read the same here and there.
 - 399 RTF documents and 247 of MacWrite: all words are there.
 
-Not tested: WriteNow itself, of either version, and whether it opens what is written here.
+In WriteNow 4.0.2 itself, on an emulated Macintosh, WriteThen's agent tried 21 documents that this library wrote, with all that is named above. WriteNow opened and saved all of them without a message.
+What it saved has the same content when it is read here: text, looks, styles, notes, tables, pictures and headers. A WriteNow document keeps the characters and the spaces of its own records as described.
+Three faults were seen and are mended since: the two that are named above, and a header that came a page too early. A fourth was seen here in what WriteNow had saved: a paragraph that is in a document more than
+once did not get its characters back.
+
+Not tested: what was mended, in WriteNow again; WriteNow 2.2, and whether it opens what is written for it; Zapf Dingbats, which that Macintosh did not have; other printers than a LaserWriter.

@@ -582,6 +582,9 @@ mod at {
     pub(super) const FIRST_NOTE: usize = 0x144;
     pub(super) const LEFT_BINDING: usize = 0x146;
     pub(super) const RIGHT_BINDING: usize = 0x14a;
+    /// The room for footers and headers once more. WriteNow takes it from here when it lays out the text anew.
+    pub(super) const SET_FOOTER: usize = 0x14e;
+    pub(super) const SET_HEADER: usize = 0x152;
     pub(super) const COLUMNS: usize = 0x168;
     pub(super) const COLUMN: usize = 0x16a;
 }
@@ -834,6 +837,8 @@ fn put_setup(setup: &Setup, first_text: u32, end: u32, root: &mut [u8]) {
     put(at::REACH, &setup.reach.map(|n| n as u16));
     put(at::RULER, &[setup.ruler, setup.first_note.saturating_sub(1), setup.binding[0]]);
     put(at::RIGHT_BINDING, &[setup.binding[1]]);
+    put(at::SET_FOOTER, &[setup.footer]);
+    put(at::SET_HEADER, &[setup.header]);
     let columns = setup.columns.max(1);
     put(at::COLUMNS, &[u16::from(columns) << 8]);
     put(at::COLUMN, &[setup.column(), if columns > 1 { setup.column() } else { 0 }]);
