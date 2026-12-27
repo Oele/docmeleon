@@ -205,7 +205,7 @@ fn cells_with_thick_lines_and_padding() {
 /// Without `\chftn` the mark of a note is the text before it.
 #[test]
 fn notes_with_a_typed_mark() {
-    let rtf = r"{\rtf1 a{\super 1{\footnote{\super 1} b\par}} c2{\footnote 2}{\super *{\footnote * d}}}";
+    let rtf = r"{\rtf1 a{\super 1{\footnote{\super 1} b\par}} c2{\footnote\tab  2}{\super *{\footnote * d}}}";
     let document = read(rtf);
     let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
     let kinds: Vec<_> = p.inlines.iter().map(|inline| (&inline.kind, inline.own.len())).collect();
@@ -223,7 +223,7 @@ fn notes_with_a_typed_mark() {
     let number = InlineKind::NoteNumber;
     assert_eq!(
         [inside(0), inside(1), inside(2)],
-        [vec![number.clone(), text(" b")], vec![number], vec![text("* d")]]
+        [vec![number.clone(), text(" b")], vec![InlineKind::Tab, text(" "), number], vec![text("* d")]]
     );
     has(rtf, &[r"\super*}{\plain\fs24\super{\footnote"], &[]);
     // Not the number that it would have, or part of another.

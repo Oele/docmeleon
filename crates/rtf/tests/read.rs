@@ -313,6 +313,27 @@ fn what_has_no_place_is_told() {
     assert_eq!(what, expected);
 }
 
+/// A group that begins as one thing and goes on as another ends as what it began as.
+#[test]
+fn damaged_groups() {
+    for (inside, note) in [
+        (r"\footnote c", "bc¶"),
+        (r"\header c", "bc¶"),
+        (r"\field c", "b¶"),
+        (r"\pict 00", "b¶"),
+        (r"\fonttbl c", "b¶"),
+        (r"\defchp c", "b¶"),
+    ] {
+        let (losses, document) = lost(format!(r"{{\rtf1 a\chftn{{\footnote b{inside}}}d\par e}}").as_bytes());
+        assert!(
+            losses.iter().all(|loss| loss.0 == What::Damage) && !losses.is_empty(),
+            "{inside}: {losses:?}"
+        );
+        assert_eq!((body(&document).as_str(), document.notes.len()), ("a†d¶e¶", 1), "{inside}");
+        assert_eq!(text(&document.notes[0].blocks), note, "{inside}");
+    }
+}
+
 #[test]
 fn info() {
     let info =

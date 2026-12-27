@@ -648,6 +648,19 @@ impl Reader {
     fn destination(&mut self, name: &str, starred: bool) -> Result<bool, Error> {
         let dest = self.state.dest;
         let is_text = matches!(dest, Dest::Text);
+        // In a damaged file a group may begin as one thing and go on as another. It ends as what it began as.
+        if matches!(self.state.end, End::Note(_) | End::Band { .. } | End::TextBox | End::Result) {
+            let is_story = name.starts_with("header") || name.starts_with("footer");
+            if is_story || matches!(name, "footnote" | "shptxt" | "dptxbxtext" | "moMath") {
+                self.lose(What::Damage, How::Approximated);
+                return Ok(true);
+            }
+            if matches!(name, "field" | "fldrslt" | "pict" | "fonttbl" | "defchp" | "defpap" | "generator") {
+                self.lose(What::Damage, How::Dropped);
+                self.state.dest = Dest::Skip;
+                return Ok(true);
+            }
+        }
         let (to, end) = match name {
             "fonttbl" => (Dest::Fonts, End::Font),
             "colortbl" => (Dest::Colors, End::Nothing),
@@ -849,10 +862,8 @@ impl Reader {
             let number = (self.footnotes + 1).to_string();
             if self.story().take_number(&number, blocks) {
                 self.typed_marks.remove(at);
-                return;
             }
         }
-        self.lose(What::Note, How::Approximated);
     }
 
     /// Words that say something of the document as a whole.

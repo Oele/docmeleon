@@ -142,32 +142,39 @@ impl Story {
     /// Takes a number that is typed before the note that was put last, and at the start of what is in that note, for
     /// numbers that the program gives. Whether both are there.
     pub(super) fn take_number(&mut self, number: &str, note: &mut [Block]) -> bool {
-        let is_whole = |text: &str| !text.contains(|c: char| c.is_ascii_digit());
+        let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
         let [.., Piece { kind: PieceKind::Inline(InlineKind::Text(before)), chars }, mark] =
             &mut self.pieces[..]
         else {
             return false;
         };
         let Some(Block::Paragraph(Paragraph { inlines, .. })) = note.first_mut() else { return false };
-        let Some(Inline { kind: InlineKind::Text(text), .. }) = inlines.first_mut() else { return false };
+        // Some have a tab or spaces before it.
+        let is_empty = |inline: &Inline| match &inline.kind {
+            InlineKind::Tab => true,
+            InlineKind::Text(text) => text.trim().is_empty(),
+            _ => false,
+        };
+        let Some(at) = inlines.iter().position(|inline| !is_empty(inline)) else { return false };
+        let InlineKind::Text(text) = &inlines[at].kind else { return false };
+        let (spaces, text) = text.split_at(text.len() - text.trim_start().len());
         let (Some(start), Some(rest)) = (before.strip_suffix(number), text.strip_prefix(number)) else {
             return false;
         };
-        let last = start.len() - start.chars().next_back().map_or(0, char::len_utf8);
-        if !is_whole(&start[last..]) || !is_whole(rest.get(..1).unwrap_or_default()) {
+        if is_digit(start.chars().next_back()) || is_digit(rest.chars().next()) {
             return false;
         }
+        let parts =
+            [InlineKind::Text(spaces.to_owned()), InlineKind::NoteNumber, InlineKind::Text(rest.to_owned())];
         mark.chars = chars.clone();
         before.truncate(start.len());
         if before.is_empty() {
             self.pieces.remove(self.pieces.len() - 2);
         }
-        let rest = rest.to_owned();
-        inlines[0].kind = InlineKind::NoteNumber;
-        if !rest.is_empty() {
-            let rest = Inline { kind: InlineKind::Text(rest), ..inlines[0].clone() };
-            inlines.insert(1, rest);
-        }
+        let whole = inlines.remove(at);
+        let has_text = |kind: &InlineKind| !matches!(kind, InlineKind::Text(text) if text.is_empty());
+        let parts = parts.into_iter().filter(has_text).map(|kind| Inline { kind, ..whole.clone() });
+        inlines.splice(at..at, parts);
         true
     }
 
