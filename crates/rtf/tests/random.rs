@@ -76,6 +76,7 @@ const PIECES: &[&[u8]] = &[
     b"{\\*\\moMathPara ",
     b"{\\mf{\\mnum a}{\\mden ",
     b"{\\mr b}",
+    b"{\\mr\\v b}",
     b"\\hyphauto1 ",
     b"\\hyphpar0 ",
     b"{\\mm{\\mmr{\\me ",

@@ -171,7 +171,7 @@ struct Reader {
     /// The formula that is read, and the parts of it that are open.
     math: Vec<Node>,
     math_chars: Option<Chars>,
-    /// The paragraph of formulas has one already.
+    /// The paragraph of formulas has the text of one already.
     has_formula: bool,
     /// The line of that edge is a thick one.
     is_thick: bool,

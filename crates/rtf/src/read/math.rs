@@ -3,7 +3,7 @@
 use docmeleon_core::{Error, How, What};
 use docmeleon_text::InlineKind;
 
-use super::properties::Fonts;
+use super::properties::{Chars, Fonts};
 use super::{Dest, End, Reader};
 
 /// Objects of a formula, without the `m` before their names.
@@ -48,6 +48,8 @@ pub(super) struct Node {
     text: String,
     /// Its parts, and what is said of it, by name.
     parts: Vec<(&'static str, String)>,
+    /// Some of its text was taken out while changes were tracked.
+    has_deleted: bool,
 }
 
 impl Node {
@@ -98,8 +100,17 @@ impl Node {
         parts.map(|(_, text)| text.trim()).collect::<Vec<_>>().join(between)
     }
 
+    /// Nothing is left of it but signs.
+    fn is_gone(&self) -> bool {
+        let is_empty = |(name, text): &(&str, String)| SAID.contains(name) || text.trim().is_empty();
+        self.has_deleted && self.parts.iter().all(is_empty)
+    }
+
     /// The object on one line.
     fn line(&self) -> String {
+        if self.is_gone() {
+            return String::new();
+        }
         let base = || self.part("e").unwrap_or_default().to_owned();
         let (sub, sup) = (|| self.script('_', "sub", "subHide"), || self.script('^', "sup", "supHide"));
         match self.name {
@@ -158,10 +169,7 @@ impl Reader {
     /// A formula begins. Those of one paragraph of formulas have a line each.
     pub(super) fn start_formula(&mut self, in_paragraph: bool) -> Result<(), Error> {
         self.lose(What::Object, How::Approximated);
-        if in_paragraph && std::mem::replace(&mut self.has_formula, true) {
-            self.state.dest = Dest::Text;
-            self.put_inline(InlineKind::LineBreak)?;
-        }
+        self.has_formula &= in_paragraph;
         self.math_chars = None;
         self.math.clear();
         self.start_node("")
@@ -205,13 +213,26 @@ impl Reader {
         Ok(true)
     }
 
-    /// Text in a formula. That of the first run says how the whole looks.
+    /// Text in a formula. That of the first run says how the whole looks, but it is hidden only if all runs are.
     pub(super) fn put_math(&mut self, text: &str) -> Result<(), Error> {
         self.budget.memory(text.len())?;
         let Some(node) = self.math.last_mut() else { return Ok(()) };
+        if SAID.contains(&node.name) {
+            node.text.push_str(text);
+            return Ok(());
+        }
+        let chars = &self.state.chars;
+        if chars.is_deleted {
+            node.has_deleted = true;
+            self.lose(What::Revision, How::Dropped);
+            return Ok(());
+        }
         node.text.push_str(text);
-        if self.math_chars.is_none() && !SAID.contains(&node.name) {
-            self.math_chars = Some(self.state.chars.clone());
+        let is_shown = |chars: &Chars| chars.props.hidden != Some(true);
+        if !text.trim().is_empty()
+            && self.math_chars.as_ref().is_none_or(|first| !is_shown(first) && is_shown(chars))
+        {
+            self.math_chars = Some(chars.clone());
         }
         Ok(())
     }
@@ -225,6 +246,9 @@ impl Reader {
         self.budget.work(size)?;
         let is_object = OBJECTS.contains(&node.name);
         let text = if is_object { node.text.clone() + &node.line() } else { node.text };
+        if let Some(above) = self.math.last_mut() {
+            above.has_deleted |= node.has_deleted && text.trim().is_empty();
+        }
         match self.math.last_mut() {
             Some(above) if is_object && node.name != "mr" => above.text.push_str(&text),
             // A part of nothing.
@@ -232,8 +256,12 @@ impl Reader {
                 above.text.push_str(&text)
             }
             Some(above) => above.parts.push((node.name, text)),
+            None if text.is_empty() => {}
             None => {
                 self.state.dest = Dest::Text;
+                if std::mem::replace(&mut self.has_formula, true) {
+                    self.put_inline(InlineKind::LineBreak)?;
+                }
                 self.state.fonts = Fonts::default();
                 self.state.chars = self.math_chars.take().unwrap_or_default();
                 self.put_text(&text)?;

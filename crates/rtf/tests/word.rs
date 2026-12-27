@@ -455,6 +455,40 @@ fn formulas_are_text() {
     assert_eq!(formula(&matrix.replace("mmr", "mr")), "a, b; c, d");
 }
 
+/// Each run of a formula says for itself whether it was taken out or is hidden, but the text of it all is one piece.
+#[test]
+fn formulas_with_parts_that_are_not_shown() {
+    let object = (What::Object, How::Approximated);
+    let deleted = (What::Revision, How::Dropped);
+    let half = r"{\mf{\mnum{\mr\deleted a}}{\mden{\mr b}}}";
+    let gone =
+        r"{\mr x}{\mf{\mfPr\deleted{\mtype skw}}{\mnum{\mr\deleted a}}{\mden{\md{\me{\mr\deleted b}}}}}";
+    for (formula, texts, is_hidden, losses) in [
+        (r"{\mr\deleted a}{\mr b}", "b", false, &[object, deleted][..]),
+        (r"{\mr c}{\mr\deleted d}", "c", false, &[object, deleted]),
+        (r"{\mr\v a}{\mr b}", "ab", false, &[object]),
+        (r"{\mr a}{\mr\v b}", "ab", false, &[object]),
+        (r"{\mr\v a} {\mr\v b}", "a b", true, &[object]),
+        (half, "/b", false, &[object, deleted]),
+        (gone, "x", false, &[object, deleted]),
+    ] {
+        let rtf = format!(r"{{\rtf1{{\*\moMath{formula}}}}}");
+        let document = read(&rtf);
+        let Block::Paragraph(paragraph) = &document.sections[0].blocks[0] else { panic!() };
+        let [Inline { kind: InlineKind::Text(text), props, .. }] = &paragraph.inlines[..] else {
+            panic!("{rtf}")
+        };
+        assert_eq!((text.as_str(), props.hidden == Some(true)), (texts, is_hidden), "{rtf}");
+        assert_eq!(told(&rtf), losses, "{rtf}");
+    }
+    // No line is left of one that is gone.
+    let lines = r"{\rtf1{\*\moMathPara{\*\moMath{\mr\deleted a}}{\*\moMath{\mr b}}{\*\moMath{\mr c}}}}";
+    let document = read(lines);
+    let Block::Paragraph(paragraph) = &document.sections[0].blocks[0] else { panic!() };
+    assert_eq!(paragraph.inlines.len(), 3);
+    assert_eq!(paragraph.inlines[1].kind, InlineKind::LineBreak);
+}
+
 /// A sign is one character, whatever the file says, and a group is one thing.
 #[test]
 fn formulas_that_are_damaged() {
