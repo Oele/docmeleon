@@ -3,8 +3,8 @@
 use docmeleon_core::{Color, How, Length, Limits, Losses, Rgb, What};
 use docmeleon_text::*;
 use docmeleon_writenow::{
-    Alignment as Along, Item, Pages, Parts, Ruler, STYLES, Space, Start, Tab, TabKind as Kind, Text, open,
-    save, write,
+    Alignment as Along, Item, Pages, Parts, Ruler, STYLES, Space, Start, Tab, TabKind as Kind, Text, Version,
+    open, save, write,
 };
 
 fn paragraph(text: &str) -> Paragraph {
@@ -33,7 +33,7 @@ fn document(all: Vec<Paragraph>) -> Document {
 /// Has a look at the parts of the file that a document becomes, and gives what was lost.
 fn written(document: &Document, look: impl FnOnce(&Parts<'_>)) -> Losses {
     let limits = Limits::default();
-    let (file, losses) = write(document, &limits).expect("a file");
+    let (file, losses) = write(document, Version::New, &limits).expect("a file");
     look(&file.parts(&limits).unwrap());
     losses
 }
@@ -114,7 +114,7 @@ fn characters_that_the_macintosh_has_not() {
     // Two of them are in the font's name.
     assert_eq!(kinds, [lost(How::Approximated, 1), lost(How::Replaced, 6)]);
     let limits = Limits::default();
-    let (again, losses) = open(&save(&document, &limits).unwrap().0, &limits).unwrap();
+    let (again, losses) = open(&save(&document, Version::New, &limits).unwrap().0, &limits).unwrap();
     assert!(losses.is_empty(), "{losses:?}");
     let Block::Paragraph(p) = &again.sections[0].blocks[0] else { panic!("a paragraph") };
     assert_eq!(p.inlines[0].kind, InlineKind::Text("a\u{200b}→\u{2010}ő€".to_owned()));
@@ -140,7 +140,7 @@ fn space_between_paragraphs() {
     // WriteNow does not show it.
     assert!(kinds(&losses).contains(&(What::ParagraphFormat, How::Dropped, 3)), "{losses:?}");
     let limits = Limits::default();
-    let (again, _) = open(&save(&document, &limits).unwrap().0, &limits).unwrap();
+    let (again, _) = open(&save(&document, Version::New, &limits).unwrap().0, &limits).unwrap();
     let spaces = again.sections[0].blocks.iter().map(|block| match block {
         Block::Paragraph(p) => (p.props.above, p.props.below, p.props.none_between_same),
         Block::Table(_) => panic!("no table"),
@@ -409,9 +409,9 @@ fn breaks_in_a_paragraph() {
 fn within_the_limits() {
     let limits = Limits { memory: 10_000, ..Limits::default() };
     let long = document(vec![paragraph(&"word ".repeat(10_000))]);
-    assert!(save(&long, &limits).is_err());
+    assert!(save(&long, Version::New, &limits).is_err());
     // An empty document is one with an empty paragraph.
-    let (data, losses) = save(&Document::default(), &Limits::default()).unwrap();
+    let (data, losses) = save(&Document::default(), Version::New, &Limits::default()).unwrap();
     assert!(losses.is_empty(), "{losses:?}");
     let (document, _) = open(&data, &Limits::default()).unwrap();
     assert_eq!(document.sections[0].blocks.len(), 1);

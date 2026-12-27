@@ -5,14 +5,14 @@
 
 use std::borrow::Cow;
 
-use docmeleon_core::{Budget, Error, Rgb};
+use docmeleon_core::{Budget, Error, Rgb, What};
 use docmeleon_packing::mac_font;
 
 use crate::file::{Color, Font, Pages, Parts, Setup, Start, Text, long, word};
 use crate::items::{
     self, Alignment, Bytes, FIXED, Item, Items, Known, Look, Next, Placed, Ruler, Tab, TabKind, code,
 };
-use crate::records::{Block, Records};
+use crate::records::{Block, Records, Written};
 
 /// The two copies of the head, and how long each is. The blocks come after them.
 const HEADS: [usize; 2] = [0x008, 0x104];
@@ -31,12 +31,15 @@ mod at {
     pub(super) const PRINT_RECORD: usize = 0x10;
     pub(super) const FOOTER: usize = 0x52;
     pub(super) const HEADER: usize = 0x5c;
+    pub(super) const WINDOW: usize = 0x46;
     pub(super) const NUMBERED: usize = 0x62;
     pub(super) const FRACTIONAL: usize = 0x63;
     pub(super) const LEFT_BINDING: usize = 0x64;
     pub(super) const RIGHT_BINDING: usize = 0x68;
     pub(super) const ALTERNATE: usize = 0x6d;
     pub(super) const COLUMNS: usize = 0x6e;
+    pub(super) const COLUMN: usize = 0x70;
+    pub(super) const DOWN: usize = 0x74;
     pub(super) const ACROSS: usize = 0x76;
     pub(super) const FIRST_PAGE: usize = 0x78;
     pub(super) const WRAP: usize = 0x7a;
@@ -52,7 +55,10 @@ mod at {
 mod flag {
     /// It is for what a mark in the main text brings in.
     pub(super) const ATTACHED: u8 = 0x80;
+    pub(super) const PARA_RECORDS: u8 = 0x40;
+    pub(super) const CHAR_RECORDS: u8 = 0x20;
     pub(super) const PAGE: u8 = 0x10;
+    pub(super) const USED: u8 = 0x04;
     pub(super) const KEEP: u8 = 0x01;
     /// Of what is brought in: on all pages, or on those with an odd number. Without either, on those with an even one.
     pub(super) const ALL_PAGES: u8 = 0x20;
@@ -194,6 +200,7 @@ impl<'d> Reader<'d, '_> {
         let mut out: Vec<Text> = Vec::new();
         // The two records for letters are one in WriteNow 4: what they say, and whether that is new.
         let mut look = Look { size: 12, ..Look::default() };
+        let mut font = mac_font::GENEVA;
         let mut is_new = true;
         for entry in list.iter().filter(|entry| entry[0] & flag::ATTACHED == 0) {
             let at = u32::from_be_bytes([0, entry[1], entry[2], entry[3]]) as usize;
@@ -203,9 +210,6 @@ impl<'d> Reader<'d, '_> {
             };
             self.left -= text.len();
             let mut items = Items { out: Vec::new(), budget: &mut *self.budget };
-            if out.is_empty() {
-                items.put(Item::Ruler(first_ruler(&self.setup, alignment)))?;
-            }
             items.budget.memory(text.len() + size_of::<Text>())?;
             items.budget.work(text.len())?;
             let beside = self.known.text(at, text, items.budget)?;
@@ -217,14 +221,8 @@ impl<'d> Reader<'d, '_> {
                 match &next {
                     Next::Record(code::LOOK, r) => {
                         if let [high, low, size, style, ..] = r[..] {
-                            let number = u16::from_be_bytes([high, low]);
-                            let of = |fonts: &[Font]| fonts.iter().position(|font| font.number == number);
-                            let font = of(&self.fonts).unwrap_or_else(|| {
-                                let name = mac_font::name(number).unwrap_or_default().to_owned();
-                                self.fonts.push(Font { number, name });
-                                self.fonts.len() - 1
-                            });
-                            look = Look { font: font as u16, size: size.into(), style, ..look };
+                            font = u16::from_be_bytes([high, low]);
+                            look = Look { size: size.into(), style, ..look };
                             is_new = true;
                         } else {
                             self.damaged += 1;
@@ -250,6 +248,12 @@ impl<'d> Reader<'d, '_> {
                     _ => {}
                 }
                 if std::mem::take(&mut is_new) {
+                    let at = self.fonts.iter().position(|known| known.number == font);
+                    look.font = at.unwrap_or_else(|| {
+                        let name = mac_font::name(font).unwrap_or_default().to_owned();
+                        self.fonts.push(Font { number: font, name });
+                        self.fonts.len() - 1
+                    }) as u16;
                     items.put(Item::Look(look))?;
                 }
                 match next {
@@ -275,9 +279,13 @@ impl<'d> Reader<'d, '_> {
                     Next::Broken => {}
                 }
             }
+            let mut items = items.out;
+            if out.is_empty() && !matches!(items.first(), Some(Item::Ruler(_))) {
+                items.insert(0, Item::Ruler(first_ruler(&self.setup, alignment)));
+            }
             let start = if entry[0] & flag::PAGE != 0 { Start::Page } else { Start::Below };
             let height = u16::from_be_bytes([entry[4], entry[5]]).into();
-            out.push(Text { start, keep: entry[0] & flag::KEEP != 0, height, items: items.out });
+            out.push(Text { start, keep: entry[0] & flag::KEEP != 0, height, items });
         }
         Ok(out)
     }
@@ -316,4 +324,215 @@ fn ruler(r: &[u8], width: i32) -> Option<Ruler> {
         alignment: items::alignment(kind),
         tabs: items::tabs(&r[8..]),
     })
+}
+
+// Writing.
+
+/// The head and the length of a record are in two bytes, so this is all that a block can have.
+pub(crate) const MOST_BLOCK: usize = 0xffff;
+
+struct Out {
+    data: Vec<u8>,
+    written: Written,
+}
+
+/// An entry of a list.
+struct Entry {
+    flags: u8,
+    at: u32,
+    height: u16,
+}
+
+impl Out {
+    /// A block, of which the place has three bytes.
+    fn block(&mut self, content: &[u8], what: What) -> Result<u32, Error> {
+        let too_long = Error::DoesNotFit(what);
+        let at = u32::try_from(self.data.len()).ok().filter(|&at| at <= 0xff_ffff).ok_or(too_long)?;
+        self.data.extend(u16::try_from(content.len()).map_err(|_| too_long)?.to_be_bytes());
+        self.data.extend(content);
+        Ok(at)
+    }
+
+    /// The texts of a list, in text that is so wide.
+    fn texts(
+        &mut self,
+        texts: &[Text],
+        parts: &Parts<'_>,
+        width: i32,
+        what: What,
+    ) -> Result<Vec<Entry>, Error> {
+        let mut out = Vec::new();
+        // What holds goes on from one to the next.
+        let mut last = (None, 0);
+        for text in texts {
+            let mut flags = flag::USED | if text.keep { flag::KEEP } else { 0 };
+            flags |= if text.start == Start::Below { 0 } else { flag::PAGE };
+            let put = |item: &Item, out: &mut Vec<u8>| match item {
+                Item::Look(look) => {
+                    let font = parts.fonts.get(usize::from(look.font));
+                    let [high, low] = font.map_or(mac_font::GENEVA, |font| font.number).to_be_bytes();
+                    let underline = if look.underline == 0 { 0 } else { 4 };
+                    let chars = [high, low, look.size.min(255) as u8, look.style | underline];
+                    let shift = look.shift.clamp(-128, 127) as i8;
+                    if last.0 != Some(chars) || last.1 == shift {
+                        items::record(code::LOOK, &chars, out);
+                    }
+                    if last.1 != shift {
+                        items::record(SHIFT, &[shift as u8], out);
+                    }
+                    last = (Some(chars), shift);
+                    flags |= flag::CHAR_RECORDS;
+                }
+                Item::Ruler(ruler) => {
+                    items::record(code::RULER, &ruler_bytes(ruler, width), out);
+                    flags |= flag::PARA_RECORDS;
+                }
+                Item::Field(what) => items::record(code::FIELD, &[*what], out),
+                Item::Leader(letter) => items::record(LEADER, &[*letter], out),
+                // In a text that is too long already more pictures do not matter.
+                Item::Picture(placed) if out.len() <= MOST_BLOCK => {
+                    let [top, left, bottom, right] = placed.drawn.map(i32::from);
+                    let size =
+                        [bottom - top, right - left].map(|n| (n.clamp(1, 0x7fff) as u16).to_be_bytes());
+                    let picture = parts.pictures.get(usize::from(placed.picture));
+                    let picture = picture.map_or(&[][..], |picture| picture);
+                    items::record(code::PICTURE, &[size.as_flattened(), picture].concat(), out);
+                }
+                _ => {}
+            };
+            let coded = items::coded(&text.items, put);
+            let at = self.block(&coded.bytes, what)?;
+            self.written.note(at, coded);
+            let height = text.height.min(0x7fff) as u16;
+            out.push(Entry { flags, at, height });
+        }
+        Ok(out)
+    }
+
+    fn list(&mut self, entries: &[Entry], what: What) -> Result<u32, Error> {
+        let bytes = entries.iter().flat_map(|entry| {
+            let [_, a, b, c] = entry.at.to_be_bytes();
+            let [high, low] = entry.height.to_be_bytes();
+            [entry.flags, a, b, c, high, low]
+        });
+        self.block(&bytes.collect::<Vec<u8>>(), what)
+    }
+}
+
+/// A ruler, whose right margin counts from the left in text that is so wide.
+fn ruler_bytes(ruler: &Ruler, width: i32) -> Vec<u8> {
+    let right = (width - i32::from(ruler.right)).clamp(0, 0x7fff) as i16;
+    let mut out = [ruler.left, right, ruler.first].map(i16::to_be_bytes).concat();
+    out.extend([ruler.alignment as u8 | if ruler.fixed { FIXED } else { 0 }, ruler.spacing.min(255) as u8]);
+    out.extend(ruler.tabs.iter().flat_map(|tab| tab.word().to_be_bytes()));
+    out
+}
+
+pub(crate) fn put_parts(parts: &Parts<'_>) -> Result<Vec<u8>, Error> {
+    let mut texts = parts.main.iter().chain(&parts.bands).chain(&parts.notes);
+    if texts.any(|text| text.items.iter().any(|item| matches!(item, Item::Table(_) | Item::Cell(_)))) {
+        return Err(Error::DoesNotFit(What::Table));
+    }
+    let mut out = Out { data: vec![0; BLOCKS], written: Written::default() };
+    let setup = &parts.setup;
+    let column = i32::from(setup.column());
+    let page = column * i32::from(setup.columns.max(1));
+    let bands = out.texts(&parts.bands, parts, page, What::Header)?;
+    let notes = out.texts(&parts.notes, parts, column, What::Note)?;
+    let main = out.texts(&parts.main, parts, column, What::Unknown)?;
+    let first_text = main.first().map_or(BLOCKS as u32, |entry| entry.at);
+
+    // What marks bring in is listed right after the text that they are in, as in WriteNow 4.
+    let mut index = Vec::new();
+    let pages = parts.band_pages.iter().chain(std::iter::repeat(&Pages::All));
+    let mut later_bands = bands.iter().skip(2).zip(pages);
+    let mut later_notes = notes.iter();
+    for (entry, text) in main.into_iter().zip(&parts.main) {
+        index.push(entry);
+        for item in &text.items {
+            let (kind, entry, pages) = match item {
+                Item::Note => (1, later_notes.next(), Pages::Even),
+                Item::Header | Item::Footer => {
+                    let band = later_bands.next();
+                    let kind = if *item == Item::Header { 2 } else { 3 };
+                    (kind, band.map(|band| band.0), band.map_or(Pages::All, |band| *band.1))
+                }
+                _ => continue,
+            };
+            let pages = match pages {
+                Pages::All => flag::ALL_PAGES,
+                Pages::Odd => flag::ODD_PAGES,
+                Pages::Even => 0,
+            };
+            if let Some(entry) = entry {
+                index.push(Entry {
+                    flags: flag::ATTACHED | flag::USED | pages | kind,
+                    at: entry.at,
+                    height: 0,
+                });
+            }
+        }
+    }
+    let mut record = vec![0; 120];
+    let known = &parts.record[..parts.record.len().min(120)];
+    record[..known.len()].copy_from_slice(known);
+    let places = [
+        out.list(&index, What::Unknown)?,
+        out.list(&bands, What::Header)?,
+        out.list(&notes, What::Note)?,
+        // What it is for is not known.
+        out.block(&[0, 8, 0, 0, 0, 0], What::Unknown)?,
+        out.block(&record, What::Unknown)?,
+    ];
+    for record in out.written.records(MOST_BLOCK) {
+        out.block(&record, What::Character)?;
+    }
+    let mut data = out.data;
+    let head = put_head(setup, places, first_text, data.len() as u32);
+    for at in HEADS {
+        data[at..at + HEAD].copy_from_slice(&head);
+    }
+    Ok(data)
+}
+
+/// The head of a file: where its lists are, and the page and the numbers. What is not known is as WriteNow 4 writes it.
+fn put_head(setup: &Setup, places: [u32; 5], first_text: u32, end: u32) -> Vec<u8> {
+    let mut head = vec![0; HEAD];
+    let mut put = |at: usize, words: &[u16]| {
+        for (i, word) in words.iter().enumerate() {
+            head[at + 2 * i..][..2].copy_from_slice(&word.to_be_bytes());
+        }
+    };
+    let long = |n: u32| [(n >> 16) as u16, n as u16];
+    let place = |at: u32| long(u32::from(flag::USED) << 24 | at);
+    for (i, at) in places.into_iter().enumerate() {
+        put(4 * i, &place(at));
+    }
+    put(0x38, &[0x0900]);
+    // The window: from the start of the text.
+    let top = setup.header.saturating_add(20);
+    put(at::WINDOW, &[top, 86, top.saturating_add(263), 581]);
+    put(at::FOOTER, &[setup.footer]);
+    put(at::HEADER, &[setup.header]);
+    let on = |is_on: bool, bits: u16| if is_on { bits } else { 0 };
+    put(at::NUMBERED, &[on(setup.numbered, 0xff00) | on(setup.fractional, 0x00ff)]);
+    put(at::LEFT_BINDING, &[setup.binding[0]]);
+    put(at::RIGHT_BINDING, &[setup.binding[1]]);
+    put(at::ALTERNATE - 1, &[on(setup.alternate, 0x00ff)]);
+    let (columns, column) = (setup.columns.max(1), setup.column());
+    put(at::COLUMNS, &[u16::from_be_bytes([columns, 1])]);
+    put(at::COLUMN, &[column, column.saturating_mul(u16::from(columns - 1))]);
+    put(at::DOWN, &[72, setup.across, setup.first_page]);
+    put(at::WRAP, &[setup.wrap, setup.height.max(1), setup.width.max(1)]);
+    put(at::REACH, &setup.reach.map(|n| n as u16));
+    put(at::RULER, &[setup.ruler, setup.first_note.saturating_sub(1).min(0x7ff) << 5]);
+    // The two ends of the selection: a text, a place in it, and one on the page that is worked out later.
+    for at in [0x8e, 0x9a] {
+        put(at, &place(first_text));
+        put(at + 4, &[8, 0x7fff]);
+    }
+    put(0xa6, &[0xffff]);
+    put(0xb0, &[0x00ff]);
+    (0..4).for_each(|i| put(0xb8 + 4 * i, &long(end)));
+    head
 }

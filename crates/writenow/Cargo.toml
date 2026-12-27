@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-writenow"
-description = "Reads the documents of WriteNow 1 to 4, and writes those of WriteNow 4"
+description = "Reads the documents of WriteNow 1 to 4, and writes those of WriteNow 4 and 2.2"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

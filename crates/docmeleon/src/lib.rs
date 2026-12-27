@@ -40,9 +40,12 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
-    /// WriteNow, versions 1 to 4. What is saved is of version 4.
+    /// WriteNow, versions 3 and 4. What is saved is of version 4.
     #[cfg(feature = "writenow")]
     WriteNow,
+    /// WriteNow, versions 1 and 2. What is saved is of version 2.2.
+    #[cfg(feature = "writenow")]
+    WriteNow2,
 }
 
 /// How sure it is that a file is in a format.
@@ -65,6 +68,8 @@ impl Format {
         Format::Rtf,
         #[cfg(feature = "writenow")]
         Format::WriteNow,
+        #[cfg(feature = "writenow")]
+        Format::WriteNow2,
     ];
 
     /// The name to call it by.
@@ -75,7 +80,9 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "writenow")]
-            Format::WriteNow => "WriteNow 1 to 4",
+            Format::WriteNow => "WriteNow 3 and 4",
+            #[cfg(feature = "writenow")]
+            Format::WriteNow2 => "WriteNow 1 and 2",
         }
     }
 
@@ -88,6 +95,8 @@ impl Format {
             Format::Rtf => "rtf",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "wn",
+            #[cfg(feature = "writenow")]
+            Format::WriteNow2 => "wn2",
         }
     }
 
@@ -105,11 +114,11 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
             #[cfg(feature = "writenow")]
-            Format::WriteNow => match docmeleon_writenow::version(data) {
-                Some(docmeleon_writenow::Version::New) => Match::Sure,
-                Some(_) => Match::Maybe,
-                None => Match::No,
-            },
+            Format::WriteNow if writenow::version(data) == Some(writenow::Version::New) => Match::Sure,
+            #[cfg(feature = "writenow")]
+            Format::WriteNow2 if writenow::version(data) == Some(writenow::Version::Old) => Match::Maybe,
+            #[cfg(feature = "writenow")]
+            Format::WriteNow | Format::WriteNow2 => Match::No,
         }
     }
 }
@@ -171,7 +180,10 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "writenow")]
-        Format::WriteNow => {
+        Format::WriteNow | Format::WriteNow2 => {
+            if format.matches(data) == Match::No {
+                return Err(Error::NotThisFormat);
+            }
             let (document, losses) = docmeleon_writenow::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
@@ -193,8 +205,10 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "writenow")]
-        Format::WriteNow => {
-            let (data, losses) = docmeleon_writenow::save(document, limits)?;
+        Format::WriteNow | Format::WriteNow2 => {
+            let is_old = format == Format::WriteNow2;
+            let version = if is_old { writenow::Version::Old } else { writenow::Version::New };
+            let (data, losses) = docmeleon_writenow::save(document, version, limits)?;
             Ok(Saved { data, losses })
         }
     }
@@ -210,6 +224,20 @@ mod tests {
         assert_eq!(recognise(b"{\\pard a}"), (Match::No, vec![]));
         assert_eq!(recognise(b""), (Match::No, vec![]));
         assert_eq!(open(b"plain text", &Limits::default()), Err(Error::NotThisFormat));
+    }
+
+    #[cfg(feature = "writenow")]
+    #[test]
+    fn the_two_kinds_of_writenow() {
+        let limits = Limits::default();
+        for (format, other, sure) in [
+            (Format::WriteNow, Format::WriteNow2, Match::Sure),
+            (Format::WriteNow2, Format::WriteNow, Match::Maybe),
+        ] {
+            let data = save(&Document::default(), format, &limits).unwrap().data;
+            assert_eq!(recognise(&data), (sure, vec![format]));
+            assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
+        }
     }
 
     #[test]

@@ -33,10 +33,19 @@ impl<'a> Writer<'a> {
             return 0;
         };
         let known = mac_font::number(&name);
-        self.font_kinds.push(known.map_or(mac_font::GENEVA, |known| known.0));
-        // One without a number of Apple's goes by its name.
-        let number = known.filter(|known| known.1).map_or(0, |known| known.0);
-        let letters = self.name(&name);
+        let kind = known.map_or(mac_font::GENEVA, |known| known.0);
+        self.font_kinds.push(kind);
+        let own = known.filter(|known| known.1).map(|known| known.0);
+        let (number, letters) = if self.is_old {
+            // A font is its number there, so one without is another.
+            if own.is_none() {
+                self.lose_all(What::Font, How::Replaced);
+            }
+            (kind, mac_font::name(kind).unwrap_or_default().to_owned())
+        } else {
+            // One without a number of Apple's goes by its name.
+            (own.unwrap_or(0), self.name(&name))
+        };
         self.fonts.push(Font { number, name: letters });
         self.font_places.insert(name, at);
         at
@@ -115,7 +124,7 @@ impl<'a> Writer<'a> {
         look
     }
 
-    fn look_of(&mut self, props: &CharProps) -> Look {
+    pub(super) fn look_of(&mut self, props: &CharProps) -> Look {
         let on = |is_on: Option<bool>, bit: u8| if is_on == Some(true) { bit } else { 0 };
         let mut style = on(props.bold, 1) | on(props.italic, 2) | on(props.outline, 8) | on(props.shadow, 16);
         // From a quarter of a point on: letters are one point closer or further apart.
@@ -136,19 +145,30 @@ impl<'a> Writer<'a> {
                 0
             }
         };
+        let (strike, color, most, most_raised);
+        let mut underline = underline;
+        if self.is_old {
+            // Of all these there is one line below the text, and the numbers are bytes.
+            style |= if underline == 0 { 0 } else { 4 };
+            (underline, strike, color, most, most_raised) = (0, false, 0, 255, 127);
+        } else {
+            strike = props.strike.unwrap_or_default() != Strike::None;
+            color = self.text_color(props.color.unwrap_or_default());
+            (most, most_raised) = (473, 1000);
+        }
         let shift = match props.position.unwrap_or_default() {
             Position::Normal => 0,
             Position::Super => 4,
             Position::Sub => -4,
-            Position::Raised(by) => points(by).clamp(-1000, 1000) as i16,
+            Position::Raised(by) => points(by).clamp(-most_raised, most_raised) as i16,
         };
         Look {
             font: self.font(props.font.as_ref()),
-            size: props.size.map_or(12, |size| points(size).clamp(1, 473) as u16),
+            size: props.size.map_or(12, |size| points(size).clamp(1, most) as u16),
             style,
-            strike: if props.strike.unwrap_or_default() == Strike::None { 0 } else { 0x80 },
+            strike: if strike { 0x80 } else { 0 },
             underline,
-            color: self.text_color(props.color.unwrap_or_default()),
+            color,
             shift,
             ..Look::default()
         }
@@ -165,10 +185,11 @@ impl<'a> Writer<'a> {
             Underline::Dotted,
         ];
         let spacing = props.spacing.unwrap_or_default();
+        let same = if self.is_old { &same[..2] } else { &same[..] };
         let is_nearly = [
             props.size.is_some_and(|size| size != Length::points(look.size.into())),
             !same.contains(&underline),
-            props.strike == Some(Strike::Double),
+            !self.is_old && props.strike == Some(Strike::Double),
             matches!(props.position, Some(Position::Super | Position::Sub)),
             matches!(props.position, Some(Position::Raised(by)) if by != Length::points(look.shift.into())),
             ![Length::ZERO, Length::points(1), Length::points(-1)].contains(&spacing),
@@ -180,6 +201,9 @@ impl<'a> Writer<'a> {
             props.capitals.is_some_and(|capitals| capitals != Capitals::None),
             props.hidden == Some(true),
             props.background.is_some_and(|color| color != Shade::Auto),
+            self.is_old && props.strike.is_some_and(|strike| strike != Strike::None),
+            self.is_old
+                && props.color.is_some_and(|color| ![Shade::Auto, Shade::Rgb(Rgb::BLACK)].contains(&color)),
         ];
         for _ in is_gone.into_iter().filter(|&is| is) {
             self.lose(What::CharacterFormat, How::Dropped);
@@ -271,12 +295,16 @@ impl<'a> Writer<'a> {
                 ((one * i64::from(lines.in_parts(100).min(10_000)) / 100 + 50) / 100, false)
             }
         };
+        let most = if self.is_old { 255 } else { 1000 };
+        if self.is_old && spacing > most {
+            self.lose(What::ParagraphFormat, How::Approximated);
+        }
         let ruler = Ruler {
             style: 0,
             left: left_edge,
             right: right_edge,
             first: first_edge,
-            spacing: spacing.clamp(1, 1000) as u16,
+            spacing: spacing.clamp(1, most) as u16,
             fixed,
             alignment: match props.alignment.unwrap_or_default() {
                 Along::Left => Alignment::Left,

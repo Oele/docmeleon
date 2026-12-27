@@ -11,8 +11,8 @@ The document is in the data fork; on a Macintosh its type is `nX^2`, or `nX^d` i
   "maybe".
 
 `File::parse` keeps every byte, and `to_bytes` gives the same file. `File::parts` takes it apart, both kinds into the same parts: the texts of the document, the headers and footers, the
-footnotes, fonts, colours, styles, pictures, the page and the print record. A text is a row of letters, looks, rulers and marks. `File::from_parts` makes a file of WriteNow 4,
-as one that was saved once and closed.
+footnotes, fonts, colours, styles, pictures, the page and the print record. A text is a row of letters, looks, rulers and marks. `File::from_parts` makes a file of either kind, as one
+that WriteNow 4 saved once and closed.
 
 ## What is read
 
@@ -47,7 +47,7 @@ A table's space, which WriteThen has as well, has no place in the document. That
 
 ## What is written
 
-WriteNow 4. What it has no place for is told as a loss, but its words stay:
+WriteNow 4, or WriteNow 2.2 (below). What WriteNow 4 has no place for is told as a loss, but its words stay:
 
 - fields other than the page number, the date and the time are what they showed last;
 - an endnote is a footnote;
@@ -71,6 +71,22 @@ WriteNow's header starts at the top of the paper and its footer at the top of it
 
 If the page is still as it was read, WriteNow's own page and print record are written back.
 
+## What is written for WriteNow 2.2
+
+The same, with less. All of it is told, but for the last two:
+
+- Styles are gone: text has the look that they gave it. So are colours and lines through text, and every line below text is a single one.
+- A table is lines with tabs where its cells begin.
+- A new column is a new page.
+- A picture of which a part is cut off is whole.
+- A font is a number, so one that Apple gave none is Geneva, or the one that it was made after (Arial is Helvetica).
+- A paragraph has two bytes for its length. One of more than about 51,000 letters is parted, and a picture of more than 64 KB is left out, since it stands in a paragraph. A header or a note that is longer, or
+  a file of more than 16 MB, is an error.
+- A header is as high as its text there, and so is the room for it. An empty line below its text fills that room, so that the text of the page starts where it should.
+- The text is cut into blocks of some 500 letters, as WriteNow 4 cuts a long one, which is not to be seen.
+
+What WriteThen leaves for characters and spaces is there as well.
+
 ## On what this rests
 
 On 2026-12-27:
@@ -86,4 +102,13 @@ On 2026-12-27:
 - 1,926 of 2,000 random documents are the same to WriteThen, which was measured against WriteNow 4 itself. The others differ in which paragraph after a table is kept with it and in how a table starts a column.
 - 399 RTF documents and 247 of MacWrite saved as WriteNow: WriteThen opens all of them, and all words are there.
 
-Not tested: WriteNow itself, and whether it opens what is written here.
+And of files for WriteNow 2.2:
+
+- 24,000 random documents written, read, and written and read again, and 2,000 that are the same to WriteThen.
+- The 3,725 and the 76 documents above, written so: WriteThen's reader and ours make the same of all of them.
+- Of the 54 that were of version 2.2 or older themselves, a file made of their parts has the same parts, and 28 are the same document when read, written and read again. The others are the 22 label sheets, which
+  lose that text higher than a page is kept on one, and four with 80 dots to an inch, whose page is given in points.
+- The 76 written so by WriteThen: read the same here and there.
+- 399 RTF documents and 247 of MacWrite: all words are there.
+
+Not tested: WriteNow itself, of either version, and whether it opens what is written here.

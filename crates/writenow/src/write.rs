@@ -1,10 +1,14 @@
-//! From a document to a file of WriteNow 4.
+//! From a document to a file of WriteNow 4 or 2.2.
 //!
 //! What WriteNow has no place for is left out, but not the words of the text. WriteNow keeps the main text in pieces: one ends
 //! where a page or a column does, at a table, and where text is kept on one page.
+//!
+//! WriteNow 2.2 has less: no tables, styles, colours, lines through text and columns that end early, and no text or picture that
+//! is longer than what two bytes count.
 
 mod bands;
 mod inlines;
+mod old;
 mod shapes;
 mod table;
 
@@ -17,7 +21,7 @@ use docmeleon_text::{
     Block, Break, CharProps, Document, Inline, InlineKind, ParaProps, Paragraph, Section, SectionStart,
 };
 
-use crate::file::{self, Color, File, Font, Pages, Parts, Setup, Start, Text};
+use crate::file::{self, Color, File, Font, Pages, Parts, Setup, Start, Text, Version};
 use crate::items::{Item, Look, Ruler, Space};
 use crate::places;
 use crate::read::starts_table;
@@ -29,13 +33,20 @@ use inlines::Piece;
 /// So high a piece of text can be, in points, before the next one starts: QuickDraw counts to 32,767.
 const MOST_HIGH: i64 = 12_000;
 
-/// Writes a document as a file of WriteNow 4, and says what of it is not in the file. Places are in whole points, which is not
-/// counted as a loss.
-pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
+/// Writes a document as a file of WriteNow 4, or of WriteNow 2.2 for [`Version::Old`], and says what of it is not in the file.
+/// Places are in whole points, which is not counted as a loss.
+pub fn write(
+    document: &Document,
+    version: Version,
+    limits: &Limits,
+) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let full = document.styles_in_full(&mut budget)?;
+    let is_old = version == Version::Old;
+    let colors = &CLASSIC[..if is_old { 1 } else { CLASSIC.len() }];
     let mut writer = Writer {
         document,
+        is_old,
         budget,
         losses: Losses::new(),
         full,
@@ -43,8 +54,9 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         fonts: Vec::new(),
         font_places: HashMap::new(),
         font_kinds: Vec::new(),
-        colors: CLASSIC.map(|rgb| Color { rgb, name: String::new() }).into(),
+        colors: colors.iter().map(|&rgb| Color { rgb, name: String::new() }).collect(),
         pictures: Vec::new(),
+        picture_sizes: Vec::new(),
         picture_places: HashMap::new(),
         body: (Look::default(), Ruler::default()),
         setup: Setup::default(),
@@ -68,7 +80,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         starts_section: true,
     };
     let parts = writer.document()?;
-    let file = File::from_parts(&parts)?;
+    let file = File::from_parts(&parts, version)?;
     Ok((file, writer.losses))
 }
 
@@ -134,6 +146,8 @@ struct Out {
     after_table: bool,
     /// How much of the page is used, about, in points.
     used: i64,
+    /// How many bytes the pictures in it are in WriteNow 2.2.
+    picture_bytes: usize,
 }
 
 impl Out {
@@ -193,6 +207,8 @@ impl Out {
 
 struct Writer<'a> {
     document: &'a Document,
+    /// The file is one of WriteNow 2.2.
+    is_old: bool,
     budget: Budget,
     losses: Losses,
     /// What each style comes to, without the document's defaults.
@@ -205,6 +221,8 @@ struct Writer<'a> {
     font_kinds: Vec<u16>,
     colors: Vec<Color>,
     pictures: Vec<Arc<[u8]>>,
+    /// How many bytes each of them is in a text of WriteNow 2.2.
+    picture_sizes: Vec<usize>,
     picture_places: HashMap<u32, u16>,
     /// How text without a style looks and stands.
     body: (Look, Ruler),
@@ -263,7 +281,7 @@ impl<'a> Writer<'a> {
         let nothing = Section::default();
         let first = document.sections.first().unwrap_or(&nothing);
         self.set_up(first);
-        let styles = self.styles()?;
+        let styles = if self.is_old { self.no_styles() } else { self.styles()? };
 
         // How much room the headers and footers need says how much a page has.
         let mut below = Bands::default();
@@ -316,8 +334,9 @@ impl<'a> Writer<'a> {
         }
         let record = self.record(first);
         self.budget.memory(self.pictures.iter().map(|data| data.len()).sum())?;
+        let main = std::mem::take(&mut self.out).texts;
         Ok(Parts {
-            main: std::mem::take(&mut self.out).texts,
+            main: if self.is_old { self.in_blocks(main)? } else { main },
             bands: std::mem::take(&mut self.bands),
             band_pages: std::mem::take(&mut self.band_pages),
             notes: std::mem::take(&mut self.notes),
@@ -386,7 +405,7 @@ impl<'a> Writer<'a> {
     fn start_section(&mut self, section: &Section) {
         self.out.start = match section.start {
             SectionStart::Continuous => self.out.start,
-            SectionStart::Column => Start::Column,
+            SectionStart::Column => self.start_of(Break::Column),
             SectionStart::Page => Start::Page,
             SectionStart::EvenPage | SectionStart::OddPage => {
                 self.lose(What::Section, How::Approximated);
@@ -407,7 +426,7 @@ impl<'a> Writer<'a> {
             match block {
                 Block::Paragraph(p) if is_main => {
                     if starts_table(&blocks[i..]) {
-                        self.out.start = Start::Column;
+                        self.out.start = self.start_of(Break::Column);
                         continue;
                     }
                     if i >= end {
@@ -424,6 +443,9 @@ impl<'a> Writer<'a> {
                         end = self.start_group(blocks, i)?;
                     }
                     self.table(table)?;
+                    if self.is_old && i + 1 == end && !self.out.goes_on && self.out.keep {
+                        self.end_kept();
+                    }
                 }
                 Block::Paragraph(p) => self.paragraph(p)?,
                 Block::Table(table) if self.out.in_cell => self.nested(table)?,
@@ -470,8 +492,8 @@ impl<'a> Writer<'a> {
             let is_last = i + 1 == blocks.len();
             let goes_on = with_next && (!is_last || self.out.can_go_on);
             keep |= goes_on || together && !is_table;
-            // The paragraph after a table is always kept with it.
-            if !goes_on && !(is_table && next_is_paragraph) {
+            // The paragraph after a table is always kept with it, unless the table is lines of text.
+            if !goes_on && !(is_table && next_is_paragraph && !self.is_old) {
                 break;
             }
             goes_over = goes_on && is_last;
@@ -504,9 +526,16 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn start_of(&self, kind: Break) -> Start {
+    fn start_of(&mut self, kind: Break) -> Start {
         match kind {
             Break::Page => Start::Page,
+            // WriteNow 2.2 has pages only.
+            Break::Column if self.is_old => {
+                if self.setup.columns > 1 {
+                    self.lose(What::ParagraphFormat, How::Approximated);
+                }
+                Start::Page
+            }
             Break::Column => Start::Column,
         }
     }
@@ -694,7 +723,21 @@ impl<'a> Writer<'a> {
         // Text of which more would be too high for WriteNow goes on in a new paragraph.
         let most = wide.saturating_mul((MOST_HIGH / high).max(1));
         let mut at = 0;
+        // The same for one of too many bytes, of which WriteNow 2.2 can not have as many as WriteNow 4.
+        let most_bytes = if self.is_old { old::MOST_PARAGRAPH } else { usize::MAX };
+        let mut bytes = 0;
         for piece in line {
+            let size = match &piece {
+                Piece::Picture { placed, .. } => {
+                    self.picture_sizes.get(usize::from(placed.picture)).copied().unwrap_or(0)
+                }
+                _ => old::RECORD,
+            };
+            if bytes > 0 && bytes + size > most_bytes {
+                self.go_on(high * (at / wide + 1))?;
+                (at, bytes) = (0, 0);
+            }
+            bytes += size;
             match piece {
                 Piece::Letters(letters, look) => {
                     self.budget.memory(letters.len())?;
@@ -702,15 +745,10 @@ impl<'a> Writer<'a> {
                     let font = self.font_number(look.font);
                     for byte in letters {
                         at += places::wide(byte, font, look.size, look.style & 1 != 0);
-                        if at > most {
-                            at = 0;
-                            self.out.letter(b'\r');
-                            self.out.higher(MOST_HIGH);
-                            self.lose(What::ParagraphFormat, How::Approximated);
-                            if self.out.kind == Kind::Main && !self.out.in_cell {
-                                self.out.is_fresh = true;
-                                self.begin()?;
-                            }
+                        bytes += old::size(byte);
+                        if at > most || bytes > most_bytes {
+                            self.go_on(high * (at / wide))?;
+                            (at, bytes) = (0, 0);
                         }
                         self.out.letter(byte);
                     }
@@ -750,6 +788,20 @@ impl<'a> Writer<'a> {
         if self.out.kind == Kind::Main && !self.out.in_cell && self.out.used > self.page + self.page / 8 {
             // By now a page has ended.
             self.next_page();
+        }
+        Ok(())
+    }
+}
+
+impl Writer<'_> {
+    /// Ends a paragraph that is too long for WriteNow, and goes on in a new one.
+    fn go_on(&mut self, height: i64) -> Result<(), Error> {
+        self.out.letter(b'\r');
+        self.out.higher(height);
+        self.lose(What::ParagraphFormat, How::Approximated);
+        if self.out.kind == Kind::Main && !self.out.in_cell {
+            self.out.is_fresh = true;
+            self.begin()?;
         }
         Ok(())
     }

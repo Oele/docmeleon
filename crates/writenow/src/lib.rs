@@ -1,5 +1,5 @@
 //! Reads the documents of WriteNow, T/Maker's word processor for the Macintosh of 1985 to 1996, of versions 1 to 4, and writes those of
-//! WriteNow 4.
+//! WriteNow 4 and 2.2.
 //!
 //! [`File`] is the first layer: a file with its parts. [`read`] makes a document of it and [`write`] a file of a document; both say what
 //! was lost. What the bytes mean was found by saving documents that differ in one thing and comparing them, for WriteThen, whose
@@ -28,9 +28,9 @@ pub fn open(data: &[u8], limits: &Limits) -> Result<(Document, Losses), Error> {
     read(&File::parse(data)?, limits)
 }
 
-/// The bytes of a WriteNow 4 file with a document.
-pub fn save(document: &Document, limits: &Limits) -> Result<(Vec<u8>, Losses), Error> {
-    write(document, limits).map(|(file, losses)| (file.to_bytes(), losses))
+/// The bytes of a file with a document: of WriteNow 4, or of WriteNow 2.2 for [`Version::Old`].
+pub fn save(document: &Document, version: Version, limits: &Limits) -> Result<(Vec<u8>, Losses), Error> {
+    write(document, version, limits).map(|(file, losses)| (file.to_bytes(), losses))
 }
 
 /// The name of the format, for what is its own in a document.

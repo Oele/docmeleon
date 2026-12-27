@@ -42,6 +42,12 @@ impl<'a> Writer<'a> {
         self.budget.memory(table.rows.len() * (size_of::<&Row>() + 32))?;
         let table: Vec<&Row> = table.rows.iter().filter(|row| !row.cells.is_empty()).collect();
         let Some(first) = table.first() else { return Ok(()) };
+        if self.is_page_first(first) && !self.out.texts.is_empty() && self.out.kind == Kind::Main {
+            self.out.start = Start::Page;
+        }
+        if self.is_old {
+            return self.as_lines(&table);
+        }
         let left = table.iter().map(|row| row.left).min().unwrap_or_default();
         let alignment = match first.alignment {
             Along::Center => Alignment::Center,
@@ -111,9 +117,6 @@ impl<'a> Writer<'a> {
             alignment,
             ..Ruler::default()
         };
-        if self.is_page_first(first) && !self.out.texts.is_empty() && self.out.kind == Kind::Main {
-            self.out.start = Start::Page;
-        }
         let mut all = cells.iter().zip(texts).peekable();
         for part in parts.windows(2) {
             let &[from, to] = part else { continue };
@@ -312,8 +315,13 @@ impl<'a> Writer<'a> {
 
     /// Writes a table that is in a cell. WriteNow has none there: each row is a paragraph, with tabs where its cells begin.
     pub(super) fn nested(&mut self, table: &'a Table) -> Result<(), Error> {
+        let rows: Vec<&Row> = table.rows.iter().collect();
+        self.as_lines(&rows)
+    }
+
+    fn as_lines(&mut self, rows: &[&'a Row]) -> Result<(), Error> {
         self.lose(What::Table, How::Approximated);
-        for row in &table.rows {
+        for row in rows {
             self.budget.work(row.cells.len() + 1)?;
             let (look, _) = self.body.clone();
             let look = Look { para_style: TABLE, ..look };
@@ -326,7 +334,7 @@ impl<'a> Writer<'a> {
             let mut end = 0;
             for cell in &row.cells {
                 at = at + cell.width;
-                let position = points(at).clamp(0, 16_000);
+                let position = points(self.frame.left.max(Length::ZERO) + at).clamp(0, 16_000);
                 if position > end {
                     ruler.tabs.push(Tab { position: position as u16, kind: TabKind::Left });
                     end = position;
@@ -335,6 +343,9 @@ impl<'a> Writer<'a> {
             ruler.tabs.truncate(60);
             self.pieces(pieces, ruler, &[], mark, Space::default())?;
             self.paragraph += 1;
+            for blocks in std::mem::take(&mut self.after) {
+                self.blocks(blocks)?;
+            }
         }
         Ok(())
     }

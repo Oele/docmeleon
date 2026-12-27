@@ -45,7 +45,7 @@ fn parts(main: Vec<Text>) -> Parts<'static> {
 }
 
 fn read(parts: &Parts<'_>) -> (Document, Losses) {
-    let file = File::from_parts(parts).expect("a file");
+    let file = File::from_parts(parts, Version::New).expect("a file");
     open(&file.to_bytes(), &Limits::default()).expect("a document")
 }
 
@@ -92,7 +92,8 @@ fn points(n: i64) -> Option<Length> {
 
 #[test]
 fn what_is_writenow() {
-    let file = File::from_parts(&parts(vec![text(vec![plain(), letters(b"Hello\r")])])).unwrap();
+    let file =
+        File::from_parts(&parts(vec![text(vec![plain(), letters(b"Hello\r")])]), Version::New).unwrap();
     let bytes = file.to_bytes();
     assert_eq!(version(&bytes), Some(Version::New));
     assert_eq!(File::parse(&bytes).unwrap().to_bytes(), bytes);

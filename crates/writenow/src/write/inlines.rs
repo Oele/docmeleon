@@ -225,6 +225,7 @@ impl<'a> Writer<'a> {
                 };
                 self.budget.memory(picture.data.len())?;
                 self.pictures.push(picture.data.clone());
+                self.picture_sizes.push(if self.is_old { old::size_of_record(&picture.data) } else { 0 });
                 self.picture_places.insert(id, number);
                 number
             }
@@ -243,6 +244,9 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         let scale = [drawn[2] - drawn[0], drawn[3] - drawn[1]];
+        if self.is_old {
+            return self.old_picture(number, scale, *crop != docmeleon_text::Sides::default(), look, out);
+        }
         let placed = Placed {
             picture: number,
             size: own.map(|n| n as u16),

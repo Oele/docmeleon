@@ -336,10 +336,16 @@ impl<'a> File<'a> {
         }
     }
 
-    /// Makes a file of WriteNow 4 of these parts, as one that was saved once and closed. If there are no styles, it has those of a new
-    /// document.
-    pub fn from_parts(parts: &Parts<'_>) -> Result<File<'static>, Error> {
-        put_parts(parts).map(|data| File { data: Cow::Owned(data), version: Version::New })
+    /// Makes a file of these parts, as one that WriteNow 4 saved once and closed.
+    ///
+    /// One of [`Version::New`] without styles has those of a new document. One of [`Version::Old`] has no colours, styles, names of
+    /// fonts, new columns, lines through text and parts of pictures, which are left out, and no tables: those are an error.
+    pub fn from_parts(parts: &Parts<'_>, version: Version) -> Result<File<'static>, Error> {
+        let data = match version {
+            Version::New => put_parts(parts)?,
+            Version::Old => old::put_parts(parts)?,
+        };
+        Ok(File { data: Cow::Owned(data), version })
     }
 }
 

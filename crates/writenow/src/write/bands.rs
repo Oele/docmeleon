@@ -155,16 +155,38 @@ impl<'a> Writer<'a> {
         };
         if away >= 4 {
             self.lose_all(What::Header, How::Approximated);
-            let spacing = away.min(1000);
-            let empty = Ruler { spacing: spacing as u16, fixed: true, ..ruler };
-            let empty = [Item::Ruler(empty), Item::Look(look), Item::Letters(b"\r".to_vec())];
-            text.items.splice(0..0, empty);
-            text.height = text.height.saturating_add(spacing as u32);
+            let away = if self.is_old { away } else { away.min(1000) };
+            let mut empty = self.empty_lines(away, look, &ruler);
+            // What comes after it has its own look, or it is that of a file's first text.
+            empty.extend(std::mem::take(&mut text.items));
+            text.items = empty;
+            text.height = text.height.saturating_add(away as u32);
+        }
+        if self.is_old && (!self.own_page || self.setup.fixed) {
+            // There a header is as high as its text, and the text of the page starts below it.
+            let left = room - 1 - i64::from(text.height);
+            if left > 0 {
+                text.items.extend(self.empty_lines(left, look, &ruler));
+                text.height = text.height.saturating_add(left as u32);
+            }
         }
         (self.after, self.frame) = (after, frame);
         self.needs[usize::from(is_footer)] =
             self.needs[usize::from(is_footer)].max(i64::from(text.height) + 1);
         Ok(text)
+    }
+
+    /// Lines without anything, together so high.
+    fn empty_lines(&self, high: i64, look: Look, ruler: &Ruler) -> Vec<Item> {
+        let most = if self.is_old { 255 } else { 1000 };
+        let mut out = Vec::new();
+        let mut left = high;
+        while left > 0 {
+            let ruler = Ruler { spacing: left.min(most) as u16, fixed: true, ..ruler.clone() };
+            left -= most;
+            out.extend([Item::Ruler(ruler), Item::Look(look), Item::Letters(b"\r".to_vec())]);
+        }
+        out
     }
 
     /// Takes the page of the first section. If it is still what the document says is WriteNow's own, all of that holds.
@@ -267,7 +289,7 @@ impl<'a> Writer<'a> {
         let rooms = [0, 1].map(|i| given[i].max(self.needs[i]).min(most.max(given[i])));
         [self.setup.header, self.setup.footer] = rooms.map(|n| n as u16);
         // WriteNow gives them the room that they need, unless it was set.
-        self.setup.fixed = rooms != self.needs;
+        self.setup.fixed = !self.is_old && rooms != self.needs;
         self.page_height();
     }
 

@@ -179,6 +179,13 @@ pub struct Tab {
     pub kind: TabKind,
 }
 
+impl Tab {
+    /// As it is in a file.
+    pub(crate) fn word(self) -> u16 {
+        self.position << 2 | self.kind as u16
+    }
+}
+
 /// What text does at a tab stop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabKind {
@@ -232,7 +239,7 @@ impl Ruler {
             out.extend(word.to_be_bytes());
         }
         out.extend([self.alignment as u8 | if self.fixed { FIXED } else { 0 }, 0]);
-        out.extend(self.tabs.iter().flat_map(|tab| (tab.position << 2 | tab.kind as u16).to_be_bytes()));
+        out.extend(self.tabs.iter().flat_map(|tab| tab.word().to_be_bytes()));
         out
     }
 }
@@ -517,7 +524,24 @@ pub(crate) fn parse(
 }
 
 /// The bytes of a text, as WriteNow 4 has them.
+/// The bytes of a text of WriteNow 3 and 4.
 pub(crate) fn bytes(items: &[Item]) -> Coded {
+    let put = |item: &Item, out: &mut Vec<u8>| match item {
+        Item::Look(look) => record(code::LOOK, &look.bytes(), out),
+        Item::Ruler(ruler) => record(code::RULER, &ruler.bytes(), out),
+        Item::Field(what) => record(code::FIELD, &[*what], out),
+        Item::Leader(letter) => record(code::LEADER, &[*letter], out),
+        Item::Picture(placed) => record(code::PICTURE, &placed.bytes(), out),
+        Item::Table(cell) => record(code::TABLE, &cell.bytes(1), out),
+        Item::Cell(cell) => record(code::TABLE, &cell.bytes(2), out),
+        Item::EndTable => record(code::TABLE, &[0], out),
+        _ => {}
+    };
+    coded(items, put)
+}
+
+/// The bytes of a text, of which `put` adds those of a record: these are not the same in all versions.
+pub(crate) fn coded(items: &[Item], mut put: impl FnMut(&Item, &mut Vec<u8>)) -> Coded {
     let mut coded = Coded::default();
     // The space that was said last, and how many paragraphs and tables there were.
     let (mut space, mut number) = (Space::default(), 0);
@@ -550,14 +574,14 @@ pub(crate) fn bytes(items: &[Item]) -> Coded {
             Item::Note => out.push(code::NOTE),
             Item::Header => out.push(code::HEADER),
             Item::Footer => out.push(code::FOOTER),
-            Item::Look(look) => record(code::LOOK, &look.bytes(), out),
-            Item::Ruler(ruler) => record(code::RULER, &ruler.bytes(), out),
-            Item::Field(what) => record(code::FIELD, &[*what], out),
-            Item::Leader(letter) => record(code::LEADER, &[*letter], out),
-            Item::Picture(placed) => record(code::PICTURE, &placed.bytes(), out),
-            Item::Table(cell) => record(code::TABLE, &cell.bytes(1), out),
-            Item::Cell(cell) => record(code::TABLE, &cell.bytes(2), out),
-            Item::EndTable => record(code::TABLE, &[0], out),
+            Item::Look(_)
+            | Item::Ruler(_)
+            | Item::Field(_)
+            | Item::Leader(_)
+            | Item::Picture(_)
+            | Item::Table(_)
+            | Item::Cell(_)
+            | Item::EndTable => put(item, out),
             // What it was is not here.
             Item::Unknown(_) => {}
         }
@@ -574,7 +598,7 @@ fn escaped(bytes: &[u8], out: &mut Vec<u8>) {
     }
 }
 
-fn record(code: u8, fields: &[u8], out: &mut Vec<u8>) {
+pub(crate) fn record(code: u8, fields: &[u8], out: &mut Vec<u8>) {
     out.push(code);
     escaped(fields, out);
     out.push(code::END);

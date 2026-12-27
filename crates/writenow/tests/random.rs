@@ -3,7 +3,7 @@
 use docmeleon_core::{Error, How, Limits, Loss, What};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
-use docmeleon_writenow::{File, open, save};
+use docmeleon_writenow::{File, Version, open, save};
 
 fn seeds(count: u64) -> std::ops::Range<u64> {
     let number = |name: &str| std::env::var(name).ok().and_then(|n| n.parse().ok());
@@ -108,13 +108,22 @@ fn without_space(document: &Document) -> Document {
 /// What WriteNow makes of a document comes back as it is, however often it is saved.
 #[test]
 fn what_the_format_has_comes_back() {
+    comes_back(Version::New, seeds(1000));
+}
+
+#[test]
+fn what_version_2_has_comes_back() {
+    comes_back(Version::Old, seeds(1000));
+}
+
+fn comes_back(version: Version, seeds: std::ops::Range<u64>) {
     let limits = Limits::default();
     let plain = (CharProps::default(), ParaProps::default());
     let lines = |document: &Document| look(document, &plain.0, &plain.1);
-    for seed in seeds(1000) {
+    for seed in seeds {
         let notes = seed % 2 == 0;
         let first = document(&mut Random::new(seed), Has { nested_tables: true, notes });
-        let (file, _) = save(&first, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+        let (file, _) = save(&first, version, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert!(losses.iter().all(is_mark), "seed {seed}: {losses:?}");
         if !notes {
@@ -125,9 +134,9 @@ fn what_the_format_has_comes_back() {
             }
             assert_eq!(is, was, "seed {seed}");
         }
-        let (_, losses) = save(&without_space(&second), &limits).unwrap();
+        let (_, losses) = save(&without_space(&second), version, &limits).unwrap();
         assert!(losses.iter().all(|l| is_mark(l) || is_shown_otherwise(l)), "seed {seed}: {losses:?}");
-        let (again, _) = save(&second, &limits).unwrap();
+        let (again, _) = save(&second, version, &limits).unwrap();
         let (third, losses) = open(&again, &limits).unwrap();
         assert!(losses.iter().all(is_mark), "seed {seed}: {losses:?}");
         let (was, is) = (lines(&second), lines(&third));
@@ -148,7 +157,8 @@ fn damaged_files() {
     for seed in seeds(4000) {
         let mut random = Random::new(seed);
         let first = document(&mut random, Has { nested_tables: false, notes: false });
-        let (file, _) = save(&first, &Limits::default()).unwrap();
+        let version = if seed % 2 == 0 { Version::New } else { Version::Old };
+        let (file, _) = save(&first, version, &Limits::default()).unwrap();
         let data = damage(
             &mut random,
             &file,
@@ -157,7 +167,7 @@ fn damaged_files() {
         let Ok(parsed) = File::parse(&data) else { continue };
         assert_eq!(parsed.to_bytes(), data, "seed {seed}");
         match open(&data, &limits) {
-            Ok((document, _)) => match save(&document, &limits) {
+            Ok((document, _)) => match save(&document, version, &limits) {
                 Ok((file, _)) => drop(open(&file, &Limits::default()).unwrap()),
                 Err(Error::DoesNotFit(_) | Error::Limit(_)) => {}
                 Err(e) => panic!("seed {seed}: {e}"),
