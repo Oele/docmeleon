@@ -180,6 +180,8 @@ struct Reader {
     options: Kept,
     /// The notes that have no number.
     typed_marks: Vec<NoteId>,
+    /// A section numbers its footnotes in its own way.
+    has_own_numbers: bool,
     /// How many footnotes with a number have ended.
     footnotes: u32,
     has_spaces: bool,
@@ -240,6 +242,7 @@ impl Reader {
             widow_control: false,
             options: Kept::default(),
             typed_marks: Vec::new(),
+            has_own_numbers: false,
             footnotes: 0,
             has_spaces: false,
             first_page: None,
@@ -890,8 +893,8 @@ impl Reader {
             "ftnstart" => n == Some(1),
             _ => !word.starts_with("ftn") || matches!(word, "ftntj" | "ftnlytwnine"),
         };
-        if self.document.notes[id.0 as usize].kind == NoteKind::Footnote && self.options.iter().all(is_plain)
-        {
+        let is_footnote = self.document.notes[id.0 as usize].kind == NoteKind::Footnote;
+        if is_footnote && !self.has_own_numbers && self.options.iter().all(is_plain) {
             let number = (self.footnotes + 1).to_string();
             if self.story().take_number(&number, blocks) {
                 self.typed_marks.remove(at);
@@ -928,7 +931,8 @@ impl Reader {
             }
             // The first note has this number anyway.
             "ftnstart" | "aftnstart" if number == 1 => {}
-            _ if n != Some(0) => {
+            // They say something by 0 as well.
+            _ if n != Some(0) || matches!(name, "hyphcaps" | "hyphhotz") => {
                 self.options.keep(&kept::DOCUMENT, name, n);
             }
             _ => {}
@@ -958,7 +962,11 @@ impl Reader {
             self.push_section()?;
         }
         let (pages, first_page) = (std::mem::take(&mut self.pages), self.first_page);
-        let raw = std::mem::take(&mut self.sections);
+        let mut raw = std::mem::take(&mut self.sections);
+        let [footnotes, endnotes] = self.has_notes();
+        for section in &mut raw {
+            section.props.kept.retain_notes(&self.options, footnotes, endnotes);
+        }
         let sections = raw.into_iter().enumerate().map(|(i, raw)| {
             let mut section = raw.props.section(&pages);
             (section.headers, section.footers, section.blocks) = (raw.headers, raw.footers, raw.blocks);
@@ -972,12 +980,19 @@ impl Reader {
         Ok((self.document, self.losses))
     }
 
+    /// Whether there are footnotes, and endnotes.
+    fn has_notes(&self) -> [bool; 2] {
+        let has = |kind| self.document.notes.iter().any(|note| note.kind == kind);
+        [has(NoteKind::Footnote), has(NoteKind::Endnote)]
+    }
+
     /// Keeps what the file says of the document that has no other place, unless it goes without saying.
     fn keep_options(&mut self) {
         let mut options = std::mem::take(&mut self.options);
-        let has_notes = |kind| self.document.notes.iter().any(|note| note.kind == kind);
-        let (footnotes, endnotes) = (has_notes(NoteKind::Footnote), has_notes(NoteKind::Endnote));
+        let [footnotes, endnotes] = self.has_notes();
+        let has_hyphens = options.has_hyphens();
         options.retain(|word| match word {
+            "hyphcaps" | "hyphconsec" | "hyphhotz" => has_hyphens,
             "ftnlytwnine" => true,
             "aendnotes" => endnotes,
             "enddoc" | "endnotes" => footnotes,

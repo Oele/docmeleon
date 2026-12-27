@@ -57,8 +57,10 @@ fn words_that_are_not_parted() {
     assert_eq!(written.matches(r"\hyphpar0").count(), 2, "{written}");
     // It means nothing in other documents.
     for auto in ["", r"\hyphauto0"] {
-        has(&format!(r"{{\rtf1{styles}{auto}{text}}}"), &[], &["hyphpar"]);
+        has(&format!(r"{{\rtf1{styles}{auto}\hyphcaps0\hyphconsec2{text}}}"), &[], &["hyph"]);
     }
+    let how = [r"\hyphcaps0", r"\hyphconsec2", r"\hyphhotz425"];
+    has(&format!(r"{{\rtf1{}\hyphauto1 a}}", how.concat()), &how, &[]);
 }
 
 /// A section begins with what the one before it had, so a file may say all columns again.
@@ -323,6 +325,26 @@ fn where_notes_stand() {
         &[r"\ftnbj\aendnotes\aftnnar"],
         &["aenddoc"],
     );
+}
+
+/// A section can number its notes in a way of its own.
+#[test]
+fn notes_of_a_section() {
+    let note = r"\chftn{\footnote b}";
+    let numbers = r"\sftnstart5\sftntj\sftnrestart\sftnnalc";
+    has(&format!(r"{{\rtf1\sectd{numbers} a{note}\sect\sectd c}}"), &[numbers], &["saftn"]);
+    let numbers = r"\saftnstart2\saftnrestart\saftnnzodiacd";
+    has(&format!(r"{{\rtf1\aftnnar\sectd{numbers} a\chftn{{\footnote\ftnalt b}}}}"), &[numbers], &[]);
+    // Of notes that are not there, and what is so in every document.
+    let usual = r"\sftnbj\sftnstart1\sftnrstcont\sftnnar";
+    has(&format!(r"{{\rtf1\sectd{usual}\saftnnalc a{note}}}"), &[], &["sftn", "saftn"]);
+    has(r"{\rtf1\sectd\sftnnalc a}", &[], &["sftn"]);
+    // It says something if the document has it otherwise.
+    has(&format!(r"{{\rtf1\ftnnruc\sectd{usual} a{note}}}"), &[r"\ftnnruc", r"\sftnnar"], &[]);
+    has(&format!(r"{{\rtf1\ftnndbnumk a{note}}}"), &[r"\ftnndbnumk"], &[]);
+    // Then a typed number may not be the one that the note would have.
+    let typed = again(r"{\rtf1\sectd\sftnnalc a{\super 1{\footnote{\super 1} b}}}");
+    assert!(!typed.contains(r"\chftn"), "{typed}");
 }
 
 /// Word names a font for Latin letters and one for those of East Asia.

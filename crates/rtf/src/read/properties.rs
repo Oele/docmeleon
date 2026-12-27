@@ -152,7 +152,7 @@ pub(super) struct SectionProps {
     first_page: Option<u32>,
     pub(super) restart: Option<()>,
     /// What the model has no place for.
-    kept: Kept,
+    pub(super) kept: Kept,
     /// What is said of its columns by their numbers: how wide each is, and the room after it.
     widths: BTreeMap<i32, [Option<i32>; 2]>,
     /// The column that is spoken of.
@@ -624,7 +624,14 @@ impl Reader {
                 }
             }
             "linemod" | "pgnhn" if n == Some(0) => section.kept.retain(|word| word != name),
-            _ => return Ok(section.kept.keep(&kept::SECTION, name, n)),
+            _ => {
+                self.has_own_numbers |= match name {
+                    "sftnstart" => number != 1,
+                    "sftnbj" | "sftntj" | "sftnrstcont" | "sftnnar" => false,
+                    _ => name.starts_with("sftn"),
+                };
+                return Ok(section.kept.keep(&kept::SECTION, name, n));
+            }
         }
         Ok(true)
     }

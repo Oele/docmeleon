@@ -31,6 +31,35 @@ impl List {
     }
 }
 
+/// The ways to number notes that begin so, except for Arabic numbers.
+macro_rules! numbers {
+    ($notes:literal $(, $more:literal)*) => {
+        &[
+            $($more,)*
+            concat!($notes, "alc"),
+            concat!($notes, "auc"),
+            concat!($notes, "rlc"),
+            concat!($notes, "ruc"),
+            concat!($notes, "chi"),
+            concat!($notes, "chosung"),
+            concat!($notes, "cnum"),
+            concat!($notes, "dbar"),
+            concat!($notes, "dbnum"),
+            concat!($notes, "dbnumd"),
+            concat!($notes, "dbnumk"),
+            concat!($notes, "dbnumt"),
+            concat!($notes, "ganada"),
+            concat!($notes, "gbnum"),
+            concat!($notes, "gbnumd"),
+            concat!($notes, "gbnumk"),
+            concat!($notes, "gbnuml"),
+            concat!($notes, "zodiac"),
+            concat!($notes, "zodiacd"),
+            concat!($notes, "zodiacl"),
+        ]
+    };
+}
+
 /// Word's options for laying out documents of other versions and programs, and what it says of all notes.
 pub(crate) const DOCUMENT: List = List {
     key: "options",
@@ -106,6 +135,9 @@ pub(crate) const DOCUMENT: List = List {
         // Lines and pages.
         "gutterprl",
         "hyphauto",
+        "hyphcaps",
+        "hyphconsec",
+        "hyphhotz",
         "rtlgutter",
         // Notes.
         "ftnstart",
@@ -115,9 +147,9 @@ pub(crate) const DOCUMENT: List = List {
     groups: &[
         ("ftnbj", &["ftntj", "enddoc", "endnotes"]),
         ("ftnrstcont", &["ftnrestart", "ftnrstpg"]),
-        ("ftnnar", &["ftnnalc", "ftnnauc", "ftnnrlc", "ftnnruc", "ftnnchi"]),
+        ("ftnnar", numbers!("ftnn")),
         ("aenddoc", &["aendnotes", "aftnbj", "aftntj"]),
-        ("", &["aftnnar", "aftnnalc", "aftnnauc", "aftnnrlc", "aftnnruc", "aftnnchi"]),
+        ("", numbers!("aftnn", "aftnnar")),
     ],
 };
 
@@ -132,16 +164,31 @@ pub(crate) const EAST: &str = "east";
 /// from that font then, and else from one of its own.
 pub(crate) const NAMED: &str = "font";
 
-/// How a section numbers its pages and lines, and where its text stands between the margins.
+/// How a section numbers its pages, lines and notes, and where its text stands between the margins.
 pub(crate) const SECTION: List = List {
     key: "section",
-    single: &["linemod", "linex", "linestarts", "sectexpand", "sectlinegrid", "pgnhn"],
+    single: &[
+        "linemod",
+        "linex",
+        "linestarts",
+        "sectexpand",
+        "sectlinegrid",
+        "pgnhn",
+        "sftnstart",
+        "saftnstart",
+    ],
     groups: &[
         ("pgndec", &["pgnucrm", "pgnlcrm", "pgnucltr", "pgnlcltr", "pgndecd", "pgnid"]),
         ("", &["pgnhnsh", "pgnhnsp", "pgnhnsc", "pgnhnsm", "pgnhnsn"]),
         ("vertalt", &["vertal", "vertalb", "vertalc", "vertalj"]),
         ("linecont", &["linerestart", "lineppage"]),
         ("sectdefaultcl", &["sectspecifycl", "sectspecifyl", "sectspecifygen"]),
+        // What holds for one that says nothing is what the document says.
+        ("", &["sftnbj", "sftntj"]),
+        ("", &["sftnrstcont", "sftnrestart", "sftnrstpg"]),
+        ("", numbers!("sftnn", "sftnnar")),
+        ("", &["saftnrstcont", "saftnrestart"]),
+        ("", numbers!("saftnn", "saftnnar")),
     ],
 };
 
@@ -288,6 +335,22 @@ impl Kept {
 
     pub(crate) fn retain(&mut self, mut is_kept: impl FnMut(&str) -> bool) {
         self.0.retain(|(word, _)| is_kept(word));
+    }
+
+    /// Of what a section says of its notes, drops all that is of notes that are not there, and what goes without saying
+    /// in a document with these options.
+    pub(crate) fn retain_notes(&mut self, options: &Kept, has_footnotes: bool, has_endnotes: bool) {
+        let says =
+            |notes: &str| options.iter().any(|(word, _)| word.starts_with(notes) && word != "ftnlytwnine");
+        let [foot, end] = [says("ftn") || options.has("enddoc") || options.has("endnotes"), says("aftn")];
+        self.0.retain(|&(word, n)| {
+            let is_usual = |word| matches!((word, n), ("bj" | "rstcont", _) | ("start", Some(1)));
+            match (word.strip_prefix("sftn"), word.strip_prefix("saftn")) {
+                (Some(word), _) => has_footnotes && (foot || !(is_usual(word) || word == "nar")),
+                (_, Some(word)) => has_endnotes && (end || !is_usual(word)),
+                _ => true,
+            }
+        });
     }
 
     /// Keeps a word instead of the one that it takes the place of. Whether it is of this list.
