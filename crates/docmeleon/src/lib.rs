@@ -33,6 +33,8 @@ pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
+#[cfg(feature = "wordstar")]
+pub use docmeleon_wordstar as wordstar;
 #[cfg(feature = "writenow")]
 pub use docmeleon_writenow as writenow;
 
@@ -55,6 +57,9 @@ pub enum Format {
     /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
     #[cfg(feature = "wordperfect")]
     WordPerfect5,
+    /// WordStar, versions 3 to 7. What is saved is of version 5.5.
+    #[cfg(feature = "wordstar")]
+    WordStar,
     /// WriteNow, versions 3 and 4. What is saved is of version 4.
     #[cfg(feature = "writenow")]
     WriteNow,
@@ -87,6 +92,8 @@ impl Format {
         Format::Rtf,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5,
+        #[cfg(feature = "wordstar")]
+        Format::WordStar,
         #[cfg(feature = "writenow")]
         Format::WriteNow,
         #[cfg(feature = "writenow")]
@@ -106,6 +113,8 @@ impl Format {
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
+            #[cfg(feature = "wordstar")]
+            Format::WordStar => "WordStar",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "WriteNow 3 and 4",
             #[cfg(feature = "writenow")]
@@ -126,6 +135,8 @@ impl Format {
             Format::Rtf => "rtf",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "wp5",
+            #[cfg(feature = "wordstar")]
+            Format::WordStar => "ws",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "wn",
             #[cfg(feature = "writenow")]
@@ -159,6 +170,13 @@ impl Format {
             Format::WordPerfect5 => match wordperfect::File::parse(data) {
                 Ok(_) | Err(Error::Protected) => Match::Sure,
                 Err(_) => Match::No,
+            },
+            #[cfg(feature = "wordstar")]
+            // Versions 3 and 4 do not say what they are.
+            Format::WordStar => match wordstar::version(data) {
+                Some(wordstar::Version::Old) => Match::Maybe,
+                Some(_) => Match::Sure,
+                None => Match::No,
             },
             #[cfg(feature = "writenow")]
             Format::WriteNow if writenow::version(data) == Some(writenow::Version::New) => Match::Sure,
@@ -241,6 +259,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordstar")]
+        Format::WordStar => {
+            let (document, losses) = docmeleon_wordstar::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "writenow")]
         Format::WriteNow | Format::WriteNow2 => {
             if format.matches(data) == Match::No {
@@ -279,6 +302,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (data, losses) = docmeleon_wordperfect::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "wordstar")]
+        Format::WordStar => {
+            let (data, losses) = docmeleon_wordstar::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "writenow")]
