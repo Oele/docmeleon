@@ -186,6 +186,10 @@ fn the_first_line_of_the_first_header_has_no_look() {
     section.page.margins.top = Length::points(144);
     section.page.header = Length::points(36);
     section.headers = Bands { other: band("header"), ..Bands::default() };
+    let mut second = document.sections[0].clone();
+    second.headers = Bands { other: band("another"), ..Bands::default() };
+    let third = document.sections[0].clone();
+    document.sections.extend([second, third]);
     written(&document, |_, parts| {
         // WriteNow 4 forgets it, and gives the line 16 points; the next one makes up the rest.
         let rulers = parts.bands[0].items.iter().filter_map(|item| match item {
@@ -194,6 +198,15 @@ fn the_first_line_of_the_first_header_has_no_look() {
         });
         assert_eq!(rulers.take(2).collect::<Vec<_>>(), [(16, false), (20, true)]);
         assert!(words(&parts.bands[0]).starts_with("\\r\\rheader\\r"), "{}", words(&parts.bands[0]));
+        // In a later one that line would look as the text before it.
+        let headers: Vec<_> = parts.bands.iter().filter(|band| words(band).contains("er\\r")).collect();
+        assert_eq!(headers.len(), 3);
+        for header in &headers[1..] {
+            assert!(
+                matches!(&header.items[0], Item::Ruler(ruler) if (ruler.spacing, ruler.fixed) == (36, true))
+            );
+            assert_eq!(words(header).split("er").next().map(|before| before.matches("\\r").count()), Some(1));
+        }
     });
 }
 

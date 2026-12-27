@@ -100,11 +100,27 @@ impl<'a> Writer<'a> {
         let mut now = Bands::default();
         for (kind, is_footer) in [(0, false), (1, true)] {
             let blocks = bands.0[kind][0];
-            let text = self.made(is_footer, blocks)?;
+            let mut text = self.made(is_footer, blocks)?;
+            if !is_footer && blocks.is_some() {
+                self.start_plainly(&mut text);
+            }
             self.bands.push(text);
             now.0[kind] = [blocks; 2];
         }
         Ok(now)
+    }
+
+    /// Lets the empty lines above a file's first header start with one that has no look, if there is room for that. WriteNow 4
+    /// forgets how the first paragraph of that header looks. In a later header such a line would look as the text before it.
+    fn start_plainly(&self, text: &mut Text) {
+        let away = self.document.sections.first().map_or(0, |section| points(section.page.header));
+        if !self.is_old || self.own_page || away < 2 * PLAIN_LINE {
+            return;
+        }
+        if let Some(Item::Ruler(ruler)) = text.items.first_mut() {
+            ruler.spacing -= PLAIN_LINE as u16;
+            text.items.insert(0, Item::Letters(b"\r".to_vec()));
+        }
     }
 
     /// Writes the headers and footers that this place in the text brings in.
@@ -159,14 +175,7 @@ impl<'a> Writer<'a> {
         if away >= 4 {
             self.lose_all(What::Header, How::Approximated);
             let away = if self.is_old { away } else { away.min(1000) };
-            let mut empty = Vec::new();
-            let mut left = away;
-            if self.is_old && !is_footer && away >= 2 * PLAIN_LINE {
-                // WriteNow 4 forgets how the first paragraph of a file's first header looks, so it gets one that has no look.
-                empty.push(Item::Letters(b"\r".to_vec()));
-                left -= PLAIN_LINE;
-            }
-            empty.extend(self.empty_lines(left, look, &ruler));
+            let mut empty = self.empty_lines(away, look, &ruler);
             // What comes after it has its own look, or it is that of a file's first text.
             empty.extend(std::mem::take(&mut text.items));
             text.items = empty;

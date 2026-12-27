@@ -127,9 +127,12 @@ Three faults were seen, and a fourth here in what WriteNow had saved: a paragrap
 In a second round WriteNow opened all 21 again, and the same 21 written for version 2.2, without a message and with all their text. The three faults were gone on the screen, in Print Preview, on paper and after Save.
 What was left there:
 
-- A heading stood alone above a long table, and in version 2.2 the first header stood 20 points too high. Both are mended since, as said above.
+- A heading stood alone above a long table, and in version 2.2 the first header stood 20 points too high.
 - Some rows are up to two lines higher than their text needs, and text after a leader stands 1 to 3 points further right than without one.
 - What WriteNow 4 makes of a file of version 2.2 has no characters or spaces of WriteThen's records any more, and no height for header and footer but that of their text.
 - In lines that stand for a table's rows, a cell with more text than fits before the next tab runs on, and the cells after it follow behind it.
 
-Not tested: those two repairs, in WriteNow again; WriteNow 2.2 itself; Zapf Dingbats, which that Macintosh did not have; other printers than a LaserWriter.
+In a third round the five that this concerned of version 4 were right, and so were three of the six of version 2.2. In the other three the headers after the first one stood 11 points too high or 19 too
+low: what puts the first one right was in all of them. It is in the first one alone now, as in copies in which WriteNow showed every header in its place.
+
+Not tested: WriteNow 2.2 itself; Zapf Dingbats, which that Macintosh did not have; other printers than a LaserWriter.
