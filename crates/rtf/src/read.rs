@@ -1,5 +1,6 @@
 //! From an RTF file to a document.
 
+mod math;
 mod picture;
 mod properties;
 mod sheet;
@@ -17,6 +18,7 @@ use docmeleon_text::{
 
 use crate::kept::{self, EAST, Kept, PLAIN};
 use crate::{File, Kind, NAME};
+use math::Node;
 use picture::PictureBuild;
 use properties::{Chars, Edge, Fonts, Para, SectionProps};
 use sheet::{Entry, Flat, Font};
@@ -62,6 +64,9 @@ enum Dest {
     Object,
     /// The properties of a row of a table in a table.
     RowProps,
+    /// A paragraph of formulas, of which the groups count.
+    Formulas,
+    Math,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +93,7 @@ enum End {
     Note(NoteId),
     Band { is_footer: bool, pages: Pages },
     TextBox,
+    Math,
 }
 
 /// The pages a header or footer is for.
@@ -155,6 +161,13 @@ struct Reader {
     document: Document,
     picture: Option<PictureBuild>,
     edge: Edge,
+    /// The last thing in the file was the start of a group.
+    is_opened: bool,
+    /// The formula that is read, and the parts of it that are open.
+    math: Vec<Node>,
+    math_chars: Option<Chars>,
+    /// The paragraph of formulas has one already.
+    has_formula: bool,
     /// The line of that edge is a thick one.
     is_thick: bool,
     widow_control: bool,
@@ -214,6 +227,10 @@ impl Reader {
             document: Document::default(),
             picture: None,
             edge: Edge::None,
+            is_opened: false,
+            math: Vec::new(),
+            math_chars: None,
+            has_formula: false,
             is_thick: false,
             widow_control: false,
             options: Kept::default(),
@@ -276,6 +293,7 @@ impl Reader {
         self.budget.work(self.state.para.tabs.len())?;
         self.stack.push(self.state.clone());
         self.state.end = End::Nothing;
+        self.is_opened = true;
         match self.state.dest {
             Dest::Fonts => self.state.end = End::Font,
             Dest::Styles => {
@@ -328,6 +346,7 @@ impl Reader {
                 let blocks = self.end_story()?;
                 self.story().after.extend(blocks);
             }
+            End::Math => self.end_math()?,
         }
         match self.stack.pop() {
             Some(state) if !self.stack.is_empty() => self.state = state,
@@ -399,7 +418,7 @@ impl Reader {
         let bytes = std::mem::take(&mut self.bytes);
         let number = match self.state.dest {
             Dest::Fonts => self.font,
-            Dest::Text => self.state.chars.font.or(self.default_font),
+            Dest::Text | Dest::Math => self.state.chars.font.or(self.default_font),
             // Names are in the document's own set, whatever font is spoken of.
             _ => None,
         };
@@ -429,6 +448,7 @@ impl Reader {
         }
         match self.state.dest {
             Dest::Text => return self.put_text(text),
+            Dest::Math => return self.put_math(text),
             Dest::Fonts => {
                 for c in text.chars() {
                     if c == ';' { self.end_font() } else { self.name.push(c) }
@@ -567,11 +587,16 @@ impl Reader {
     // Control words.
 
     fn word(&mut self, name: &str, n: Option<i32>, starred: bool) -> Result<(), Error> {
+        let is_first = std::mem::take(&mut self.is_opened);
+        if self.state.dest == Dest::Math && self.math_word(name, is_first)? {
+            return Ok(());
+        }
         if self.destination(name, starred)? {
             return Ok(());
         }
         let dest = self.state.dest;
-        let has_text = matches!(dest, Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction);
+        let has_text =
+            matches!(dest, Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction | Dest::Math);
         match dest {
             Dest::Fonts => self.font_word(name, n),
             Dest::Colors => self.color_word(name, n),
@@ -688,6 +713,17 @@ impl Reader {
                     _ => Pages::Other,
                 };
                 self.start_story(End::Band { is_footer: name.starts_with('f'), pages })?;
+                return Ok(true);
+            }
+            // A formula, and pictures of it for programs that know no formulas.
+            "mmath" if is_text => return Ok(true),
+            "mmathPict" if is_text => (Dest::Skip, End::Nothing),
+            "moMathPara" if is_text => {
+                self.has_formula = false;
+                (Dest::Formulas, End::Nothing)
+            }
+            "moMath" if is_text || dest == Dest::Formulas => {
+                self.start_formula(dest == Dest::Formulas)?;
                 return Ok(true);
             }
             "nesttableprops" => (Dest::RowProps, End::Nothing),

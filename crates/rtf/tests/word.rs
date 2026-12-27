@@ -1,6 +1,6 @@
 //! What files by Word have that changes where text stands, one thing at a time. All of it is made by hand.
 
-use docmeleon_core::{Length, Limits};
+use docmeleon_core::{How, Length, Limits, What};
 use docmeleon_rtf::{open, save};
 use docmeleon_text::*;
 
@@ -231,4 +231,90 @@ fn notes_with_a_typed_mark() {
     {
         assert!(!again(rtf).contains(r"\chftn"));
     }
+}
+
+/// What the text says that a formula of Word 2007 becomes.
+fn formula(rtf: &str) -> String {
+    let (document, losses) =
+        open(format!(r"{{\rtf1 {{\*\moMath {rtf}}}}}").as_bytes(), &Limits::default()).unwrap();
+    assert!(losses.iter().any(|loss| (loss.what, loss.how) == (What::Object, How::Approximated)));
+    assert_eq!(losses.iter().count(), 1, "{losses:?}");
+    let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+    match &p.inlines[..] {
+        [] => String::new(),
+        [Inline { kind: InlineKind::Text(text), .. }] => text.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn formulas_are_text() {
+    let run = |text: &str| format!(r"{{\mr\mscr0\msty2 {text}}}");
+    let part = |name: &str, text: &str| format!(r"{{\m{name} {}}}", run(text));
+    let object = |name: &str, said: &str, parts: &[(&str, &str)]| {
+        let parts: String = parts.iter().map(|(name, text)| part(name, text)).collect();
+        format!(r"{{\m{name}{{\m{name}Pr {said}{{\mctrlPr\f1 no}}}}{parts}}}")
+    };
+    for (said, name, parts, text) in [
+        ("", "f", &[("num", "a"), ("den", "b")][..], "a/b"),
+        (r"{\mtype skw}", "f", &[("num", "a+b"), ("den", "10")], "(a+b)/10"),
+        (r"{\mtype nobar}", "f", &[("num", "n"), ("den", "k")], "n¦k"),
+        ("", "sSup", &[("e", "x"), ("sup", "2")], "x^2"),
+        ("", "sSub", &[("e", "x"), ("sub", "i+1")], "x_(i+1)"),
+        ("", "sSubSup", &[("e", "(a)(b)"), ("sub", "1"), ("sup", "2")], "((a)(b))_1^2"),
+        ("", "sPre", &[("sub", "1"), ("sup", "2"), ("e", "H")], "_1^2 H"),
+        (r"{\mdegHide on}", "rad", &[("deg", ""), ("e", "x+1")], "√(x+1)"),
+        ("", "rad", &[("deg", "3"), ("e", "x")], "∛x"),
+        ("", "rad", &[("deg", "n"), ("e", "x")], "√[n]x"),
+        (r"{\mchr \u8721?}", "nary", &[("sub", "i=1"), ("sup", "n"), ("e", "i")], "∑_(i=1)^n i"),
+        (r"{\msubHide on}{\msupHide on}", "nary", &[("sub", "a"), ("sup", ""), ("e", "x")], "∫ x"),
+        ("", "d", &[("e", "a"), ("e", "b")], "(a|b)"),
+        (r"{\mbegChr [}{\mendChr ]}{\msepChr ;}{\mgrow on}", "d", &[("e", "a"), ("e", "b")], "[a;b]"),
+        (r"{\mbegChr \{}{\mendChr }", "d", &[("e", "a")], "{a"),
+        ("", "func", &[("fName", "sin"), ("e", "x")], "sin x"),
+        ("", "func", &[("fName", "sin"), ("e", "x+y")], "sin(x+y)"),
+        ("", "limLow", &[("lim", "n"), ("e", "x")], "x_n"),
+        ("", "limUpp", &[("lim", "n"), ("e", "x")], "x^n"),
+        ("", "acc", &[("e", "x")], "x\u{302}"),
+        (r"{\mpos top}", "bar", &[("e", "x")], "x\u{305}"),
+        ("", "eqArr", &[("e", "a=1"), ("e", "b=2")], "a=1; b=2"),
+        (r"{\mshow off}", "phant", &[("e", "x")], ""),
+        (r"{\mopEmu on}", "box", &[("e", "x=")], "x="),
+    ] {
+        assert_eq!(formula(&object(name, said, parts)), text);
+    }
+    // One in another, a matrix, and text that stands in no run.
+    let inner = object("sSup", "", &[("e", "x"), ("sup", "2")]);
+    assert_eq!(formula(&format!(r"y={{\mf{{\mnum {inner}}}{{\mden 2}}}}{}", run("+1"))), "y=(x^2)/2+1");
+    let row = |a, b| format!(r"{{\mmr{}{}}}", part("e", a), part("e", b));
+    let matrix = format!(r"{{\mm{{\mmPr{{\mmcs{{\mmc no}}}}}}{}{}}}", row("a", "b"), row("c", "d"));
+    assert_eq!(formula(&matrix), "a, b; c, d");
+    assert_eq!(formula(&matrix.replace("mmr", "mr")), "a, b; c, d");
+}
+
+#[test]
+fn formulas_in_the_text() {
+    let one = |text: &str| format!(r"{{\*\moMath{{\mr\f1\i {text}}}}}");
+    let picture = r"{\mmathPict{\*\shppict{\pict\pngblip 89504e47}}{\nonshppict{\pict\wmetafile8 01}}}";
+    let fonts = r"{\fonttbl{\f0 Times;}{\f1 Cambria Math;}}{\*\mmathPr\mmathFont1}";
+    let paragraph = r"{\*\moMathPara{\moMathParaPr\mjc1}";
+    let rtf = format!(
+        r"{{\rtf1\deff0{fonts}a {{\mmath{}{picture}}} b\par{{\mmath{paragraph}{}{}}}{picture}}}}}",
+        one("x"),
+        one("y"),
+        one("z")
+    );
+    let document = read(&rtf);
+    let runs = |n: usize| match &document.sections[0].blocks[n] {
+        Block::Paragraph(p) => {
+            p.inlines.iter().map(|inline| (inline.kind.clone(), inline.props.font.as_deref())).collect()
+        }
+        Block::Table(_) => vec![],
+    };
+    let text = |text: &str| InlineKind::Text(text.into());
+    let math = Some("Cambria Math");
+    assert_eq!(runs(0), [(text("a "), None), (text("x"), math), (text(" b"), None)]);
+    assert_eq!(runs(1), [(text("y"), math), (InlineKind::LineBreak, None), (text("z"), math)]);
+    assert!(document.pictures.is_empty());
+    again(&rtf);
 }
