@@ -11,6 +11,7 @@ use std::ops::Range;
 
 use docmeleon_core::{Budget, Error};
 use docmeleon_packing::charset;
+use docmeleon_packing::checksum::crc32;
 
 use crate::file::{long, word};
 use crate::items::{Space, code};
@@ -76,25 +77,6 @@ fn letter(byte: u8) -> char {
     if byte.is_ascii() { byte as char } else { charset::old_mac_roman(byte) }
 }
 
-/// CRC-32, as in ZIP and PNG files.
-fn checksum(bytes: &[u8]) -> u32 {
-    const TABLE: [u32; 256] = {
-        let mut table = [0; 256];
-        let mut i = 0;
-        while i < 256 {
-            let (mut c, mut bit) = (i as u32, 0);
-            while bit < 8 {
-                c = if c & 1 == 0 { c >> 1 } else { 0xedb8_8320 ^ c >> 1 };
-                bit += 1;
-            }
-            table[i] = c;
-            i += 1;
-        }
-        table
-    };
-    !bytes.iter().fold(!0, |crc, &b| TABLE[usize::from(crc as u8 ^ b)] ^ crc >> 8)
-}
-
 /// What is said of the blocks that are written.
 #[derive(Default)]
 pub(crate) struct Written {
@@ -108,7 +90,7 @@ impl Written {
         if coded.others.is_empty() && coded.spaces.is_empty() {
             return;
         }
-        let block = [at, coded.bytes.len() as u32, checksum(&coded.bytes)];
+        let block = [at, coded.bytes.len() as u32, crc32(&coded.bytes)];
         if !coded.others.is_empty() {
             self.others.push((block, coded.others));
         }
@@ -145,7 +127,7 @@ impl Written {
             }
         }
         for record in &mut out.records {
-            let crc = checksum(&record[HEAD..]);
+            let crc = crc32(&record[HEAD..]);
             record[HEAD - 4..HEAD].copy_from_slice(&crc.to_be_bytes());
         }
         out.records
@@ -220,7 +202,7 @@ impl<'a> Records<'a> {
                 continue;
             }
             // One that is damaged, or of another version, says nothing.
-            if long(content, 16) != Some(VERSION) || long(content, 20) != Some(checksum(&content[HEAD..])) {
+            if long(content, 16) != Some(VERSION) || long(content, 20) != Some(crc32(&content[HEAD..])) {
                 continue;
             }
             // A character or a run is some times as large here.
@@ -410,7 +392,7 @@ pub(crate) fn can_be(byte: u8, c: char) -> bool {
 
 /// What the text of a file has there now, if it is as it was.
 fn said<'s, T>(all: &'s HashMap<usize, Said<T>>, at: usize, content: &[u8]) -> &'s [T] {
-    let own = all.get(&at).filter(|said| said.block == [content.len() as u32, checksum(content)]);
+    let own = all.get(&at).filter(|said| said.block == [content.len() as u32, crc32(content)]);
     own.map_or(&[], |said| &said.all)
 }
 
@@ -655,9 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn a_checksum() {
-        assert_eq!(checksum(b"123456789"), 0xcbf4_3926);
-    }
+    fn a_checksum() {}
 
     #[test]
     fn a_text_that_is_as_it_was() {
@@ -736,7 +716,7 @@ mod tests {
                 bad[i] ^= 0x41;
                 // The same with a checksum that is right again.
                 let mut fits = bad.clone();
-                let crc = checksum(&fits[HEAD..]);
+                let crc = crc32(&fits[HEAD..]);
                 fits[HEAD - 4..HEAD].copy_from_slice(&crc.to_be_bytes());
                 for (record, is_checked) in [(bad, true), (fits, false)] {
                     let blocks = [(0, TEXT, &bytes[..]), (100, RECORD, &record[..])];

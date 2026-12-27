@@ -18,7 +18,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh in the packing, RTF, MacWrite, WriteNow, WordPerfect 5, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, ZIP and XML in the packing, RTF, MacWrite, WriteNow, WordPerfect 5, the front door, the program and the tests.
 
 A spreadsheet would get a model of its own beside `docmeleon-text`. It would share the core, the packing, the pictures and the front door. None is built now.
 
@@ -121,7 +121,9 @@ From their descriptions and the crate registry on 2026-12-27. Their code was not
 |---|---|---|---|
 | `rwml` 0.1.8 | MIT | Reads .doc; reads, writes and edits .docx; from published specifications. First released in July 2026 | Try it when .doc and .docx come |
 | `rdocx` 0.18.0 | MIT or Apache-2.0 | Reads, writes and shows .docx | The same |
-| `cfb` 0.17.0, `quick-xml` 0.43.0, `zip` 9.10.1 | MIT | OLE files, XML, ZIP | Likely, with few of their features on |
+| `cfb` 0.17.0 | MIT | OLE files | Likely, with .doc |
+| `quick-xml` 0.43.0, `zip` 9.10.1 | MIT | XML, ZIP | No: WriteThen's own code for both is small, reads damaged files as far as they go, and was taken over |
+| `miniz_oxide` 0.9.1 | MIT, Zlib or Apache-2.0 | DEFLATE | Yes, for ZIP |
 | `encoding_rs` 0.8.44 | (Apache-2.0 or MIT) and BSD-3-Clause | Character sets of Windows, the Mac and East Asia | Yes, from RTF on |
 | `oem_cp` 2.1.2 | MIT | Character sets of DOS | Likely, with the first DOS format |
 | `macbinary` 0.2.1 | Apache-2.0 | Reads MacBinary and resource forks; last release in 2023 | Try it; it does not say that it writes |
