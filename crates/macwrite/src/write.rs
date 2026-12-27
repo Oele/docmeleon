@@ -11,7 +11,7 @@ mod table;
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as Where, Rgb, Unit, What};
-use docmeleon_packing::{charset, mac_font as fonts, print_record};
+use docmeleon_packing::{mac_font as fonts, print_record};
 use docmeleon_text::{
     Alignment as Along, Bands, Block, Break, Capitals, Cell, CharProps, Document, Field, FieldKind, Inline,
     InlineKind, LineSpacing, Lines, NoteId, NoteKind, Page, ParaProps, Paragraph, PictureKind, PlacedPicture,

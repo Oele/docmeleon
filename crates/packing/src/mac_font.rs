@@ -1,4 +1,6 @@
-//! The fonts of the classic Macintosh, to which Apple gave numbers.
+//! The fonts of the classic Macintosh, to which Apple gave numbers, and what their codes show.
+
+use crate::charset;
 
 /// The first of those with a name is the one to write.
 const FONTS: [(u16, &str); 24] = [
@@ -59,6 +61,48 @@ pub fn name(number: u16) -> Option<&'static str> {
 pub fn number(name: &str) -> Option<(u16, bool)> {
     let own = FONTS.iter().find(|font| font.1.eq_ignore_ascii_case(name)).map(|font| (font.0, true));
     own.or_else(|| TODAY.iter().find(|font| font.0.eq_ignore_ascii_case(name)).map(|font| (font.1, false)))
+}
+
+/// What stands for a character in the text of an old Macintosh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Code {
+    /// The character itself.
+    Byte(u8),
+    /// One that is nearly the same, or was another sign then.
+    Nearly(u8),
+    /// It is not there: a place to part a word, or what only changes the character before it.
+    Nothing,
+    /// There is none for it.
+    Unknown,
+}
+
+/// The code of a character in the font with this number.
+pub fn code(c: char, font: u16) -> Code {
+    match c {
+        '\u{f021}'..='\u{f0ff}' if has_signs(font) => return Code::Byte(c as u8),
+        // It has the code that was another sign then.
+        '€' => return charset::mac_roman(c).map_or(Code::Unknown, Code::Nearly),
+        '\u{2011}' => return Code::Nearly(b'-'),
+        _ => {}
+    }
+    if font == CHICAGO
+        && let Some(at) = CHICAGO_SIGNS.iter().position(|&sign| sign == c)
+    {
+        return Code::Byte(0x11 + at as u8);
+    }
+    match (charset::mac_roman(c), c) {
+        (Some(byte), _) => Code::Byte(byte),
+        (
+            None,
+            '\u{ad}'
+            | '\u{300}'..='\u{36f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{1f3fb}'..='\u{1f3ff}',
+        ) => Code::Nothing,
+        _ if c.is_control() => Code::Nothing,
+        _ => Code::Unknown,
+    }
 }
 
 /// About how wide the letter of a byte of Mac OS Roman is, in thousandths of the size of the letters. No file says it, and a writer

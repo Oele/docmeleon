@@ -71,6 +71,11 @@ pub fn old_mac_roman(byte: u8) -> char {
     }
 }
 
+/// A name or another short text in Mac OS Roman.
+pub fn mac_roman_text(bytes: &[u8]) -> String {
+    bytes.iter().map(|&byte| old_mac_roman(byte)).collect()
+}
+
 /// The byte of a character in Mac OS Roman, if it has it: the euro and the sign that was there before it have the same.
 pub fn mac_roman(c: char) -> Option<u8> {
     if c == '¤' {
