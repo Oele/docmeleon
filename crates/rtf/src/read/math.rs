@@ -68,6 +68,12 @@ impl Node {
             .unwrap_or_default()
     }
 
+    /// What has a limit, which is a word such as `lim` more often than a product.
+    fn word(&self) -> String {
+        let is_word = |text: &&str| text.chars().all(char::is_alphabetic);
+        self.part("e").filter(is_word).map_or_else(|| self.single("e"), str::to_owned)
+    }
+
     fn is_on(&self, name: &str) -> bool {
         self.part(name).is_some_and(|said| matches!(said, "on" | "1"))
     }
@@ -101,11 +107,11 @@ impl Node {
             }
             "func" => {
                 let of = self.single("e");
-                let gap = if is_bracketed(&of) { "" } else { " " };
+                let gap = if of.is_empty() || is_bracketed(&of) { "" } else { " " };
                 format!("{}{gap}{of}", self.part("fName").unwrap_or_default())
             }
-            "limLow" => self.single("e") + &self.script('_', "lim", ""),
-            "limUpp" => self.single("e") + &self.script('^', "lim", ""),
+            "limLow" => self.word() + &self.script('_', "lim", ""),
+            "limUpp" => self.word() + &self.script('^', "lim", ""),
             // These are characters that go together with the one before.
             "acc" => self.single("e") + self.part("chr").unwrap_or("\u{302}"),
             "bar" => self.single("e") + if self.part("pos") == Some("top") { "\u{305}" } else { "\u{332}" },

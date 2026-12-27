@@ -364,6 +364,8 @@ fn formulas_are_text() {
         ("", "func", &[("fName", "sin"), ("e", "x+y")], "sin(x+y)"),
         ("", "limLow", &[("lim", "n"), ("e", "x")], "x_n"),
         ("", "limUpp", &[("lim", "n"), ("e", "x")], "x^n"),
+        ("", "limLow", &[("lim", r"n\u8594?0"), ("e", "lim")], "lim_(n→0)"),
+        ("", "func", &[("fName", "lim"), ("e", "")], "lim"),
         ("", "acc", &[("e", "x")], "x\u{302}"),
         (r"{\mpos top}", "bar", &[("e", "x")], "x\u{305}"),
         ("", "eqArr", &[("e", "a=1"), ("e", "b=2")], "a=1; b=2"),
