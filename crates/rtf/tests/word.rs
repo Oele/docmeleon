@@ -1,6 +1,6 @@
 //! What files by Word have that changes where text stands, one thing at a time. All of it is made by hand.
 
-use docmeleon_core::{Budget, Color, How, Length, Limits, Rgb, What};
+use docmeleon_core::{Budget, Color, How, Length, Limits, Rgb, Unit, What};
 use docmeleon_rtf::{open, save};
 use docmeleon_text::*;
 
@@ -28,6 +28,40 @@ fn has(rtf: &str, words: &[&str], not: &[&str]) {
     let written = again(rtf);
     words.iter().for_each(|word| assert!(written.contains(word), "{word} is not in {written}"));
     not.iter().for_each(|word| assert!(!written.contains(word), "{word} is in {written}"));
+}
+
+/// RTF says apart whether a text is superscript and how far it is raised.
+#[test]
+fn raised_characters() {
+    let position = |rtf: &str| {
+        let document = read(&format!(r"{{\rtf1 {rtf} a}}"));
+        let [Block::Paragraph(p)] = &document.sections[0].blocks[..] else { panic!("{rtf}") };
+        p.inlines[0].props.position
+    };
+    let raised = |n| Some(Position::Raised(Length::new(n, Unit::HALF_POINT)));
+    for (rtf, expected) in [
+        (r"\super\up0", Some(Position::Super)),
+        (r"\dn0\sub", Some(Position::Sub)),
+        (r"\super\dn0\nosupersub", None),
+        (r"\up8\nosupersub", raised(8)),
+        (r"\super\up8", raised(8)),
+        (r"\dn8\sub", raised(-8)),
+        (r"\up8\up0", None),
+        (r"\super\plain", None),
+    ] {
+        assert_eq!(position(rtf), expected, "{rtf}");
+    }
+    let styles = r"{\rtf1{\stylesheet{\s0 Normal;}{\s1\up8 one;}{\s2\super two;}}";
+    has(
+        &format!(r"{styles}\pard\plain\s1 {{\plain\s1\super a}}{{\plain\s1\up0 b}}\par}}"),
+        &[r"\up0\super a", r"\up0\nosupersub b"],
+        &[],
+    );
+    has(
+        &format!(r"{styles}\pard\plain\s2 {{\plain\s2\up8 a}}{{\plain\s2\nosupersub b}}\par}}"),
+        &[r"\nosupersub\up8 a", r"\nosupersub b"],
+        &[],
+    );
 }
 
 /// Word leaves out what is the default; other programs have other defaults.

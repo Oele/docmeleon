@@ -40,7 +40,7 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 | Key | On | What |
 |---|---|---|
-| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; what goes with `\hyphauto`; and rare kinds of numbers of notes |
+| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
 | `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
@@ -109,6 +109,9 @@ The writer does the reverse, and gives all text everything that it comes to.
 - **A box that a style has and its paragraph, or a style based on it, has not.** LibreOffice draws it all the same if the style says `\box`; single edges such as `\brdrb` it does not. So the
   writer says `\brdrnone` there, and likewise `\hyphpar1`.
 - **`\pard` in a group** that ends before its paragraph does: by the specification what the paragraph had before comes back. In LibreOffice the `\pard` holds on.
+- **Raised and superscript.** RTF says apart that a text is superscript (`\super`) and how far it is raised (`\up`), and a file can say both. By the specification both hold then, and the text
+  is small as well. LibreOffice 26.2 only raises it, whatever comes first. The model can say one of them: it is raised, and the reader tells a loss. `\up0` and `\dn0` leave a superscript as it is, and `\nosupersub` does not lower
+  what is raised. A style that says `\up` is a superscript in LibreOffice, and where a style says either, no word brings its text back to the line.
 - **The mark of a paragraph that is raised.** If the paragraph itself has `\super`, LibreOffice 26.2 forgets the indents of the next one, if that begins with a raised character. So the
   writer puts such a mark in a group, `{\super\par}`, as Word does.
 - **An empty header**, `{\header }`, has a line of the default font at 12 points. LibreOffice takes a font of its own for it. The writer says the font.
@@ -119,7 +122,7 @@ The writer does the reverse, and gives all text everything that it comes to.
 - **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
   255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.
 - **Two styles of one level.** If two styles name the same list and the same level by `\ilvl`, LibreOffice 26.2 shows no labels in the paragraphs of the second. So the writer leaves out
-  `\ilvl0`, as Word mostly does. For deeper levels there is no such way: 20 of 388 files with lists have two such styles.
+  `\ilvl0`, as Word mostly does, unless the style of the paragraph has a deeper level: LibreOffice takes that where the paragraph says none. For deeper levels there is no such way: 20 of 388 files with lists have two such styles, but in none that we could compare is a label missing for it.
 - **A sign with a number in it** (`\levelnfc23` with a level in its `\leveltext`) is made by some program that is not Word. LibreOffice shows `%`. Such a paragraph is not read as an item.
 - **Numbers above 2³¹**, as in `\listid2505818058`, are negative numbers without their sign. They are read as those.
 - **Lines around paragraphs.** LibreOffice draws `\brdrs` without a width, or with 0, 0.75 point thick; so does the reader where the file says no width. It does not draw `\brdrth` and `\brdrtriple`.
@@ -172,6 +175,11 @@ Files that Word wrote, or that others did (see [PROVENANCE.md](../PROVENANCE.md)
   | 60 more: 45 of all versions up to 2003, 15 by Word 2007 or newer | 12 | 29 | 36 |
 
   For the last column the original first gets the margins and the room in cells written out as we read them, so that LibreOffice reads them the same.
+- Labels of lists in the 388 files that have them. LibreOffice wrote the text of 386 twice: once from what we write with real lists, and once with the same labels as plain text. In 374
+  it is the same. In 3 a sign is another than in that text, and in 3 there is no label in some paragraphs, such as empty ones; LibreOffice shows both in the same way in the original.
+  In 6 a list shows numbers that the file does not have as text. In the original LibreOffice shows the same numbers in 2 of these, and partly others in 2: one names a level that
+  its list does not have, and one has older words beside its list (`\pn`), which LibreOffice goes by and we do not. The original of the last 2 it wrote in part or not at all.
+  This comparison found the two styles of one level (above).
 - What is left in the 19 files of the first two rows: numbers and signs that LibreOffice draws in another font, or with another sign, than the text of the file has (4);
   drawings and text boxes (5); the time, which is another each time (2); numbers that LibreOffice leaves out in files with the tab that went wrong (4);
   `\brdrth` (1); lines of tables with merged cells (1); rounding (1); a word that was

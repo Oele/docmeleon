@@ -94,6 +94,20 @@ impl Writer<'_> {
                 self.out.number("chcbpat", number);
             }
         }
+        // RTF has two things for it. What the style says of the one does not end with the other.
+        let of_style = style.map(|style| style.position);
+        let is_script = matches!(chars.position, Some(Position::Super | Position::Sub));
+        let is_normal = chars.position == Some(Position::Normal);
+        if matches!(of_style, Some(Some(Position::Raised(_)))) && (is_script || is_normal)
+            || of_style.is_none() && is_normal
+        {
+            self.out.number("up", 0);
+        }
+        if matches!(of_style, Some(Some(Position::Super | Position::Sub)))
+            && matches!(chars.position, Some(Position::Raised(_)))
+        {
+            self.out.word("nosupersub");
+        }
         match chars.position {
             Some(Position::Super) => self.out.word("super"),
             Some(Position::Sub) => self.out.word("sub"),

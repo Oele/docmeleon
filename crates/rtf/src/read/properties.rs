@@ -25,6 +25,10 @@ pub(super) struct Chars {
     pub(super) style: Option<i32>,
     /// It was taken out of the text while changes were tracked.
     pub(super) is_deleted: bool,
+    /// Superscript or subscript, or neither.
+    script: Option<Position>,
+    /// How far it is raised. RTF says it beside the other, and what says one leaves the other as it is.
+    raised: Option<Length>,
 }
 
 /// Which font holds for which letters, as far as the file has said it since the last `\plain`.
@@ -268,16 +272,29 @@ impl Reader {
         chars
     }
 
+    /// Takes what a word says of how high characters stand.
+    fn place_chars(&mut self, script: Option<Position>, raised: Option<Length>) {
+        let chars = &mut self.state.chars;
+        (chars.script, chars.raised) = (script.or(chars.script), raised.or(chars.raised));
+        let is_script = matches!(chars.script, Some(Position::Super | Position::Sub));
+        chars.props.position = match chars.raised.filter(|&by| by != Length::ZERO) {
+            Some(by) => Some(Position::Raised(by)),
+            None if is_script => chars.script,
+            None => Some(Position::Normal),
+        };
+        if is_script && matches!(chars.props.position, Some(Position::Raised(_))) {
+            // Word makes them small as well.
+            self.lose(What::CharacterFormat, How::Approximated);
+        }
+    }
+
     /// A word about characters. Whether it was one.
     pub(super) fn char_word(&mut self, name: &str, n: Option<i32>) -> bool {
         let on = n != Some(0);
         let number = n.unwrap_or(0);
         let color = matches!(name, "cf" | "cb" | "chcbpat" | "highlight").then(|| self.color_at(n));
         let underlined = |kind| Some(if on { kind } else { Underline::None });
-        let raised = |sign: i64| {
-            let n = sign * i64::from(n.unwrap_or(6));
-            Some(if n == 0 { Position::Normal } else { Position::Raised(Length::new(n, Unit::HALF_POINT)) })
-        };
+        let raised = |sign: i64| Some(Length::new(sign * i64::from(n.unwrap_or(6)), Unit::HALF_POINT));
         let props = &mut self.state.chars.props;
         match name {
             "plain" => {
@@ -328,11 +345,11 @@ impl Reader {
             "ulwave" | "ulhwave" => props.underline = underlined(Underline::Wave),
             "cf" => props.color = color,
             "cb" | "chcbpat" | "highlight" => props.background = color,
-            "super" => props.position = Some(if on { Position::Super } else { Position::Normal }),
-            "sub" => props.position = Some(if on { Position::Sub } else { Position::Normal }),
-            "nosupersub" => props.position = Some(Position::Normal),
-            "up" => props.position = raised(1),
-            "dn" => props.position = raised(-1),
+            "super" => self.place_chars(Some(if on { Position::Super } else { Position::Normal }), None),
+            "sub" => self.place_chars(Some(if on { Position::Sub } else { Position::Normal }), None),
+            "nosupersub" => self.place_chars(Some(Position::Normal), None),
+            "up" => self.place_chars(None, raised(1)),
+            "dn" => self.place_chars(None, raised(-1)),
             // It is written in twips, five of which make one of these.
             "expnd" => {
                 let number = number.clamp(-i32::MAX / 5, i32::MAX / 5);
