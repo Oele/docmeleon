@@ -27,6 +27,8 @@ pub use docmeleon_macwrite as macwrite;
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
+#[cfg(feature = "wordperfect")]
+pub use docmeleon_wordperfect as wordperfect;
 #[cfg(feature = "writenow")]
 pub use docmeleon_writenow as writenow;
 
@@ -40,6 +42,9 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
+    #[cfg(feature = "wordperfect")]
+    WordPerfect5,
     /// WriteNow, versions 3 and 4. What is saved is of version 4.
     #[cfg(feature = "writenow")]
     WriteNow,
@@ -66,6 +71,8 @@ impl Format {
         Format::MacWrite,
         #[cfg(feature = "rtf")]
         Format::Rtf,
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect5,
         #[cfg(feature = "writenow")]
         Format::WriteNow,
         #[cfg(feature = "writenow")]
@@ -79,6 +86,8 @@ impl Format {
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "WriteNow 3 and 4",
             #[cfg(feature = "writenow")]
@@ -93,6 +102,8 @@ impl Format {
             Format::MacWrite => "mw",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect5 => "wp5",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "wn",
             #[cfg(feature = "writenow")]
@@ -113,6 +124,12 @@ impl Format {
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
+            #[cfg(feature = "wordperfect")]
+            // One with a password is one as well, and says so when it is opened.
+            Format::WordPerfect5 => match wordperfect::File::parse(data) {
+                Ok(_) | Err(Error::Protected) => Match::Sure,
+                Err(_) => Match::No,
+            },
             #[cfg(feature = "writenow")]
             Format::WriteNow if writenow::version(data) == Some(writenow::Version::New) => Match::Sure,
             #[cfg(feature = "writenow")]
@@ -179,6 +196,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect5 => {
+            let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "writenow")]
         Format::WriteNow | Format::WriteNow2 => {
             if format.matches(data) == Match::No {
@@ -202,6 +224,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect5 => {
+            let (data, losses) = docmeleon_wordperfect::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "writenow")]
@@ -238,6 +265,19 @@ mod tests {
             assert_eq!(recognise(&data), (sure, vec![format]));
             assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
         }
+    }
+
+    #[cfg(feature = "wordperfect")]
+    #[test]
+    fn a_password_and_a_later_wordperfect() {
+        let limits = Limits::default();
+        let mut data = save(&Document::default(), Format::WordPerfect5, &limits).unwrap().data;
+        assert_eq!(recognise(&data), (Match::Sure, vec![Format::WordPerfect5]));
+        data[12] = 1;
+        assert_eq!(open(&data, &limits), Err(Error::Protected));
+        (data[10], data[12]) = (2, 0);
+        assert_eq!(recognise(&data), (Match::No, vec![]));
+        assert_eq!(open_as(&data, Format::WordPerfect5, &limits), Err(Error::UnsupportedVersion));
     }
 
     #[test]

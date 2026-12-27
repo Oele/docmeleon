@@ -173,7 +173,7 @@ fn the_summary() {
         keywords: None,
         comment: some("One\nTwo"),
     };
-    let lost = [(What::Info, How::Dropped, 1)];
+    let lost = [(What::Info, How::Dropped, 2)];
     assert_eq!(of(old.clone(), Version::V50), (expected.clone(), lost.to_vec()));
     // WordPerfect 5.1 keeps one of 5.0 as it is.
     assert_eq!(of(old, Version::V51), (expected.clone(), lost.to_vec()));
@@ -186,7 +186,7 @@ fn the_summary() {
         [0xff],
     ];
     let expected = Info { keywords: some("Keys"), ..expected };
-    assert_eq!(of(new, Version::V51), (expected, vec![(What::Info, How::Dropped, 3)]));
+    assert_eq!(of(new, Version::V51), (expected, vec![(What::Info, How::Dropped, 4)]));
 }
 
 #[test]
@@ -1334,6 +1334,14 @@ fn what_has_no_place_is_told() {
         (group(0xd2, 3, &[0; 156]), What::Note, How::Approximated),
         // Text at a place of its own.
         (group(0xd3, 6, &[0; 5]), What::ParagraphFormat, How::Dropped),
+        // Numbers on another sign than a point, wider letters, pairs of letters, text from right to left, a printer's code.
+        (group(0xd3, 0, b".,:,"), What::ParagraphFormat, How::Approximated),
+        (group(0xd3, 10, &words(&[100, 100, 95, 100])), What::CharacterFormat, How::Dropped),
+        (group(0xd3, 10, &words(&[100, 100, 0, 80])), What::CharacterFormat, How::Dropped),
+        (group(0xd9, 3, &[0, 1]), What::CharacterFormat, How::Dropped),
+        (group(0xd9, 6, &words(&[5])), What::CharacterFormat, How::Dropped),
+        (group(0xd3, 19, &[1, 2]), What::ParagraphFormat, How::Dropped),
+        (group(0xd9, 0, b"\0<27>E"), What::Own, How::Dropped),
         // Marks for a table of contents, a place that is referred to, words for an index, a table of contents itself.
         (text![group(0xd7, 0, &[0]), group(0xd7, 1, &[0])], What::Bookmark, How::Dropped),
         (group(0xd7, 8, b"tag\0"), What::Bookmark, How::Dropped),
@@ -1368,7 +1376,11 @@ fn what_only_the_program_needs_is_not_told() {
         [0, 1, 2, 3, 5, 6, 7].into_iter().flat_map(|which| group(0xd4, which, &[0; 26])).collect(),
         group(0xd4, 8, b"\0\0\0\0\0\0\0\0deleted"),
         group(0xd0, 3, &[0; 4]),
-        group(0xd9, 3, &[0, 1]),
+        // Back to what is usual.
+        group(0xd9, 3, &[1, 0]),
+        group(0xd3, 0, b":.,."),
+        group(0xd3, 10, &words(&[95, 80, 100, 0])),
+        group(0xd3, 19, &[2, 1]),
         fixed(0xc6, &[0; 4]),
         fixed(0xc8, &[0; 2]),
     ];
@@ -1395,7 +1407,7 @@ fn a_file_with_all_of_it() {
         assert_eq!(sections(&document), expected);
         assert_eq!((document.notes.len(), document.pictures.len()), (2, 1));
         let expected = [
-            (What::Info, How::Dropped, 1),
+            (What::Info, How::Dropped, 2),
             (What::Style, How::Replaced, 1),
             (What::List, How::Replaced, 1),
             (What::Picture, How::Approximated, 1),

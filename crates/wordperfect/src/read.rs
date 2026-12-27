@@ -172,7 +172,7 @@ impl Reader<'_> {
             keywords: text(summary.keywords),
             comment: text(summary.remarks),
         };
-        for rest in [summary.kind, summary.typist, summary.account] {
+        for rest in [summary.date, summary.kind, summary.typist, summary.account] {
             if !rest.is_empty() {
                 self.losses.add(What::Info, How::Dropped, Where::Document);
             }
@@ -771,6 +771,22 @@ impl Reader<'_> {
             (0xd3, 5) => self.lose(What::Section, How::Dropped),
             // Text at a place of its own.
             (0xd3, 6) => self.lose(What::ParagraphFormat, How::Dropped),
+            // What a number is put on in its column: a point or a comma, or something else.
+            (0xd3, 0) if !matches!(data.get(2), Some(b'.' | b',')) => {
+                self.lose(What::ParagraphFormat, How::Approximated);
+            }
+            // How wide letters and spaces are, in percents, and pairs of letters that come closer.
+            (0xd3, 10) if [4, 6].iter().any(|&at| !matches!(number(data, at), 0 | 100)) => {
+                self.lose(What::CharacterFormat, How::Dropped);
+            }
+            (0xd9, 3) if data.get(1) == Some(&1) => self.lose(What::CharacterFormat, How::Dropped),
+            (0xd9, 6) => self.lose(What::CharacterFormat, How::Dropped),
+            // From right to left.
+            (0xd3, 19) if data.get(1).is_some_and(|to| to & 2 != 0) => {
+                self.lose(What::ParagraphFormat, How::Dropped);
+            }
+            // What only a printer knows, and what only another version does.
+            (0xd9, 0 | 7) => self.lose(What::Own, How::Dropped),
             // Text that is not shown, as it does not fit in its cell.
             (0xd4, 4) => self.lose(What::Character, How::Dropped),
             (0xd5, 0..=3) => return self.band(which, data, story, depth),

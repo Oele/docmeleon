@@ -18,6 +18,7 @@ docmeleon-packing = { path = "crates/packing" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
+docmeleon-wordperfect = { path = "crates/wordperfect" }
 encoding_rs = "0.8.44"
 oem_cp = "2.1.2"
 
