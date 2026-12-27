@@ -11,7 +11,7 @@ fn seeds(count: u64) -> std::ops::Range<u64> {
     from..from + number("DOCMELEON_SEEDS").unwrap_or(count)
 }
 
-/// The letters of the text, without spaces, digits and signs: those may come or go with a tab, a note or a field. One with an accent
+/// The letters of the text with its notes, without spaces, digits and signs: those may come or go with a tab, a note or a field. One with an accent
 /// after it is one character in a file, and text that is only shown in capitals has them there.
 fn letters(document: &Document) -> String {
     fn add(text: &str, out: &mut String) {
@@ -21,30 +21,32 @@ fn letters(document: &Document) -> String {
             out.extend(Some(c.to_ascii_lowercase()).filter(|c| c.is_ascii_alphabetic() && !has_accent));
         }
     }
-    fn inlines(all: &[Inline], out: &mut String) {
+    fn inlines(document: &Document, all: &[Inline], out: &mut String) {
         for inline in all {
             match &inline.kind {
                 InlineKind::Text(text) => add(text, out),
                 // The date is that of today.
                 InlineKind::Field(Field { kind: FieldKind::Date | FieldKind::Time, .. }) => {}
                 InlineKind::Field(Field { kind: FieldKind::PageNumber, .. }) => {}
-                InlineKind::Field(field) => inlines(&field.result, out),
+                InlineKind::Field(field) => inlines(document, &field.result, out),
+                InlineKind::Note(id) => blocks(document, &document.notes[id.0 as usize].blocks, out),
                 _ => {}
             }
         }
     }
-    fn blocks(all: &[Block], out: &mut String) {
+    fn blocks(document: &Document, all: &[Block], out: &mut String) {
         for block in all {
             match block {
-                Block::Paragraph(p) => inlines(&p.inlines, out),
+                Block::Paragraph(p) => inlines(document, &p.inlines, out),
                 Block::Table(table) => {
-                    table.rows.iter().flat_map(|row| &row.cells).for_each(|cell| blocks(&cell.blocks, out));
+                    let cells = table.rows.iter().flat_map(|row| &row.cells);
+                    cells.for_each(|cell| blocks(document, &cell.blocks, out));
                 }
             }
         }
     }
     let mut out = String::new();
-    document.sections.iter().for_each(|section| blocks(&section.blocks, &mut out));
+    document.sections.iter().for_each(|section| blocks(document, &section.blocks, &mut out));
     out
 }
 
@@ -78,14 +80,13 @@ fn what_the_format_has_comes_back() {
         assert_eq!(File::parse(&file).unwrap().to_bytes(), file, "seed {seed}");
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert!(losses.is_empty(), "seed {seed}: {losses:?}");
-        if !notes {
-            let (mut is, mut was) = (letters(&second), letters(&first));
-            if has_joined(&first) {
-                // The text of cells that are joined comes together in the first of them, before that of cells beside it.
-                (is, was) = (sorted(&is), sorted(&was));
-            }
-            assert_eq!(is, was, "seed {seed}");
+        let (mut is, mut was) = (letters(&second), letters(&first));
+        if notes || has_joined(&first) {
+            // The text of cells that are joined comes together in the first of them, before that of cells beside it, and that of a
+            // note where there can be none comes after the text around it.
+            (is, was) = (sorted(&is), sorted(&was));
         }
+        assert_eq!(is, was, "seed {seed}");
         let (again, losses) = save(&second, &limits).unwrap();
         // Where the header of a first page is not as high as the others, one of them is not in its place, and that is said each time.
         let is_uneven = |loss: &Loss| (loss.what, loss.how) == (What::Header, How::Approximated);

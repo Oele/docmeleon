@@ -139,7 +139,9 @@ impl<'a> Writer<'a> {
         let after = std::mem::take(&mut self.after);
         write(self)?;
         self.out.attributes_off(0);
-        self.after = after;
+        // What is still to come after a text comes after the one around it.
+        let own_after = std::mem::replace(&mut self.after, after);
+        self.after.extend(own_after);
         let own = std::mem::replace(&mut self.out, around);
         self.budget.memory(own.text.len())?;
         self.depth -= 1;

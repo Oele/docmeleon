@@ -977,7 +977,8 @@ fn a_table_in_a_new_column() {
     let table = Defined { columns: &[(2000, 0, 0)], ..Defined::default() };
     let text = text![two, COLUMNS_ON, "a", HPG, define_table(table), row(0, &[0]), cell(0), "b", table_off()];
     let (document, _) = read(text);
-    assert_eq!(texts(&document.sections[0].blocks), ["a", "[Column]", "|b|"]);
+    // Below it there is a line, though it has nothing.
+    assert_eq!(texts(&document.sections[0].blocks), ["a", "[Column]", "|b|", ""]);
 }
 
 #[test]

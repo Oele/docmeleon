@@ -82,11 +82,12 @@ impl<'a> Writer<'a> {
         let out = rows.iter().map(|row| units(row.left)).min().filter(|_| is_left).unwrap_or(0);
         let out = out.clamp(-around.edges[0], 0);
         let frame = Frame { edges: [left - out, left - out + width], is_fixed: true };
-        let written = self.written_notes.clone();
+        let (written, count) = (self.written_notes.clone(), self.after.len());
         let (text, height) = self.apart(Kind::Box, frame, |writer| writer.table(table))?;
         let Some(code) = self.a_box([width, height], 16, 0, &text) else {
             // Its notes are still to be written.
             self.written_notes = written;
+            self.after.truncate(count);
             return self.as_text(rows);
         };
         self.start_block();
@@ -98,6 +99,11 @@ impl<'a> Writer<'a> {
         self.out.text.extend(code);
         self.out.end = Some(End::Line);
         self.out.height = self.out.height.saturating_add(height);
+        if self.out.kind == Kind::Main {
+            for blocks in std::mem::take(&mut self.after) {
+                self.blocks(blocks)?;
+            }
+        }
         Ok(())
     }
 

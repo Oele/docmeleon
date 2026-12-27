@@ -194,7 +194,9 @@ impl Reader<'_> {
         while !story.frames.is_empty() {
             self.end_frame(story)?;
         }
-        if story.open.state.is_some() || story.is_new_line || story.blocks.is_empty() {
+        // Below a table the text goes on, if only with a line that has nothing.
+        let is_below = story.kind == Kind::Main && matches!(story.blocks.last(), Some(Block::Table(_)));
+        if story.open.state.is_some() || story.is_new_line || story.blocks.is_empty() || is_below {
             story.is_last = story.kind != Kind::Main;
             self.close(story)?;
         }
