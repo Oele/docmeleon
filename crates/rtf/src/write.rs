@@ -13,7 +13,8 @@ use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, R
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
     Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind,
-    Paragraph, PictureKind, PlacedPicture, Section, SectionStart, Style, StyleId, StyleKind,
+    ParaProps, Paragraph, PictureKind, PlacedPicture, Section, SectionStart, Sides, Style, StyleId,
+    StyleKind,
 };
 
 use crate::File;
@@ -32,7 +33,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         font_numbers: HashMap::new(),
         colors: Vec::new(),
         color_numbers: HashMap::new(),
-        style_chars: Vec::new(),
+        full: Vec::new(),
         used_notes: 0,
         paid: 0,
     };
@@ -66,7 +67,7 @@ struct Writer<'a> {
     colors: Vec<Rgb>,
     color_numbers: HashMap<Rgb, i32>,
     /// What each style comes to, without the document's defaults.
-    style_chars: Vec<CharProps>,
+    full: Vec<(CharProps, ParaProps)>,
     used_notes: usize,
     /// How many tokens are paid for.
     paid: usize,
@@ -105,12 +106,10 @@ impl Writer<'_> {
     fn collect(&mut self) -> Result<(), Error> {
         let document = self.document;
         self.collect_chars(&document.default_chars, false);
-        for (i, style) in document.styles.iter().enumerate() {
+        self.full = document.styles_in_full(&mut self.budget)?;
+        for style in &document.styles {
             self.budget.work(1)?;
-            self.budget.memory(size_of::<CharProps>())?;
             self.collect_chars(&style.chars, false);
-            let chars = document.chars_of_style(Some(StyleId(i as u32)));
-            self.style_chars.push(chars);
         }
         for section in &document.sections {
             for bands in [&section.headers, &section.footers] {
@@ -195,11 +194,17 @@ impl Writer<'_> {
 
     /// What characters come to in styles that are at hand.
     fn chars_at(&self, own: &CharProps, style: Option<StyleId>, paragraph: Option<StyleId>) -> CharProps {
-        let of = |id: Option<StyleId>| id.and_then(|id| self.style_chars.get(id.0 as usize));
+        let of = |id: Option<StyleId>| Some(&self.full.get(id?.0 as usize)?.0);
         [of(style), of(paragraph), Some(&self.document.default_chars)]
             .into_iter()
             .flatten()
             .fold(own.clone(), |props, below| props.over(below))
+    }
+
+    /// How a paragraph stands.
+    fn paras_at(&self, own: &ParaProps, style: Option<StyleId>) -> ParaProps {
+        let below = style.and_then(|id| self.full.get(id.0 as usize)).map(|full| own.over(&full.1));
+        below.as_ref().unwrap_or(own).over(&self.document.default_paras)
     }
 
     // The start of the file.
@@ -338,12 +343,12 @@ impl Writer<'_> {
                 self.out.star();
                 self.out.number("cs", number);
                 self.out.word("additive");
-                let chars = self.style_chars[i].clone();
+                let chars = self.full[i].0.clone();
                 self.chars(&chars, true);
             }
             StyleKind::Paragraph => {
                 self.out.number("s", number);
-                let paras = document.paras_at(&Default::default(), Some(StyleId(i as u32)));
+                let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, false);
                 let chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
                 self.chars(&chars, false);
@@ -533,7 +538,7 @@ impl Writer<'_> {
         if let Some(number) = style.and_then(|id| self.number_of(id)) {
             self.out.number("s", number);
         }
-        self.paras(&self.document.paras_at(&p.props, style), false);
+        self.paras(&self.paras_at(&p.props, style), false);
         self.chars(&self.chars_at(&p.mark, None, style), false);
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != "rtf") {
@@ -680,12 +685,18 @@ impl Writer<'_> {
             None => self.out.word(word),
         }
         let crop = &placed.crop;
-        let whole = |shown: Length, ends: [Length; 2]| twips(shown + ends[0] + ends[1]);
+        // LibreOffice takes off what is cut only if there is a scale too: so twice as large, at half the size.
+        let times = if *crop == Sides::default() { 1 } else { 2 };
+        let whole = |shown: Length, ends: [Length; 2]| twips((shown + ends[0] + ends[1]).scaled(times, 1));
         if let Some(width) = placed.width {
             self.out.number("picwgoal", whole(width, [crop.left, crop.right]));
         }
         if let Some(height) = placed.height {
             self.out.number("pichgoal", whole(height, [crop.top, crop.bottom]));
+        }
+        if times == 2 {
+            self.out.number("picscalex", 50);
+            self.out.number("picscaley", 50);
         }
         for (word, length) in [
             ("piccropl", crop.left),
@@ -694,7 +705,7 @@ impl Writer<'_> {
             ("piccropb", crop.bottom),
         ] {
             if length != Length::ZERO {
-                self.out.number(word, twips(length));
+                self.out.number(word, twips(length.scaled(times, 1)));
             }
         }
         for line in picture.data.chunks(64) {

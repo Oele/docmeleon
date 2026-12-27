@@ -3,7 +3,7 @@
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
     Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Paragraph,
-    Row, RowHeight, Sides, Table, VerticalAlign,
+    Row, RowHeight, Sides, StyleId, Table, VerticalAlign,
 };
 
 use super::Reader;
@@ -253,37 +253,46 @@ impl Reader {
         self.budget.memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()))?;
         let mark = self.state.chars.props.clone();
         let flat = self.flat.as_ref().expect("made before the first paragraph");
-        let (chars, paras) = match style {
-            Some(id) => (&flat.chars[id.0 as usize], &flat.paras[id.0 as usize]),
-            None => (&flat.base_chars, &flat.base_paras),
-        };
-        let chars = chars.clone();
-        let props = own.beyond(paras, &flat.plain_paras);
-        let mark = mark.beyond(&chars, &flat.plain_chars);
-        let inlines = self.inlines(pieces, &chars);
+        let (below, unsaid) = flat.paras(style);
+        // They were copied, for every paragraph again.
+        self.budget.work(2 * below.tabs.as_ref().map_or(0, Vec::len))?;
+        let props = own.beyond(&below, &unsaid);
+        let (below, unsaid) = flat.chars(None, style);
+        let mark = mark.beyond(&below, &unsaid);
+        let inlines = self.inlines(pieces, style, &(below, unsaid));
         Ok(Paragraph { style, props, inlines, mark, own: Vec::new() })
     }
 
-    /// What of these pieces is not said by the paragraph's style, which comes to `below`.
-    fn inlines(&mut self, pieces: Vec<Piece>, below: &CharProps) -> Vec<Inline> {
-        let mut inlines = Vec::with_capacity(pieces.len());
+    /// What of these pieces is not said by the paragraph's style, in which characters stand as `plain` says.
+    fn inlines(
+        &mut self,
+        pieces: Vec<Piece>,
+        paragraph: Option<StyleId>,
+        plain: &(CharProps, CharProps),
+    ) -> Vec<Inline> {
+        let mut inlines: Vec<Inline> = Vec::with_capacity(pieces.len());
         for piece in pieces {
             let style = piece.chars.style.and_then(|n| self.style_of(Some(n), true));
             let flat = self.flat.as_ref().expect("made before the first paragraph");
-            let props = match style {
-                Some(id) => {
-                    let below = flat.chars[id.0 as usize].over(below);
-                    piece.chars.props.beyond(&below, &flat.plain_chars)
-                }
-                None => piece.chars.props.beyond(below, &flat.plain_chars),
-            };
+            let own = style.map(|_| flat.chars(style, paragraph));
+            let (below, unsaid) = own.as_ref().unwrap_or(plain);
+            let props = piece.chars.props.beyond(below, unsaid);
             let kind = match piece.kind {
                 PieceKind::Inline(kind) => kind,
                 // Fields are no deeper in each other than groups may be.
                 PieceKind::Field(kind, result) => {
-                    InlineKind::Field(Field { kind, result: self.inlines(result, below) })
+                    InlineKind::Field(Field { kind, result: self.inlines(result, paragraph, plain) })
                 }
             };
+            // Pieces that said it in other ways may look the same after all.
+            if let InlineKind::Text(text) = &kind
+                && let Some(Inline { style: s, props: p, kind: InlineKind::Text(last), .. }) =
+                    inlines.last_mut()
+                && (*s, &*p) == (style, &props)
+            {
+                last.push_str(text);
+                continue;
+            }
             inlines.push(Inline { style, props, kind, own: Vec::new() });
         }
         inlines

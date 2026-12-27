@@ -65,10 +65,16 @@ impl PictureBuild {
         };
         let of = |n: Option<i32>, unit| n.filter(|&n| n > 0).map(|n| Length::new(n.into(), unit));
         let whole = of(self.goal[side], Unit::TWIP).or_else(|| of(self.size[side], unit));
-        let percent = i64::from(self.scale[side].filter(|&n| n > 0).unwrap_or(100));
+        // Of whole percents the fraction is cut off: 0 is somewhere below 1.
+        let thousandths = match self.scale[side] {
+            Some(0) => 5,
+            n => 10 * i64::from(n.filter(|&n| n > 0).unwrap_or(100)),
+        };
         let ends = ends.map(|end| Length::twips(end.into()));
-        let shown = whole.map(|whole| (whole - ends[0] - ends[1]).scaled(percent, 100));
-        (shown.filter(|&shown| shown > Length::ZERO), ends.map(|end| end.scaled(percent, 100)))
+        // In whole twips, as the file has all its lengths.
+        let scaled = |length: Length| Length::twips(length.scaled(thousandths, 1000).in_units(Unit::TWIP));
+        let shown = whole.map(|whole| scaled(whole - ends[0] - ends[1]));
+        (shown.filter(|&shown| shown > Length::ZERO), ends.map(scaled))
     }
 }
 
@@ -85,6 +91,9 @@ impl Reader {
         }
         let (width, [left, right]) = build.side(0, [build.crop.left, build.crop.right]);
         let (height, [top, bottom]) = build.side(1, [build.crop.top, build.crop.bottom]);
+        if build.scale.contains(&Some(0)) {
+            self.lose(What::Picture, How::Approximated);
+        }
         let data = std::mem::take(&mut build.data);
         self.budget.memory(data.len() + size_of::<Picture>())?;
         let picture = PictureId(self.document.pictures.len() as u32);

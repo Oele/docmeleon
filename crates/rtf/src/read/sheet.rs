@@ -48,8 +48,44 @@ pub(super) struct Flat {
     pub(super) base_chars: CharProps,
     pub(super) base_paras: ParaProps,
     /// What is meant where a file says nothing.
-    pub(super) plain_chars: CharProps,
-    pub(super) plain_paras: ParaProps,
+    plain_chars: CharProps,
+    plain_paras: ParaProps,
+    /// What each style says itself, if the styles say only what differs from the one they are based on.
+    said: Option<Vec<(CharProps, ParaProps)>>,
+}
+
+impl Flat {
+    /// How characters stand in these styles, and what is meant where the text says nothing.
+    pub(super) fn chars(&self, style: Option<StyleId>, paragraph: Option<StyleId>) -> (CharProps, CharProps) {
+        let of = |id: StyleId| &self.chars[id.0 as usize];
+        let mut below = paragraph.map_or(&self.base_chars, of).clone();
+        let mut unsaid = self.plain_chars.clone();
+        if let Some(said) = &self.said
+            && let Some(id) = paragraph
+        {
+            unsaid = unsaid.where_said(&said[id.0 as usize].0, &below);
+        }
+        if let Some(id) = style {
+            below = of(id).over(&below);
+            if let Some(said) = &self.said {
+                unsaid = self.plain_chars.where_said(&said[id.0 as usize].0, &of(id).over(&unsaid));
+            }
+        }
+        (below, unsaid)
+    }
+
+    /// The same of a paragraph.
+    pub(super) fn paras(&self, style: Option<StyleId>) -> (ParaProps, ParaProps) {
+        let Some(at) = style.map(|id| id.0 as usize) else {
+            return (self.base_paras.clone(), self.plain_paras.clone());
+        };
+        let below = self.paras[at].clone();
+        let unsaid = match &self.said {
+            Some(said) => self.plain_paras.where_said(&said[at].1, &below),
+            None => self.plain_paras.clone(),
+        };
+        (below, unsaid)
+    }
 }
 
 /// The character set that a font's `\fcharset` stands for.
@@ -213,50 +249,64 @@ impl Reader {
             self.lose(What::Style, How::Approximated);
         }
 
+        self.document.styles = entries
+            .into_iter()
+            .enumerate()
+            .map(|(i, entry)| Style {
+                next: id(&entry, entry.next)
+                    .filter(|next| entry.kind == StyleKind::Paragraph && next.0 as usize != i),
+                name: entry.name,
+                kind: entry.kind,
+                based_on: based_on[i],
+                chars: entry.chars,
+                paras: if entry.kind == StyleKind::Paragraph { entry.paras } else { ParaProps::default() },
+                own: Vec::new(),
+            })
+            .collect();
+        // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
+        let is_whole = !self.generator.contains("libreoffice");
+        let full = if is_whole { None } else { Some(self.document.styles_in_full(&mut self.budget)?) };
         let mut flat = Flat {
-            numbers: HashMap::new(),
-            chars: Vec::with_capacity(entries.len()),
-            paras: Vec::with_capacity(entries.len()),
+            numbers,
+            chars: Vec::with_capacity(based_on.len()),
+            paras: Vec::with_capacity(based_on.len()),
             base_chars,
             base_paras,
             plain_chars,
             plain_paras,
+            said: None,
         };
-        for entry in &entries {
-            // RTF says in each style all that it comes to; one for characters adds to what is around it.
-            let is_char = entry.kind == StyleKind::Character;
-            flat.chars.push(if is_char { entry.chars.clone() } else { entry.chars.over(&flat.plain_chars) });
-            flat.paras.push(entry.paras.over(&flat.plain_paras));
-        }
-        for (i, entry) in entries.iter().enumerate() {
-            let base = based_on[i].map(|id| id.0 as usize);
-            let (chars, paras) = match entry.kind {
-                StyleKind::Character => {
-                    let below = base.map(|at| &flat.chars[at]);
-                    let chars = below.map_or_else(|| entry.chars.clone(), |below| entry.chars.without(below));
-                    (chars, ParaProps::default())
+        for (i, style) in self.document.styles.iter().enumerate() {
+            let (chars, paras) =
+                full.as_ref().map_or((&style.chars, &style.paras), |full| (&full[i].0, &full[i].1));
+            // One for characters adds to what is around it.
+            let (chars, paras) = match style.kind {
+                StyleKind::Character => (chars.clone(), ParaProps::default()),
+                StyleKind::Paragraph if is_whole => {
+                    (chars.over(&flat.plain_chars), paras.over(&flat.plain_paras))
                 }
-                StyleKind::Paragraph => {
-                    let chars = base.map_or(&flat.base_chars, |at| &flat.chars[at]);
-                    let paras = base.map_or(&flat.base_paras, |at| &flat.paras[at]);
-                    (
-                        entry.chars.beyond(chars, &flat.plain_chars),
-                        entry.paras.beyond(paras, &flat.plain_paras),
-                    )
-                }
+                StyleKind::Paragraph => (chars.over(&flat.base_chars), paras.over(&flat.base_paras)),
             };
-            self.document.styles.push(Style {
-                name: entry.name.clone(),
-                kind: entry.kind,
-                based_on: based_on[i],
-                next: id(entry, entry.next)
-                    .filter(|next| entry.kind == StyleKind::Paragraph && next.0 as usize != i),
-                chars,
-                paras,
-                own: Vec::new(),
-            });
+            flat.chars.push(chars);
+            flat.paras.push(paras);
         }
-        flat.numbers = numbers;
+        if !is_whole {
+            let said = self.document.styles.iter().map(|style| (style.chars.clone(), style.paras.clone()));
+            flat.said = Some(said.collect());
+        }
+        for (i, style) in self.document.styles.iter_mut().enumerate() {
+            let base = based_on[i].map(|id| id.0 as usize);
+            if style.kind == StyleKind::Character {
+                if let Some(at) = base {
+                    style.chars = style.chars.without(&flat.chars[at]);
+                }
+                continue;
+            }
+            let chars = base.map_or(&flat.base_chars, |at| &flat.chars[at]);
+            let paras = base.map_or(&flat.base_paras, |at| &flat.paras[at]);
+            style.chars = flat.chars[i].without(chars);
+            style.paras = flat.paras[i].without(paras);
+        }
         self.flat = Some(flat);
         Ok(())
     }
