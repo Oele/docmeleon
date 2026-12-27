@@ -22,6 +22,7 @@ docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-write = { path = "crates/write" }
+docmeleon-dosword = { path = "crates/dosword" }
 encoding_rs = "0.8.44"
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 oem_cp = "2.1.2"

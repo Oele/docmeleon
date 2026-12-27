@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use encoding_rs::Encoding;
-use oem_cp::code_table::DECODING_TABLE_CP_MAP;
+use oem_cp::code_table::{DECODING_TABLE_CP_MAP, ENCODING_TABLE_CP_MAP};
 
 /// The set of the classic Mac OS in the West.
 pub const MAC_ROMAN: u16 = 10_000;
@@ -39,6 +39,19 @@ fn encoding(page: u16) -> Option<&'static Encoding> {
 /// Whether [`decode`] knows a set.
 pub fn is_known(page: u16) -> bool {
     page != 1361 && (encoding(page).is_some() || DECODING_TABLE_CP_MAP.contains_key(&page))
+}
+
+/// Whether a set is one of DOS with one byte for each character.
+pub fn is_dos(page: u16) -> bool {
+    encoding(page).is_none() && DECODING_TABLE_CP_MAP.contains_key(&page)
+}
+
+/// The byte of a character in one of the sets of DOS, if it has it.
+pub fn encode_dos(page: u16, c: char) -> Option<u8> {
+    if c.is_ascii() {
+        return (!c.is_ascii_control()).then_some(c as u8);
+    }
+    ENCODING_TABLE_CP_MAP.get(&page)?.get(&c).copied()
 }
 
 /// The text of these bytes in the set with this number, with [`UNKNOWN`] for each character that the set does not have.
@@ -116,6 +129,18 @@ mod tests {
         assert_eq!(decode(4, b"\xe9"), "é");
         assert_eq!([437, 850, 1252, 932, 10_000].map(is_known), [true; 5]);
         assert_eq!([4, 1361, 0].map(is_known), [false; 3]);
+    }
+
+    #[test]
+    fn bytes_of_dos_come_back() {
+        for page in [437, 850, 852, 866] {
+            for b in 0x20..=0xffu8 {
+                let c = decode(page, &[b]).chars().next().unwrap();
+                assert!(c.is_control() || encode_dos(page, c) == Some(b), "{page} {b:x}");
+            }
+        }
+        assert_eq!([encode_dos(437, 'Ж'), encode_dos(437, '\n'), encode_dos(1, 'é')], [None; 3]);
+        assert_eq!([437, 1252, 1].map(is_dos), [true, false, false]);
     }
 
     #[test]

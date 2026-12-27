@@ -58,6 +58,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-dosword"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-macwrite"
 version = "0.0.0"
 dependencies = [
