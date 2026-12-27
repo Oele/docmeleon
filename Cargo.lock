@@ -25,6 +25,7 @@ name = "docmeleon"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
+ "docmeleon-doc",
  "docmeleon-docx",
  "docmeleon-macwrite",
  "docmeleon-odt",

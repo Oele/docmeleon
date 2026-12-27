@@ -53,6 +53,6 @@ fn says_what_is_wrong() {
     }
     assert_eq!(
         run(&["--formats"]).stdout,
-        b"docx  Word 2007 and later\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+        b"doc   Word 97 to 2003\ndocx  Word 2007 and later\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
     );
 }
