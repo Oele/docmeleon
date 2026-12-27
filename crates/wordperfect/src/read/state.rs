@@ -115,23 +115,24 @@ impl Ruler {
         self.at(left).map(|stop| stop.0).take_while(|&place| place < x).last().unwrap_or(0)
     }
 
-    /// The stops between the edges of a text, from its left edge. None at all are said if there is one at every half inch.
+    /// The stops between the edges of a text, from its left edge, but for the last ones if they are where a document has some of
+    /// itself: at every half inch.
     pub(super) fn stops(&self, left: i32, edge: i32, width: i32) -> Vec<TabStop> {
-        let within = || {
-            self.at(left)
-                .map(|(place, kind)| (place - edge, kind))
-                .filter(|stop| (1..=width).contains(&stop.0))
-        };
-        let mut next = HALF_INCH;
-        let is_plain = within().all(|(place, kind)| {
-            let is_next = place == next && kind == 0;
-            next += HALF_INCH;
-            is_next
-        });
-        if is_plain && next > width - HALF_INCH / 2 {
-            return Vec::new();
+        let mut stops: Vec<(i32, u8)> = self
+            .at(left)
+            .map(|(place, kind)| (place - edge, kind))
+            .filter(|stop| (1..=width).contains(&stop.0))
+            .collect();
+        let next = |place: i32| (place / HALF_INCH + 1) * HALF_INCH;
+        // After the last one there is no other, but for some room at the edge.
+        if next(stops.last().map_or(0, |stop| stop.0)) > width - HALF_INCH / 2 {
+            while let [before @ .., (place, 0)] = &stops[..]
+                && *place == next(before.last().map_or(0, |stop| stop.0))
+            {
+                stops.pop();
+            }
         }
-        within().map(|(place, kind)| tab_stop(place, kind_of_tab(kind), kind & 4 != 0)).collect()
+        stops.into_iter().map(|(place, kind)| tab_stop(place, kind_of_tab(kind), kind & 4 != 0)).collect()
     }
 }
 
@@ -156,7 +157,7 @@ pub(super) struct State {
     pub(super) font: Rc<BaseFont>,
     pub(super) color: Color,
     pub(super) language: Option<Arc<str>>,
-    /// Bit 0: spaces are underlined too.
+    /// Bit 0: spaces are underlined too. Bit 1: and tabs.
     pub(super) underlines: u8,
     /// The left one from the paper's left edge, the right one from its right edge.
     pub(super) margins: [i32; 2],
@@ -276,45 +277,16 @@ impl State {
                 }
             }
             (0xd3, 1) => self.underlines = data.get(1).copied().unwrap_or(self.underlines),
-            (0xd3, 17) => self.language = data.get(2..4).and_then(language).map(Arc::from),
+            (0xd3, 17) => {
+                let name = data.get(2..4).unwrap_or_default();
+                let known = packets::LANGUAGES.iter().find(|(code, _)| *code == name);
+                self.language = known.map(|(_, name)| Arc::from(*name));
+            }
             (0xd9, 5) => self.leading = word(6).map_or(self.leading, |leading| leading as i16),
             _ => return false,
         }
         true
     }
-}
-
-/// The name of today for a language of WordPerfect's.
-fn language(name: &[u8]) -> Option<&'static str> {
-    Some(match name {
-        b"CA" => "ca-ES",
-        b"HR" => "hr-HR",
-        b"CZ" => "cs-CZ",
-        b"DK" => "da-DK",
-        b"NL" => "nl-NL",
-        b"OZ" => "en-AU",
-        b"UK" => "en-GB",
-        b"US" => "en-US",
-        b"SU" => "fi-FI",
-        b"CF" => "fr-CA",
-        b"FR" => "fr-FR",
-        b"GA" => "gl-ES",
-        b"DE" => "de-DE",
-        b"SD" => "de-CH",
-        b"GR" => "el-GR",
-        b"MA" => "hu-HU",
-        b"IS" => "is-IS",
-        b"IT" => "it-IT",
-        b"NO" => "nb-NO",
-        b"BR" => "pt-BR",
-        b"PO" => "pt-PT",
-        b"RU" => "ru-RU",
-        b"SL" => "sk-SK",
-        b"ES" => "es-ES",
-        b"SV" => "sv-SE",
-        b"YK" => "uk-UA",
-        _ => return None,
-    })
 }
 
 /// The name of a font's family: what the printer's file calls it, without its size, its weight and what is in brackets.

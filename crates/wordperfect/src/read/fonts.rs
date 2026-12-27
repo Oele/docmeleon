@@ -30,7 +30,9 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 fn sized(size: u16, width: u16, flags: u8) -> u16 {
     let as_wide = width.saturating_mul(5);
     let is_likely = as_wide >= size / 2 && as_wide / 2 <= size;
-    if flags & PROPORTIONAL == 0 && is_likely { as_wide } else { size }
+    // A width is a whole number, so the size may be a little more.
+    let is_other = as_wide.abs_diff(size) >= 5;
+    if flags & PROPORTIONAL == 0 && is_likely && is_other { as_wide } else { size }
 }
 
 /// Names of printers for letters that are all as wide, but now names of quite other fonts, or of none.

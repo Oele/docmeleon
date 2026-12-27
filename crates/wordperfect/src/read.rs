@@ -195,7 +195,7 @@ impl Reader<'_> {
         while !story.frames.is_empty() {
             self.end_frame(story)?;
         }
-        if story.open.state.is_some() || story.blocks.is_empty() {
+        if story.open.state.is_some() || story.is_new_line || story.blocks.is_empty() {
             self.close(story)?;
         }
         Ok(())
@@ -263,6 +263,18 @@ impl Reader<'_> {
         Ok(())
     }
 
+    /// Puts a tab, with a line below it only if this says so of tabs.
+    fn put_tab(&mut self, story: &mut Story) -> Result<(), Error> {
+        self.put(story, InlineKind::Tab)?;
+        if story.state.underlines & 2 == 0
+            && let Some(Inline { props, .. }) = story.open.inlines.last_mut()
+        {
+            props.underline = Some(Underline::None);
+            *props = props.without(&self.document.default_chars);
+        }
+        Ok(())
+    }
+
     /// How characters look here.
     fn dress<'s>(&self, story: &'s mut Story) -> &'s CharProps {
         story.dress.get_or_insert_with(|| story.state.chars().without(&self.document.default_chars))
@@ -288,6 +300,7 @@ impl Reader<'_> {
             return Ok(());
         }
         story.open.state = Some(story.state.clone());
+        story.is_new_line = false;
         if story.kind == Kind::Main && story.frames.is_empty() {
             let start = self.pages.start(&mut story.blocks, true, &mut self.budget)?;
             story.open.starts_page = start == Start::NewPage;
@@ -325,6 +338,12 @@ impl Reader<'_> {
         self.begin(story)?;
         self.budget.memory(size_of::<Block>())?;
         let open = std::mem::take(&mut story.open);
+        if open.inlines.is_empty() && open.is_box && !story.after.is_empty() {
+            // The line has only a box, and its text is there already.
+            story.blocks.append(&mut story.after);
+            self.paragraph += 1;
+            return Ok(());
+        }
         let state = open.state.as_ref().unwrap_or(&story.state);
         let room = self.room(story, state);
         let is_kept = state.is_block && story.state.is_block || std::mem::take(&mut story.is_held);
@@ -351,6 +370,7 @@ impl Reader<'_> {
     fn end_frame(&mut self, story: &mut Story) -> Result<(), Error> {
         self.close_cell(story)?;
         self.budget.memory(size_of::<Block>())?;
+        story.is_new_line = false;
         match story.frames.pop() {
             Some(Frame::Table { mut table, before, alignment }) => {
                 table.end_row();
@@ -386,7 +406,10 @@ impl Reader<'_> {
         if matches!(story.frames.last(), Some(Frame::Table { table, .. }) if !table.has_cell()) {
             return Ok(());
         }
-        if story.open.state.is_some() || !matches!(story.blocks.last(), Some(Block::Paragraph(_))) {
+        if story.open.state.is_some()
+            || story.is_new_line
+            || !matches!(story.blocks.last(), Some(Block::Paragraph(_)))
+        {
             self.close(story)?;
         }
         self.budget.memory(size_of::<Cell>())?;
@@ -405,6 +428,7 @@ impl Reader<'_> {
     /// Something other than a paragraph starts here.
     fn start_frame(&mut self, story: &mut Story) -> Result<(), Error> {
         self.close_any(story)?;
+        story.is_new_line = false;
         self.budget.depth(story.frames.len())?;
         if story.kind == Kind::Main && story.frames.is_empty() {
             self.pages.start(&mut story.blocks, false, &mut self.budget)?;
@@ -441,6 +465,7 @@ impl Reader<'_> {
             }
         } else if story.kind == Kind::Main && self.pages.next.columns.is_some() {
             self.close_any(story)?;
+            story.is_new_line = false;
             self.pages.next.columns = None;
             story.is_new_column = false;
         }
@@ -466,17 +491,18 @@ impl Reader<'_> {
             return self.close(story);
         }
         if self.pages.next.columns.is_some() {
-            if story.open.state.is_some() || story.is_new_column {
+            if story.open.state.is_some() || story.is_new_line || story.is_new_column {
                 self.close(story)?;
             }
-            story.is_new_column = true;
+            (story.is_new_column, story.is_new_line) = (true, true);
             return Ok(());
         }
-        // A page without anything is a page too.
-        if story.open.state.is_some() || self.pages.is_fresh() {
+        // A line without anything is a line too, and so is a page.
+        if story.open.state.is_some() || story.is_new_line || self.pages.is_fresh() {
             self.close(story)?;
         }
         self.pages.break_page();
+        story.is_new_line = true;
         Ok(())
     }
 
@@ -490,6 +516,7 @@ impl Reader<'_> {
             }
             0x0a | 0x8c => {
                 self.close(story)?;
+                story.is_new_line = true;
                 if byte == 0x8c && story.kind == Kind::Main {
                     self.pages.flow();
                 }
@@ -586,7 +613,12 @@ impl Reader<'_> {
                 if story.open.has_text {
                     self.lose(What::ParagraphFormat, How::Dropped);
                 } else {
-                    let to = if target > 0 { target } else { ruler.before(margins[0], place) };
+                    // Zero says nothing, so the edge of the paper is one.
+                    let to = match target {
+                        0 => ruler.before(margins[0], place),
+                        1 => 0,
+                        target => target,
+                    };
                     self.begin(story)?;
                     story.open.clear_start();
                     story.open.start = Some(to);
@@ -606,7 +638,7 @@ impl Reader<'_> {
         story.open.jumps.push(Jump { at, kind, target, has_dots, is_between });
         story.open.has_text |= kind != TabKind::Left || has_dots;
         self.budget.memory(size_of::<Jump>())?;
-        self.put(story, InlineKind::Tab)
+        self.put_tab(story)
     }
 
     /// The rest of the paragraph starts at a tab stop.
@@ -635,7 +667,7 @@ impl Reader<'_> {
             self.lose(What::ParagraphFormat, How::Dropped);
         }
         self.budget.memory(size_of::<Jump>())?;
-        self.put(story, InlineKind::Tab)
+        self.put_tab(story)
     }
 
     fn group(
@@ -832,8 +864,12 @@ impl Reader<'_> {
                 self.text(text, story, depth + 1)?;
             }
             16 => {
-                self.lose(What::Object, How::Replaced);
                 self.begin(story)?;
+                // Like a letter, in a line.
+                story.open.is_box = head[2] & 3 == 2;
+                if !story.open.is_box {
+                    self.lose(What::Object, How::Replaced);
+                }
                 let blocks = self.story(text, Kind::Other, Some(edges), depth)?;
                 story.after.extend(blocks);
             }

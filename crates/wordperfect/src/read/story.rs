@@ -60,6 +60,8 @@ pub(super) struct Open {
     /// How many lines of it are done.
     pub(super) lines: u32,
     pub(super) starts_page: bool,
+    /// There is a box with text in it that stands in the line like a letter.
+    pub(super) is_box: bool,
 }
 
 pub(super) struct Story {
@@ -75,6 +77,8 @@ pub(super) struct Story {
     pub(super) columns: Option<Rc<Columns>>,
     /// The next text starts a new column.
     pub(super) is_new_column: bool,
+    /// A line has started at the end of the last paragraph, and nothing is in it yet.
+    pub(super) is_new_line: bool,
     /// Boxes whose text comes after the paragraph.
     pub(super) after: Vec<Block>,
     /// The next paragraph stays with the one after it.
@@ -94,6 +98,7 @@ impl Story {
             frames: Vec::new(),
             columns: None,
             is_new_column: false,
+            is_new_line: false,
             after: Vec::new(),
             is_held: false,
             dress: None,
@@ -167,10 +172,18 @@ pub(super) fn paragraph(
     }
 
     let width = edges[1] - edges[0];
-    let is_plain = open.jumps.iter().all(|jump| jump.kind == TabKind::Left && !jump.has_dots);
+    // Tabs say themselves what they are and where they go to. Mostly that is as the tab stops say.
+    let of_ruler: Vec<TabStop> = state.ruler.stops(margins[0], edges[0], width);
+    let is_plain = open.jumps.iter().all(|jump| {
+        let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.has_dots);
+        jump.kind == TabKind::Left && !jump.has_dots
+            || of_ruler
+                .binary_search_by_key(&stop.position, |tab| tab.position)
+                .is_ok_and(|at| of_ruler[at] == stop)
+    });
     let mut tabs: Vec<TabStop> = Vec::new();
     if is_plain {
-        tabs = state.ruler.stops(margins[0], edges[0], width);
+        tabs = of_ruler;
     } else {
         for jump in &open.jumps {
             let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.has_dots);

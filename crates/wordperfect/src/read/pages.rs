@@ -138,8 +138,10 @@ impl Pages {
             if !differs || self.next.paper != self.now.layout.paper {
                 return Ok(Start::Here);
             }
+            let text = |layout: &Layout| [layout.top + layout.room(false), layout.bottom + layout.room(true)];
             let only_bands = self.next.columns == self.now.layout.columns
-                && (self.next.top, self.next.bottom) == (self.now.layout.top, self.now.layout.bottom);
+                && (text(&self.next) == text(&self.now.layout)
+                    || (self.next.top, self.next.bottom) == (self.now.layout.top, self.now.layout.bottom));
             if self.is_first && only_bands {
                 // They hold from the next page on.
                 let was = std::mem::replace(&mut self.now.layout, self.next.clone());

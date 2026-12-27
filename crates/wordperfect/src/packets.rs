@@ -5,11 +5,11 @@ use crate::file::{Parts, Version};
 /// Kinds of packets.
 pub(crate) const SUMMARY: u16 = 1;
 const OLD_FONTS: u16 = 2;
-const FIRST_CODES: u16 = 3;
-const FONT_NAMES: u16 = 7;
+pub(crate) const FIRST_CODES: u16 = 3;
+pub(crate) const FONT_NAMES: u16 = 7;
 /// The printer, and the font that a document starts with.
 pub(crate) const PRINTER: u16 = 12;
-const FONTS: u16 = 15;
+pub(crate) const FONTS: u16 = 15;
 /// The kinds of packets that are styles.
 pub(crate) const STYLES: std::ops::RangeInclusive<u16> = 0x100..=0x1ff;
 
@@ -28,6 +28,36 @@ pub(crate) const PROPORTIONAL: u8 = 16;
 /// The weight, and what it is at least of a bold font.
 pub(crate) const WEIGHT: u8 = 0xe0;
 pub(crate) const DEMI_BOLD: u8 = 0x60;
+
+/// WordPerfect's names for languages, and those of today.
+pub(crate) const LANGUAGES: [(&[u8; 2], &str); 26] = [
+    (b"CA", "ca-ES"),
+    (b"HR", "hr-HR"),
+    (b"CZ", "cs-CZ"),
+    (b"DK", "da-DK"),
+    (b"NL", "nl-NL"),
+    (b"OZ", "en-AU"),
+    (b"UK", "en-GB"),
+    (b"US", "en-US"),
+    (b"SU", "fi-FI"),
+    (b"CF", "fr-CA"),
+    (b"FR", "fr-FR"),
+    (b"GA", "gl-ES"),
+    (b"DE", "de-DE"),
+    (b"SD", "de-CH"),
+    (b"GR", "el-GR"),
+    (b"MA", "hu-HU"),
+    (b"IS", "is-IS"),
+    (b"IT", "it-IT"),
+    (b"NO", "nb-NO"),
+    (b"BR", "pt-BR"),
+    (b"PO", "pt-PT"),
+    (b"RU", "ru-RU"),
+    (b"SL", "sk-SK"),
+    (b"ES", "es-ES"),
+    (b"SV", "sv-SE"),
+    (b"YK", "uk-UA"),
+];
 
 fn word(data: &[u8], at: usize) -> Option<u16> {
     data.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
