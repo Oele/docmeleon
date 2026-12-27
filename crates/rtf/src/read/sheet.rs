@@ -40,6 +40,8 @@ pub(super) struct Entry {
     chars: CharProps,
     paras: ParaProps,
     own: Vec<Own>,
+    /// The keys of which it says something, for RTF alone.
+    says: Vec<&'static str>,
 }
 
 /// The styles with all that they come to, as RTF repeats it in the text.
@@ -57,6 +59,8 @@ pub(super) struct Flat {
     plain_paras: ParaProps,
     /// What each style says itself, if the styles say only what differs from the one they are based on.
     said: Option<Vec<(CharProps, ParaProps)>>,
+    /// What each has then of the one that it is based on, of what only RTF has.
+    inherited: Vec<Vec<Own>>,
 }
 
 impl Flat {
@@ -77,6 +81,11 @@ impl Flat {
             }
         }
         (below, unsaid)
+    }
+
+    /// What only RTF has that a paragraph in this style has without saying it.
+    pub(super) fn inherited(&self, style: Option<StyleId>) -> &[Own] {
+        style.and_then(|id| self.inherited.get(id.0 as usize)).map_or(&[], |own| &own[..])
     }
 
     /// The same of a paragraph.
@@ -188,7 +197,10 @@ impl Reader {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
             entry.own = self.state.para.own(true);
+            let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING, kept::HYPHENS];
+            entry.says = lists.iter().map(|list| list.key).filter(|key| self.state.para.says(key)).collect();
             if entry.chars.font.is_some() {
+                entry.says.push(kept::NAMED);
                 entry.own.push(Own { format: NAME, key: kept::NAMED, data: [].into() });
             }
         }
@@ -267,6 +279,10 @@ impl Reader {
                     && (own.key != kept::NAMED || chars.font == *default_font)
             });
         }
+        // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
+        let is_whole = !self.generator.contains("libreoffice");
+        let inherited = if is_whole { Vec::new() } else { inherit(&mut entries, &based_on) };
+        self.budget.memory(inherited.iter().map(|own| 2 * size_of_val(&own[..])).sum())?;
         self.document.styles = entries
             .into_iter()
             .enumerate()
@@ -281,8 +297,6 @@ impl Reader {
                 own: if entry.kind == StyleKind::Paragraph { entry.own } else { Vec::new() },
             })
             .collect();
-        // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
-        let is_whole = !self.generator.contains("libreoffice");
         let full = if is_whole { None } else { Some(self.document.styles_in_full(&mut self.budget)?) };
         let mut flat = Flat {
             numbers,
@@ -293,6 +307,7 @@ impl Reader {
             plain_chars,
             plain_paras,
             said: None,
+            inherited,
         };
         for (i, style) in self.document.styles.iter().enumerate() {
             let (chars, paras) =
@@ -328,6 +343,25 @@ impl Reader {
         self.flat = Some(flat);
         Ok(())
     }
+}
+
+/// Gives each style what only RTF has of the one that it is based on, if it says nothing of that itself. What each got.
+fn inherit(entries: &mut [Entry], based_on: &[Option<StyleId>]) -> Vec<Vec<Own>> {
+    let mut inherited = vec![None; entries.len()];
+    for start in 0..entries.len() {
+        // From here down to one that has it all, and back.
+        let below = |&at: &usize| based_on[at].map(|id| id.0 as usize);
+        let line: Vec<usize> =
+            std::iter::successors(Some(start), below).take_while(|&at| inherited[at].is_none()).collect();
+        for at in line.into_iter().rev() {
+            let base = below(&at).map_or(&[][..], |base| &entries[base].own);
+            let says = |own: &&Own| entries[at].says.contains(&own.key);
+            let own: Vec<Own> = base.iter().filter(|own| !says(own)).cloned().collect();
+            entries[at].own.extend_from_slice(&own);
+            inherited[at] = Some(own);
+        }
+    }
+    inherited.into_iter().flatten().collect()
 }
 
 /// Lets no style be based on itself, not by way of others either. How many circles there were.

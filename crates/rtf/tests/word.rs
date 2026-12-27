@@ -355,6 +355,52 @@ fn lines_around_a_paragraph() {
     assert!(own(1).is_empty());
 }
 
+/// LibreOffice says in a style only what differs from the one it is based on, and nothing of the rest in the text.
+#[test]
+fn lines_of_the_style_below() {
+    let line = r"\box\brdrs\brdrw20\brsp60\cbpat1";
+    let none = r"\brdrt\brdrnone\brdrl\brdrnone\brdrb\brdrnone\brdrr\brdrnone";
+    let file = |generator: &str| {
+        let sheet = format!(
+            r"{{\stylesheet{{\s3\sbasedon2\i Grand;}}{{\s1{line}\hyphpar0 Base;}}{{\s2\sbasedon1\b Child;}}{{\s4\sbasedon1{none}\hyphpar1 Bare;}}}}"
+        );
+        let text = format!(
+            r"\pard\s1{line} a\par\pard\s2\b b\par\pard\s3\b\i c\par\pard\s4{none}\hyphpar1 d\par\pard\s2\b{none}\cbpat2 e\par\pard\s1 f\par"
+        );
+        let colors = r"{\colortbl;\red255\green0\blue0;\red0\green255\blue0;}";
+        read(&format!(r"{{\rtf1{colors}{sheet}{{\*\generator {generator};}}\hyphauto1{text}}}"))
+    };
+    let own = |own: &[Own]| {
+        let mut own: Vec<_> = own
+            .iter()
+            .map(|own| (own.key.to_string(), String::from_utf8_lossy(&own.data).into_owned()))
+            .collect();
+        own.sort();
+        own.into_iter().map(|(key, data)| format!("{key}: {data}")).collect::<Vec<_>>()
+    };
+    let paragraphs = |document: &Document| -> Vec<Vec<String>> {
+        let one = |block: &Block| if let Block::Paragraph(p) = block { own(&p.own) } else { vec![] };
+        document.sections[0].blocks.iter().map(one).collect()
+    };
+    let lines = "borders: box brdrs brdrw20 brsp60";
+    let [red, green] = ["shading: cbpat16711680", "shading: cbpat65280"];
+    let all = [lines, "hyphens: hyphpar0", red];
+    let document = file("LibreOffice/26.2");
+    let styles: Vec<_> = document.styles.iter().map(|style| (&style.name[..], own(&style.own))).collect();
+    let expected: [(&str, &[&str]); 4] = [("Grand", &all), ("Base", &all), ("Child", &all), ("Bare", &[red])];
+    assert_eq!(styles, expected.map(|(name, own)| (name, own.iter().map(|&s| s.to_owned()).collect())));
+    // What a style says itself is said again in the text, or does not hold there.
+    let expected: [&[&str]; 6] = [&[lines, red], &all, &all, &[red], &["hyphens: hyphpar0", green], &[]];
+    assert_eq!(
+        paragraphs(&document),
+        expected.map(|own| own.iter().map(|&s| s.to_owned()).collect::<Vec<_>>())
+    );
+    // Others say everything everywhere.
+    let document = file("Riched20 10.0");
+    assert_eq!(own(&document.styles[2].own), Vec::<String>::new());
+    assert_eq!(paragraphs(&document)[1], Vec::<String>::new());
+}
+
 /// What each paragraph has may take as much memory to write as it took to read, not many times more.
 #[test]
 fn many_paragraphs_with_lines() {

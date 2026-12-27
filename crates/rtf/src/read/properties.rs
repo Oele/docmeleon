@@ -66,23 +66,32 @@ pub(super) struct Para {
     /// What is behind it.
     shading: Kept,
     /// The room above and below it is up to the program.
-    auto: [bool; 2],
+    auto: [Option<bool>; 2],
     /// No words are parted, if the program does that.
-    has_whole_words: bool,
+    has_whole_words: Option<bool>,
 }
 
 impl Para {
+    /// Whether it says something of what is kept by this key, be it that there is none.
+    pub(super) fn says(&self, key: &str) -> bool {
+        (key == kept::FRAME.key && !self.frame.is_empty())
+            || (key == kept::BORDERS.key && !self.borders.is_empty())
+            || (key == kept::SHADING.key && !self.shading.is_empty())
+            || (key == kept::SPACING.key && self.auto != [None; 2])
+            || (key == kept::HYPHENS.key && self.has_whole_words.is_some())
+    }
+
     /// What it says that only RTF has, in a document where words are parted or not.
     pub(super) fn own(&self, has_hyphens: bool) -> Vec<Own> {
         let mut hyphens = Kept::default();
-        if has_hyphens && self.has_whole_words {
+        if has_hyphens && self.has_whole_words == Some(true) {
             hyphens.push("hyphpar", Some(0));
         }
         let mut spacing = Kept::default();
         for (word, length, is_auto) in
             [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
         {
-            if is_auto {
+            if is_auto == Some(true) {
                 spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
             }
         }
@@ -362,9 +371,9 @@ impl Reader {
             "fi" => said.first_line = Some(length),
             "sb" => said.above = Some(length),
             "sa" => said.below = Some(length),
-            "sbauto" => para.auto[0] = n == Some(1),
-            "saauto" => para.auto[1] = n == Some(1),
-            "hyphpar" => para.has_whole_words = !on,
+            "sbauto" => para.auto[0] = Some(n == Some(1)),
+            "saauto" => para.auto[1] = Some(n == Some(1)),
+            "hyphpar" => para.has_whole_words = Some(!on),
             "contextualspace" => said.none_between_same = Some(on),
             "sl" => (para.spacing, para.is_multiple) = (n, false),
             "slmult" => para.is_multiple = n == Some(1),

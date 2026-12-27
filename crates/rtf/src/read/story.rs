@@ -13,7 +13,7 @@ use docmeleon_packing::charset;
 use super::properties::{Chars, Fonts};
 use super::{Dest, Reader};
 use crate::NAME;
-use crate::kept::TYPED;
+use crate::kept::{NAMED, TYPED};
 use crate::symbol::Symbol;
 
 /// A text while it is read: the main text, a header, a note, or what is in a text box.
@@ -345,7 +345,10 @@ impl Reader {
         let number = self.state.para.style;
         let style = self.style_of(number, false);
         let own = self.state.para.props();
-        let kept = self.state.para.own(self.options.has_hyphens());
+        let mut kept = self.state.para.own(self.options.has_hyphens());
+        let flat = self.flat.as_ref().expect("made before the first paragraph");
+        let is_unsaid = |own: &&Own| own.key != NAMED && !self.state.para.says(own.key);
+        kept.extend(flat.inherited(style).iter().filter(is_unsaid).cloned());
         let size = size_of_val(&kept[..]) + kept.iter().map(|own| own.data.len()).sum::<usize>();
         self.budget
             .memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()) + size)?;
