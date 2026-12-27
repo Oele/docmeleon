@@ -289,8 +289,8 @@ impl<'a> Reader<'a> {
                 }
                 rooms.push(room);
                 row.cells.push(Cell { blocks: blocks.clone(), ..cell });
-                if times > 1 {
-                    without_notes(&mut blocks);
+                if times > 1 && without_notes(&mut blocks) {
+                    self.lose(What::Note, How::Approximated);
                 }
                 covered = at + columns;
                 at += 1;
@@ -313,11 +313,14 @@ impl<'a> Reader<'a> {
             self.lose(What::Table, How::Dropped);
             return Ok(());
         }
-        let copy = (times > 1).then(|| {
-            let mut copy = row.clone();
-            copy.cells.iter_mut().for_each(|cell| without_notes(&mut cell.blocks));
-            copy
-        });
+        let mut copy = (times > 1).then(|| row.clone());
+        let mut has_notes = false;
+        for cell in copy.iter_mut().flat_map(|copy| &mut copy.cells) {
+            has_notes |= without_notes(&mut cell.blocks);
+        }
+        if has_notes {
+            self.lose(What::Note, How::Approximated);
+        }
         self.budget.memory(size_of::<Row>())?;
         grid.rows.push(row);
         for copy in copy.iter().flat_map(|copy| std::iter::repeat_n(copy, times - 1)) {
@@ -389,23 +392,30 @@ fn set<T: Clone>(all: &mut Vec<Option<T>>, at: usize, one: T) {
     all[at] = Some(one);
 }
 
-/// Takes out the notes: a note belongs to one place, also where a cell is there more than once.
-fn without_notes(blocks: &mut [Block]) {
-    fn inlines(all: &mut Vec<Inline>) {
+/// Takes out the notes, for a note belongs to one place, also where a cell is there more than once. Whether there were any.
+fn without_notes(blocks: &mut [Block]) -> bool {
+    fn inlines(all: &mut Vec<Inline>) -> bool {
+        let mut has_notes = false;
         all.retain_mut(|inline| {
             if let InlineKind::Field(field) = &mut inline.kind {
-                inlines(&mut field.result);
+                has_notes |= inlines(&mut field.result);
             }
-            !matches!(inline.kind, InlineKind::Note(_))
+            let is_note = matches!(inline.kind, InlineKind::Note(_));
+            has_notes |= is_note;
+            !is_note
         });
+        has_notes
     }
+    let mut has_notes = false;
     for block in blocks {
         match block {
-            Block::Paragraph(p) => inlines(&mut p.inlines),
+            Block::Paragraph(p) => has_notes |= inlines(&mut p.inlines),
             Block::Table(table) => {
-                let cells = table.rows.iter_mut().flat_map(|row| &mut row.cells);
-                cells.for_each(|cell| without_notes(&mut cell.blocks));
+                for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
+                    has_notes |= without_notes(&mut cell.blocks);
+                }
             }
         }
     }
+    has_notes
 }

@@ -404,6 +404,16 @@ fn tables() {
         let xml = format!("<table:table>{columns}{rows}</table:table>");
         assert_eq!(body(&read("", &xml)), expected, "{xml}");
     }
+
+    // A note is in one place, also if the file has its row or its cell once for many.
+    let note = "a<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p>n</text:p></text:note-body></text:note>";
+    for row in [
+        format!("<table:table-row table:number-rows-repeated=\"2\">{}</table:table-row>", cell("", note)),
+        format!("<table:table-row>{}</table:table-row>", cell("table:number-columns-repeated=\"3\"", note)),
+    ] {
+        let (what, document) = lost("", &format!("<table:table>{columns}{row}</table:table>"));
+        assert_eq!((what, document.notes.len()), (vec![(What::Note, How::Approximated)], 1), "{row}");
+    }
     let automatic = r##"
 <style:style style:name="T" style:family="table"><style:table-properties style:width="200pt" table:align="center"/></style:style>
 <style:style style:name="C" style:family="table-column"><style:table-column-properties style:column-width="50pt"/></style:style>
