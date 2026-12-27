@@ -363,7 +363,7 @@ impl Reader {
         let (below, unsaid) = flat.chars(None, style);
         let mark = mark.beyond(&below, &unsaid);
         let inlines = self.inlines(pieces, style, &(below, unsaid));
-        Ok(Paragraph { style, props, inlines, mark, own: kept })
+        Ok(Paragraph { style, props, label: None, inlines, mark, own: kept })
     }
 
     /// What of these pieces is not said by the paragraph's style, in which characters stand as `plain` says.

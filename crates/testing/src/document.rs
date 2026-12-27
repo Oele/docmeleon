@@ -8,12 +8,14 @@ use docmeleon_text::*;
 use crate::Random;
 
 /// What a format has, so that random documents have nothing that it would lose.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Has {
     /// Tables in cells.
     pub nested_tables: bool,
     /// Notes.
     pub notes: bool,
+    /// What today's formats have, and those of before 1990 have not: lists, lines around paragraphs, places with names.
+    pub today: bool,
 }
 
 const FONTS: [&str; 5] = ["Geneva", "Times New Roman", "Symbol", "Ünï {x}", "7 Up"];
@@ -41,12 +43,23 @@ struct Maker<'r> {
     random: &'r mut Random,
     has: Has,
     document: Document,
+    counter: Counter,
+    /// How many places with names there are, and which have started and not ended.
+    places: usize,
+    open: Vec<Arc<str>>,
 }
 
 /// A random document with only what [`Has`] says and what all formats have. Lengths are whole twips, sizes half points,
 /// colours of 8 bits.
 pub fn document(random: &mut Random, has: Has) -> Document {
-    let mut maker = Maker { random, has, document: Document::default() };
+    let mut maker = Maker {
+        random,
+        has,
+        document: Document::default(),
+        counter: Counter::new(),
+        places: 0,
+        open: Vec::new(),
+    };
     maker.start();
     for i in 0..=maker.random.below(3) {
         let section = maker.section(i == 0);
@@ -104,6 +117,16 @@ impl Maker<'_> {
         self.document.info.title = self.random.maybe(3, |r| format!("t{}", r.of(&TEXTS)));
         self.document.info.author = self.random.maybe(3, |r| format!("a{}", r.of(&TEXTS)));
         self.document.info.comment = self.random.maybe(5, |r| format!("c{}", r.of(&TEXTS)));
+        if self.has.today {
+            for _ in 0..self.random.below(4) {
+                let list = self.list();
+                self.document.lists.push(list);
+            }
+            if self.random.one_in(3) {
+                self.document.footnotes = self.note_numbers();
+                self.document.endnotes = self.note_numbers();
+            }
+        }
         for i in 0..self.random.below(7) {
             let kind = self.random.of(&[StyleKind::Paragraph, StyleKind::Character]);
             let before: Vec<StyleId> = self.styles(kind);
@@ -119,6 +142,7 @@ impl Maker<'_> {
                 },
                 chars: self.chars(4),
                 paras: if is_paragraph { self.paras(4) } else { ParaProps::default() },
+                item: if is_paragraph { self.item(5).map(|item| Item { start: None, ..item }) } else { None },
                 own: Vec::new(),
             };
             self.document.styles.push(style);
@@ -171,6 +195,7 @@ impl Maker<'_> {
         let mut tabs: Vec<TabStop> = (0..self.random.below(4)).map(|_| self.tab()).collect();
         tabs.sort_by_key(|tab| tab.position);
         tabs.dedup_by_key(|tab| tab.position);
+        let around = self.has.today.then(|| (self.borders(), self.color()));
         let r = &mut *self.random;
         ParaProps {
             alignment: r.maybe(rare, |r| r.of(&[Left, Center, Right, Justify])),
@@ -195,6 +220,9 @@ impl Maker<'_> {
             widow_control: r.maybe(rare, |r| r.one_in(2)),
             outline_level: r.maybe(rare, |r| r.below(10) as u8),
             right_to_left: r.maybe(rare, |r| r.one_in(2)),
+            borders: around.and_then(|(borders, _)| r.maybe(rare, |_| borders)),
+            background: around.and_then(|(_, color)| r.maybe(rare, |_| color)),
+            hyphenation: around.and_then(|_| r.maybe(rare, |r| r.one_in(2))),
         }
     }
 
@@ -225,10 +253,30 @@ impl Maker<'_> {
         }
         let gap = self.length(1000);
         let blocks = self.blocks(6, 0);
+        let mut columns = Columns {
+            count: 1 + self.random.below(4) as u16,
+            gap,
+            line: self.random.one_in(3),
+            uneven: Vec::new(),
+        };
+        let (mut page_numbers, mut align) = (NumberKind::Decimal, VerticalAlign::Top);
+        if self.has.today && self.random.one_in(3) {
+            page_numbers = self.number_kind();
+            align = self.random.of(&[VerticalAlign::Top, VerticalAlign::Middle, VerticalAlign::Bottom]);
+            if columns.count > 1 {
+                for i in 1..=columns.count {
+                    let width = Length::twips(500) + self.length(2000);
+                    let gap = if i == columns.count { Length::ZERO } else { self.length(700) };
+                    columns.uneven.push(Column { width, gap });
+                }
+            }
+        }
         Section {
             start: if is_first { Start::Page } else { self.random.of(&starts) },
             page,
-            columns: Columns { count: 1 + self.random.below(4) as u16, gap, line: self.random.one_in(3) },
+            columns,
+            align,
+            page_numbers,
             first_page: self.random.maybe(3, |r| r.below(1000) as u32),
             first_page_differs: self.random.one_in(3),
             headers: self.bands(),
@@ -241,14 +289,20 @@ impl Maker<'_> {
     fn bands(&mut self) -> Bands {
         // A note in a header is a rare thing, and no two programs agree on it.
         let has = std::mem::replace(&mut self.has.notes, false);
-        let mut band = || self.random.one_in(5).then(|| self.blocks(2, 0));
+        let counter = std::mem::take(&mut self.counter);
+        let mut band = || {
+            self.counter = Counter::new();
+            self.random.one_in(5).then(|| self.blocks(2, 0))
+        };
         let bands = Bands { other: band(), first: band(), even: band() };
         self.has.notes = has;
+        self.counter = counter;
         bands
     }
 
     /// Some blocks, in so many tables. There is a paragraph between two tables, and one ends a cell.
     fn blocks(&mut self, most: usize, depth: usize) -> Vec<Block> {
+        let open = self.open.len();
         let mut blocks: Vec<Block> = Vec::new();
         for _ in 0..=self.random.below(most) {
             let may_be_table = !matches!(blocks.last(), Some(Block::Table(_)));
@@ -259,21 +313,39 @@ impl Maker<'_> {
                 blocks.push(Block::Paragraph(self.paragraph()));
             }
         }
-        if depth > 0 && matches!(blocks.last(), Some(Block::Table(_))) {
+        let is_open = self.open.len() > open;
+        if (depth > 0 || is_open) && matches!(blocks.last(), Some(Block::Table(_))) {
             blocks.push(Block::Paragraph(self.paragraph()));
+        }
+        // What starts in a text ends in it.
+        if let Some(Block::Paragraph(last)) = blocks.last_mut() {
+            last.inlines.extend(self.ends(open));
         }
         blocks
     }
 
+    /// The ends of the places that have started since there were so many.
+    fn ends(&mut self, open: usize) -> Vec<Inline> {
+        let ends = self.open.drain(open..).rev();
+        ends.map(|name| Inline::new(InlineKind::Bookmark(Bookmark::End(name)))).collect()
+    }
+
     fn paragraph(&mut self) -> Paragraph {
         let styles = self.styles(StyleKind::Paragraph);
-        Paragraph {
+        let open = self.open.len();
+        let mut paragraph = Paragraph {
             style: if styles.is_empty() { None } else { self.random.maybe(2, |r| r.of(&styles)) },
             props: if self.random.one_in(2) { self.paras(5) } else { ParaProps::default() },
+            label: None,
             inlines: self.inlines(4, 0),
             mark: if self.random.one_in(3) { self.chars(5) } else { CharProps::default() },
             own: Vec::new(),
+        };
+        paragraph.label = self.label(&paragraph.mark);
+        if self.open.len() > open && self.random.one_in(2) {
+            paragraph.inlines.extend(self.ends(open));
         }
+        paragraph
     }
 
     fn inlines(&mut self, most: usize, depth: usize) -> Vec<Inline> {
@@ -290,11 +362,20 @@ impl Maker<'_> {
             4 | 5 if self.has.notes && depth == 0 => {
                 let id = NoteId(self.document.notes.len() as u32);
                 self.document.notes.push(Note::default());
-                let has = std::mem::replace(&mut self.has, Has { notes: false, nested_tables: false });
+                let has = std::mem::take(&mut self.has);
                 let kind = self.random.of(&[NoteKind::Footnote, NoteKind::Endnote]);
+                let mark = if has.today {
+                    self.random.maybe(5, |r| r.of(&["*", "a)", "\u{2020}"]).into())
+                } else {
+                    None
+                };
+                self.has.today = has.today;
+                let counter = std::mem::take(&mut self.counter);
+                let open = std::mem::take(&mut self.open);
                 let blocks = self.blocks(2, 0);
+                (self.counter, self.open) = (counter, open);
                 self.has = has;
-                self.document.notes[id.0 as usize] = Note { kind, blocks };
+                self.document.notes[id.0 as usize] = Note { kind, mark, blocks };
                 InlineKind::Note(id)
             }
             6 => InlineKind::NoteNumber,
@@ -305,8 +386,18 @@ impl Maker<'_> {
                 props.font = Some("Zapf Dingbats".into());
                 InlineKind::Text(["\u{f0b7}", "a \u{f021}\u{f0ff}"][self.random.below(2)].to_owned())
             }
+            11 if self.has.today => {
+                self.places += 1;
+                let name: Arc<str> = format!("place{}", self.places).into();
+                self.open.push(name.clone());
+                InlineKind::Bookmark(Bookmark::Start(name))
+            }
             _ => InlineKind::Text(self.text()),
         };
+        if let InlineKind::Bookmark(_) = kind {
+            // It has no looks.
+            return Inline::new(kind);
+        }
         let style = if styles.is_empty() { None } else { self.random.maybe(3, |r| r.of(&styles)) };
         Inline { style, props, kind, own: Vec::new() }
     }
@@ -323,7 +414,9 @@ impl Maker<'_> {
             crop = Sides { top, right, bottom, left };
         }
         let mut side = || self.random.maybe(2, |r| Length::twips(1000 + r.below(4000) as i64));
-        InlineKind::Picture(PlacedPicture { picture, width: side(), height: side(), crop })
+        let (width, height) = (side(), side());
+        let description = if self.has.today { self.random.maybe(3, |r| r.of(&TEXTS).into()) } else { None };
+        InlineKind::Picture(PlacedPicture { picture, width, height, crop, description })
     }
 
     fn field(&mut self, depth: usize) -> Field {
@@ -385,5 +478,95 @@ impl Maker<'_> {
         use BorderKind::*;
         let (width, color) = (self.length(60), self.color());
         self.random.maybe(3, |r| Border { kind: r.of(&[Single, Double, Dotted, Dashed]), width, color })
+    }
+
+    fn borders(&mut self) -> Borders {
+        let [top, right, bottom, left, between] = [(); 5].map(|()| self.border());
+        let [a, b, c, d] = [(); 4].map(|()| Length::points(self.random.below(20) as i64));
+        let room = Sides { top: a, right: b, bottom: c, left: d };
+        // A program that knows no line there says nothing of the room before it.
+        let of = |border: Option<Border>, room| if border.is_some() { room } else { Length::ZERO };
+        let room = Sides {
+            top: of(top, room.top),
+            right: of(right, room.right),
+            bottom: of(bottom, room.bottom),
+            left: of(left, room.left),
+        };
+        Borders { sides: Sides { top, right, bottom, left }, between, room }
+    }
+
+    fn number_kind(&mut self) -> NumberKind {
+        use NumberKind::*;
+        self.random.of(&[Decimal, TwoDigits, LowerLetter, UpperLetter, LowerRoman, UpperRoman, Words, Signs])
+    }
+
+    fn note_numbers(&mut self) -> NoteNumbers {
+        use NumbersAgain::*;
+        let (kind, start) = (self.number_kind(), 1 + self.random.below(9) as u32);
+        NoteNumbers { kind, start, again: self.random.of(&[Never, Section, Page]) }
+    }
+
+    fn list(&mut self) -> List {
+        let count = self.random.of(&[1, 3, 9]);
+        let levels = (0..count).map(|at| self.level(at)).collect();
+        List { levels, own: Vec::new() }
+    }
+
+    fn level(&mut self, at: u8) -> Level {
+        let has_sign = self.random.one_in(3);
+        let label = if has_sign {
+            vec![LabelPart::Text(self.random.of(&["•", "–", "\u{f0b7}", "<&"]).to_owned())]
+        } else {
+            let from = if self.random.one_in(2) { 0 } else { at };
+            let mut parts = vec![LabelPart::Text("(".to_owned())];
+            for k in from..=at {
+                parts.extend([LabelPart::Number(k), LabelPart::Text(".".to_owned())]);
+            }
+            parts
+        };
+        Level {
+            start: self.random.below(4) as u32,
+            kind: if has_sign { NumberKind::Decimal } else { self.number_kind() },
+            label,
+            has_plain_numbers: self.random.one_in(5),
+            after: self.random.of(&[LabelEnd::Tab, LabelEnd::Tab, LabelEnd::Space, LabelEnd::Nothing]),
+            alignment: self.random.of(&[
+                Alignment::Left,
+                Alignment::Left,
+                Alignment::Center,
+                Alignment::Right,
+            ]),
+            chars: self.chars(6),
+            paras: ParaProps {
+                left: Some(self.length(3000)),
+                first_line: Some(self.signed(700)),
+                ..ParaProps::default()
+            },
+        }
+    }
+
+    /// One time in `rare`, if there are lists.
+    fn item(&mut self, rare: usize) -> Option<Item> {
+        if self.document.lists.is_empty() || !self.random.one_in(rare) {
+            return None;
+        }
+        let list = self.random.below(self.document.lists.len());
+        let levels = self.document.lists[list].levels.len();
+        let level = self.random.below(levels) as u8;
+        let start = self.random.maybe(6, |r| r.below(30) as u32);
+        Some(Item { list: ListId(list as u32), level, start })
+    }
+
+    /// What stands before an item, as a program shows it.
+    fn label(&mut self, mark: &CharProps) -> Option<Label> {
+        if !self.has.today {
+            return None;
+        }
+        let mut item = self.item(3)?;
+        let list = self.document.lists.get(item.list.0 as usize)?;
+        // One that gets the number that it would get does not say it.
+        item.start = item.start.filter(|&n| n != self.counter.next(list, item.list, item.level));
+        self.counter.count(list, item)?;
+        Some(Label { inlines: self.counter.show(list, item, mark, None), item: Some(item) })
     }
 }

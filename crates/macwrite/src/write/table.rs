@@ -56,7 +56,10 @@ impl<'a> Writer<'a> {
                 add(out, b" ".to_vec(), look);
             }
             match block {
-                Block::Paragraph(p) => self.inlines(&p.inlines, p.style, out)?,
+                Block::Paragraph(p) => {
+                    self.inlines(p.typed_label(), p.style, out)?;
+                    self.inlines(&p.inlines, p.style, out)?;
+                }
                 Block::Table(table) => {
                     for row in &table.rows {
                         self.row(row, out)?;

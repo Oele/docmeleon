@@ -8,7 +8,7 @@ use docmeleon_rtf::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: false };
 
 /// Things that mean something, where they do not belong.
 const PIECES: &[&[u8]] = &[
@@ -134,6 +134,9 @@ fn plain() -> (CharProps, ParaProps) {
         widow_control: Some(false),
         outline_level: Some(0),
         right_to_left: Some(false),
+        borders: Some(Borders::default()),
+        background: Some(Color::Auto),
+        hyphenation: Some(false),
     };
     (chars, paras)
 }

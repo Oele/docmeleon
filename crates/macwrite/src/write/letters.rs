@@ -1,5 +1,7 @@
 //! Characters and how they look.
 
+use docmeleon_packing::mac_font::Code;
+
 use super::*;
 
 impl<'a> Writer<'a> {
@@ -101,35 +103,15 @@ impl<'a> Writer<'a> {
     pub(super) fn letters(&mut self, text: &str, font: u16) -> Vec<u8> {
         let mut out = Vec::with_capacity(text.len());
         for c in text.chars() {
-            let sign = fonts::CHICAGO_SIGNS.iter().position(|&sign| sign == c && font == fonts::CHICAGO);
-            let byte = match c {
-                '\u{f021}'..='\u{f0ff}' if fonts::has_signs(font) => Some(c as u8),
-                _ => sign.map(|at| 0x11 + at as u8).or_else(|| charset::mac_roman(c)),
+            let (byte, how) = match fonts::code(c, font) {
+                Code::Byte(byte) => (Some(byte), None),
+                Code::Nearly(byte) => (Some(byte), Some(How::Approximated)),
+                Code::Nothing => (None, Some(How::Dropped)),
+                Code::Unknown => (Some(b'?'), Some(How::Replaced)),
             };
-            if c == '€' {
-                // It has the code that was another sign then.
-                self.lose(What::Character, How::Approximated);
-            }
-            if let Some(byte) = byte {
-                out.push(byte);
-                continue;
-            }
-            match c {
-                // A place where a word may be parted, and what only changes the character before it.
-                '\u{ad}'
-                | '\u{300}'..='\u{36f}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{fe00}'..='\u{fe0f}'
-                | '\u{1f3fb}'..='\u{1f3ff}' => self.lose(What::Character, How::Dropped),
-                '\u{2011}' => {
-                    out.push(b'-');
-                    self.lose(What::Character, How::Approximated);
-                }
-                c if c.is_control() => self.lose(What::Character, How::Dropped),
-                _ => {
-                    out.push(b'?');
-                    self.lose(What::Character, How::Replaced);
-                }
+            out.extend(byte);
+            if let Some(how) = how {
+                self.lose(What::Character, how);
             }
         }
         out

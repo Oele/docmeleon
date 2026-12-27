@@ -47,6 +47,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         .iter()
         .find(|own| own.format == NAME && own.key == kept::EAST && own.data.len() < 100)
         .and_then(|own| std::str::from_utf8(&own.data).ok().map(Arc::from));
+    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
     writer.collect()?;
     writer.document()?;
     Ok((writer.out.file(), writer.losses))
@@ -160,6 +161,7 @@ impl Writer<'_> {
                 Block::Paragraph(p) => {
                     self.collect_chars(&p.mark, false);
                     self.collect_own(&p.own)?;
+                    self.collect_inlines(p.typed_label(), p.style)?;
                     self.collect_inlines(&p.inlines, p.style)?;
                 }
                 Block::Table(table) => {
@@ -693,6 +695,7 @@ impl Writer<'_> {
             mark.position = Some(Position::Normal);
         }
         self.chars(&mark, Some(chars));
+        self.inlines(p.typed_label(), style)?;
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != NAME) {
             self.lose(What::Own, How::Dropped);
@@ -728,6 +731,9 @@ impl Writer<'_> {
         let mut inlines = inlines.iter().peekable();
         while let Some(mut inline) = inlines.next() {
             self.budget.work(1)?;
+            if let InlineKind::Bookmark(_) = inline.kind {
+                continue;
+            }
             let is_char =
                 |id: &StyleId| self.document.style(*id).is_some_and(|s| s.kind == StyleKind::Character);
             let style = inline.style.filter(is_char);

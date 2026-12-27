@@ -55,8 +55,8 @@ impl<'a> Writer<'a> {
         }
         if let Some(each) = self.document.default_tab.filter(|&each| each > Length::ZERO && tabs > 0) {
             let last = props.tabs.iter().flatten().map(|tab| tab.position).max().unwrap_or(first).max(first);
-            // The left edge is a stop for a first line that hangs out.
-            let edge = Some(left).filter(|&left| left > last);
+            // The left edge is a stop for a first line that hangs out, also before other stops.
+            let edge = Some(left).filter(|&left| left > first);
             let next = (last.smallest().max(0) / each.smallest() + 1) * each.smallest();
             let more = (0..tabs as i64).map(|n| Length::from_smallest(next + n * each.smallest()));
             let more = edge.into_iter().chain(more.skip_while(|&at| edge.is_some_and(|edge| at <= edge)));

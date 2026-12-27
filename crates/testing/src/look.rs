@@ -29,16 +29,20 @@ pub fn look(document: &Document, plain_chars: &CharProps, plain_paras: &ParaProp
                 format!("{chars:?} {:?}", document.paras_at(&ParaProps::default(), id).over(plain_paras))
             }
         };
-        let Style { name, kind, based_on, next, .. } = style;
-        looker.lines.push(format!("style {name:?} {kind:?} on {based_on:?} next {next:?} {look}"));
+        let Style { name, kind, based_on, next, item, .. } = style;
+        looker.lines.push(format!("style {name:?} {kind:?} on {based_on:?} next {next:?} {item:?} {look}"));
     }
+    let Document { lists, footnotes, endnotes, .. } = document;
+    looker.lines.push(format!("notes {footnotes:?} {endnotes:?}"));
+    looker.lines.extend(lists.iter().flat_map(|list| &list.levels).map(|level| format!("level {level:?}")));
     for section in &document.sections {
         let Section {
             start, page, columns, first_page, first_page_differs, headers, footers, blocks, ..
         } = section;
+        let Section { align, page_numbers, .. } = section;
         looker
             .lines
-            .push(format!("{start:?} {page:?} {columns:?} from {first_page:?} first {first_page_differs}"));
+            .push(format!("{start:?} {page:?} {columns:?} {align:?} {page_numbers:?} from {first_page:?} first {first_page_differs}"));
         for (name, bands) in [("header", headers), ("footer", footers)] {
             for (pages, blocks) in [("other", &bands.other), ("first", &bands.first), ("even", &bands.even)] {
                 if let Some(blocks) = blocks {
@@ -84,13 +88,18 @@ impl Looker<'_> {
         let mark = self.document.chars_at(&p.mark, None, p.style).over(self.plain_chars);
         let mut line = format!("paragraph {:?} {paras:?}", p.style);
         let mut notes = Vec::new();
+        if let Some(label) = &p.label {
+            write!(line, "\n    label {:?}", label.item).unwrap();
+            self.inlines(&label.inlines, p.style, &mut line, &mut notes);
+            line.push_str("\n    text");
+        }
         self.inlines(&p.inlines, p.style, &mut line, &mut notes);
         write!(line, "\n    mark {mark:?}").unwrap();
         self.lines.push(line);
         for note in notes {
             match self.document.notes.get(note.0 as usize) {
                 Some(note) => {
-                    self.lines.push(format!("note {:?}", note.kind));
+                    self.lines.push(format!("note {:?} {:?}", note.kind, note.mark));
                     self.blocks(&note.blocks);
                 }
                 None => self.lines.push("no note".to_owned()),
@@ -126,9 +135,10 @@ impl Looker<'_> {
                     notes.push(*id);
                 }
                 InlineKind::Picture(placed) => {
-                    let PlacedPicture { width, height, crop, .. } = placed;
+                    let PlacedPicture { width, height, crop, description, .. } = placed;
                     let picture = self.document.pictures.get(placed.picture.0 as usize);
-                    write!(line, "Picture {width:?} {height:?} {crop:?} {picture:?}").unwrap();
+                    write!(line, "Picture {width:?} {height:?} {crop:?} {description:?} {picture:?}")
+                        .unwrap();
                 }
                 InlineKind::Field(field) => {
                     write!(line, "Field {:?} [", field.kind).unwrap();

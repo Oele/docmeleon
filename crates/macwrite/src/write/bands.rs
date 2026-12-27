@@ -54,7 +54,7 @@ impl<'a> Writer<'a> {
                 return own.data.to_vec();
             }
         }
-        record::record(page.width, page.height, edges)
+        print_record::new(page.width, page.height, edges)
     }
 
     /// Writes a header or a footer, or for one that is not there an empty one. Gives its height too.
@@ -111,7 +111,7 @@ type BandWindow = (Window<'static>, i32);
 /// Whether a header has more in it than empty paragraphs.
 fn says_something(blocks: &[Block]) -> bool {
     blocks.iter().any(|block| match block {
-        Block::Paragraph(p) => !p.inlines.is_empty(),
+        Block::Paragraph(p) => !p.is_empty(),
         Block::Table(_) => true,
     })
 }

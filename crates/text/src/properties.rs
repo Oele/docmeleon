@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, Length, divide};
 
+use crate::Borders;
+
 /// Makes a struct of properties that each may be said or not.
 macro_rules! properties {
     ($(#[$about:meta])* $name:ident { $($(#[$field_about:meta])* $field:ident: $type:ty,)* }) => {
@@ -122,6 +124,12 @@ properties! {
         outline_level: u8,
         /// It goes from right to left.
         right_to_left: bool,
+        /// The lines around it.
+        borders: Borders,
+        /// The colour behind it.
+        background: Color,
+        /// Words may be parted at the end of a line, if the program does that.
+        hyphenation: bool,
     }
 }
 

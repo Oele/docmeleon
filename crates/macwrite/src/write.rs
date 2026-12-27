@@ -11,7 +11,7 @@ mod table;
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as Where, Rgb, Unit, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{mac_font as fonts, print_record};
 use docmeleon_text::{
     Alignment as Along, Bands, Block, Break, Capitals, Cell, CharProps, Document, Field, FieldKind, Inline,
     InlineKind, LineSpacing, Lines, NoteId, NoteKind, Page, ParaProps, Paragraph, PictureKind, PlacedPicture,
@@ -21,10 +21,9 @@ use docmeleon_text::{
 use crate::file::{
     Alignment, Content, File, Icons, Item, Look, Parts, Picture, Place, Ruler, STYLE_BOLD, Text, Window,
 };
-use crate::fonts;
 use crate::place::{self, ROOM};
 use crate::read::{RECORD, starts};
-use crate::record::{self, ORIGIN, Paper};
+use crate::record::{ORIGIN, Paper};
 
 /// How long an item's text is at most, and how many looks it has: the length of the item is a word.
 const MOST_TEXT: usize = 30_000;
@@ -56,6 +55,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         in_cell: false,
         out: Out::default(),
     };
+    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
     let parts = writer.document()?;
     let file = File::from_parts(&parts)?;
     Ok((file, writer.losses))
@@ -405,6 +405,7 @@ impl<'a> Writer<'a> {
             }
         }
         let mut pieces = Vec::new();
+        self.inlines(p.typed_label(), p.style, &mut pieces)?;
         self.inlines(&p.inlines, p.style, &mut pieces)?;
         let mark = self.look(&p.mark, None, p.style, false);
         let tabs = pieces.iter().map(|piece| match piece {
@@ -520,6 +521,7 @@ impl<'a> Writer<'a> {
                 }
                 InlineKind::Picture(placed) => self.picture(placed, out),
                 InlineKind::Field(field) => self.field(field, look, paragraph, out)?,
+                InlineKind::Bookmark(_) => {}
                 _ => self.lose(What::Unknown, How::Dropped),
             }
         }

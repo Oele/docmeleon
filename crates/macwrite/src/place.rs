@@ -5,9 +5,9 @@
 //! enough to find the word that an icon stands beside, and reading what was written gives the same text again.
 
 use docmeleon_core::divide;
+use docmeleon_packing::mac_font as fonts;
 
 use crate::file::{Alignment, Look, Ruler, STYLE_BOLD};
-use crate::fonts;
 
 /// The space that leaves room for an icon: it stays at the end of a line too.
 pub(crate) const ROOM: u8 = 0xca;
@@ -28,19 +28,9 @@ const SHOWN: [&[u8]; 3] = [b"10", b"Wed, Dec 30, 2026", b"12:00 PM"];
 
 /// How wide a letter is, in thousandths of a dot. A letter has as many dots across as it has points.
 fn width(byte: u8, look: &Look) -> i64 {
-    let part = match byte {
-        _ if fonts::is_monospaced(look.font) => 600,
-        b' ' | ROOM => 330,
-        b'i' | b'l' | b'.' | b',' | b':' | b';' | b'\'' | b'|' | b'!' | b'f' | b't' | b'I' | b'/' | b'j'
-        | b'r' | b'(' | b')' | b'-' => 330,
-        b'm' | b'w' | b'M' | b'W' | b'%' | b'@' => 850,
-        b'A'..=b'Z' => 690,
-        0..0x20 => 0,
-        _ => 560,
-    };
-    let bold = if look.style & STYLE_BOLD != 0 { 60 } else { 0 };
+    let part = fonts::rough_width(byte, fonts::is_monospaced(look.font), look.style & STYLE_BOLD != 0);
     // No two letters are at the same dot.
-    (part + bold) * i64::from(look.size.max(6))
+    i64::from(part) * i64::from(look.size.max(6))
 }
 
 /// How many spaces are as wide as an icon's text.

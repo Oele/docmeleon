@@ -197,8 +197,12 @@ impl SectionProps {
             header: self.header.unwrap_or(twips(720)),
             footer: self.footer.unwrap_or(twips(720)),
         };
-        let columns =
-            Columns { count: self.count() as u16, gap: self.gap.unwrap_or(twips(720)), line: self.line };
+        let columns = Columns {
+            count: self.count() as u16,
+            gap: self.gap.unwrap_or(twips(720)),
+            line: self.line,
+            uneven: Vec::new(),
+        };
         let mut kept = self.kept.clone();
         // Words that say nothing without another.
         let (has_lines, has_grid) =

@@ -7,7 +7,7 @@ use docmeleon_testing::{Has, Random, document};
 
 fn main() {
     let seed: u64 = std::env::args().nth(1).and_then(|seed| seed.parse().ok()).expect("a seed");
-    let has = Has { nested_tables: true, notes: seed.is_multiple_of(2) };
+    let has = Has { nested_tables: true, notes: seed.is_multiple_of(2), ..Has::default() };
     let (data, losses) = docmeleon_macwrite::save(&document(&mut Random::new(seed), has), &Limits::default())
         .expect("within the limits");
     losses.iter().for_each(|loss| eprintln!("{loss:?}"));

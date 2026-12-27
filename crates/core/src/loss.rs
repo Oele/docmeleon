@@ -32,6 +32,8 @@ pub enum What {
     Note,
     /// Pictures.
     Picture,
+    /// What pictures and the like show, in words.
+    Description,
     /// Fields.
     Field,
     /// Drawings, text boxes and objects of other programs.

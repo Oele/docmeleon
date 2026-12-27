@@ -40,6 +40,11 @@ impl Budget {
         Ok(())
     }
 
+    /// How many bytes there are still.
+    pub fn memory_left(&self) -> usize {
+        usize::try_from(self.memory).unwrap_or(usize::MAX)
+    }
+
     /// Pays for so many steps.
     pub fn work(&mut self, steps: usize) -> Result<(), Error> {
         self.work = self.work.checked_sub(steps as u64).ok_or(Error::Limit(Limit::Work))?;
@@ -59,6 +64,7 @@ mod tests {
     #[test]
     fn what_is_paid_is_gone() {
         let mut budget = Budget::new(&Limits { memory: 10, work: 3, depth: 2 });
+        assert_eq!(budget.memory_left(), 10);
         assert_eq!(budget.memory(10), Ok(()));
         assert_eq!(budget.memory(1), Err(Error::Limit(Limit::Memory)));
         assert_eq!(budget.work(4), Err(Error::Limit(Limit::Work)));

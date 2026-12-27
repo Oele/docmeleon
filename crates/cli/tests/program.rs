@@ -51,5 +51,8 @@ fn says_what_is_wrong() {
         assert_eq!(done.status.code(), Some(status), "{args:?}");
         assert!(done.stdout.is_empty() && !done.stderr.is_empty(), "{args:?}");
     }
-    assert_eq!(run(&["--formats"]).stdout, b"mw    MacWrite 1 to 5\nrtf   Rich Text Format\n");
+    assert_eq!(
+        run(&["--formats"]).stdout,
+        b"mw    MacWrite 1 to 5\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+    );
 }

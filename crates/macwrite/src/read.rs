@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, Unit, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, mac_font as fonts};
 use docmeleon_text::{
     Block, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing, Lines, Own, Page,
     ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Position, Section, Sides, TabKind,
@@ -14,7 +14,6 @@ use docmeleon_text::{
 use crate::file::{
     Alignment, Content, File, Item, Look, Parts, Picture as Placed, Place, Ruler, STYLE_BOLD, Text, Window,
 };
-use crate::fonts;
 use crate::place::{self, Put};
 use crate::record::{ORIGIN, Paper};
 
@@ -484,7 +483,13 @@ impl Reader {
         self.document.pictures.push(Picture { kind: PictureKind::Pict, data: Arc::from(&placed.data[..]) });
         // As with letters, a dot is a point.
         let [width, height] = [width, height].map(|n| Some(Length::points(n.into())));
-        let kind = InlineKind::Picture(PlacedPicture { picture, width, height, crop: Sides::default() });
+        let kind = InlineKind::Picture(PlacedPicture {
+            picture,
+            width,
+            height,
+            crop: Sides::default(),
+            description: None,
+        });
         paragraph.inlines.push(Inline { props: paragraph.mark.clone(), ..Inline::new(kind) });
         Ok(paragraph)
     }

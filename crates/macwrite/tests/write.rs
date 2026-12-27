@@ -126,7 +126,7 @@ fn notes_come_after_their_paragraph() {
         let number = Inline::new(InlineKind::NoteNumber);
         let blocks =
             blocks(vec![Paragraph { inlines: vec![number, Inline::text(text)], ..Paragraph::default() }]);
-        Note { kind, blocks }
+        Note { kind, blocks, ..Note::default() }
     };
     let mut document = document(blocks(vec![p, paragraph("Last")]));
     document.notes = vec![note(NoteKind::Endnote, " end"), note(NoteKind::Footnote, " foot")];
@@ -184,12 +184,7 @@ fn paragraphs_with_more_than_text() {
     ];
     let picture = |n| {
         let picture = PictureId(n);
-        Inline::new(InlineKind::Picture(PlacedPicture {
-            picture,
-            width: None,
-            height: None,
-            crop: Sides::default(),
-        }))
+        Inline::new(InlineKind::Picture(PlacedPicture::new(picture)))
     };
     let inlines = vec![
         Inline::text("before"),
