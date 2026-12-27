@@ -203,14 +203,15 @@ impl<'a> Reader<'a> {
                 picture = if is_there { start_of(picture_number).min(text.len()) } else { text.len() };
             }
             let rest = &text[at..picture.max(at + 1)];
-            let is_end = |&b: &u8| matches!(b, b'\r' | b'\n' | byte::PAGE_BREAK);
-            let len = rest.iter().position(is_end).unwrap_or(rest.len());
-            let is_page = rest.get(len) == Some(&byte::PAGE_BREAK);
-            let after = match rest.get(len..) {
-                Some([b'\r', b'\n', ..]) => 2,
-                Some([_, ..]) => 1,
-                _ => 0,
+            // A line feed ends a paragraph, and the carriage return before it goes with it. One alone ends nothing.
+            let end = rest.iter().position(|&b| matches!(b, b'\n' | byte::PAGE_BREAK));
+            let is_page = end.is_some_and(|end| rest[end] == byte::PAGE_BREAK);
+            let next = end.map_or(rest.len(), |end| end + 1);
+            let len = match rest[..next] {
+                [.., b'\r', b'\n'] => next - 2,
+                _ => end.unwrap_or(next),
             };
+            let after = next - len;
             // A page break after a page break leaves a page with nothing on it.
             if len > 0 || !is_page || new_page || out.iter().all(|placed| placed.band.is_some()) {
                 let mut paragraph = self.start(ruler, &mut new_page);

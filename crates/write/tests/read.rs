@@ -68,14 +68,18 @@ fn texts(document: &Document) -> Vec<String> {
 
 #[test]
 fn lines_of_every_kind() {
-    let document = open_well(&parts(b"One\r\nTwo\tand\x0bmore\r\nThree\nFo\x1fur\rFive"));
+    let document = open_well(&parts(b"One\r\nTwo\tand\x0bmore\r\nThree\nFo\x1fur\r\nFive"));
     assert_eq!(texts(&document), ["One", "Two→and↵more", "Three", "Fo\u{ad}ur", "Five"]);
     // Where the text ends with the end of a paragraph, there is an empty one after it.
     assert_eq!(texts(&open_well(&parts(b"One\r\n"))), ["One", ""]);
     assert_eq!(texts(&open_well(&parts(b""))), [""]);
-    let (document, losses) = open(&parts(b"a\x02b"));
-    assert_eq!(texts(&document), ["ab"]);
-    assert_eq!(losses.iter().map(|l| (l.what, l.how)).collect::<Vec<_>>(), [(What::Character, How::Dropped)]);
+    // A carriage return alone ends nothing.
+    let (document, losses) = open(&parts(b"a\x02b\r\r\n"));
+    assert_eq!(texts(&document), ["ab", ""]);
+    assert_eq!(
+        losses.iter().map(|l| (l.what, l.how, l.count)).collect::<Vec<_>>(),
+        [(What::Character, How::Dropped, 2)]
+    );
 }
 
 #[test]
