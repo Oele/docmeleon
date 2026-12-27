@@ -6,9 +6,11 @@ use std::sync::Arc;
 use docmeleon_core::{Color, Error, How, Length, Rgb, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{
-    Alignment, Borders, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, Style, StyleId,
+    Alignment, Borders, Capitals, CharProps, LineSpacing, Own, ParaProps, Position, Strike, Style, StyleId,
     StyleKind, Underline,
 };
+
+use crate::{NAME, kept};
 
 use super::Reader;
 
@@ -20,6 +22,8 @@ pub(super) struct Font {
     pub(super) page: Option<u16>,
     /// Its codes stand for signs that only it knows.
     pub(super) has_signs: bool,
+    /// It is the one of the document's theme for some letters.
+    pub(super) is_of_theme: bool,
 }
 
 /// A style as the file has it.
@@ -35,6 +39,11 @@ pub(super) struct Entry {
     next: Option<i32>,
     chars: CharProps,
     paras: ParaProps,
+    /// The list that its paragraphs are items of, and the level.
+    item: [Option<i32>; 2],
+    own: Vec<Own>,
+    /// The keys of which it says something, for RTF alone.
+    says: Vec<&'static str>,
 }
 
 /// The styles with all that they come to, as RTF repeats it in the text.
@@ -52,6 +61,8 @@ pub(super) struct Flat {
     plain_paras: ParaProps,
     /// What each style says itself, if the styles say only what differs from the one they are based on.
     said: Option<Vec<(CharProps, ParaProps)>>,
+    /// What each has then of the one that it is based on, of what only RTF has.
+    inherited: Vec<Vec<Own>>,
 }
 
 impl Flat {
@@ -72,6 +83,11 @@ impl Flat {
             }
         }
         (below, unsaid)
+    }
+
+    /// What only RTF has that a paragraph in this style has without saying it.
+    pub(super) fn inherited(&self, style: Option<StyleId>) -> &[Own] {
+        style.and_then(|id| self.inherited.get(id.0 as usize)).map_or(&[], |own| &own[..])
     }
 
     /// The same of a paragraph.
@@ -118,9 +134,12 @@ impl Reader {
         if name == "f" {
             self.font = Some(number);
             self.name.clear();
-            self.fonts.insert(number, Font::default());
+            let is_of_theme = std::mem::take(&mut self.is_theme_font);
+            self.fonts.insert(number, Font { is_of_theme, ..Font::default() });
             return;
         }
+        // Such as `\fdbminor`, before the number.
+        self.is_theme_font |= name.ends_with("major") || name.ends_with("minor");
         let Some(font) = self.font.and_then(|n| self.fonts.get_mut(&n)) else { return };
         match name {
             "fcharset" if number == 2 => font.has_signs = true,
@@ -179,7 +198,14 @@ impl Reader {
         if let Some(entry) = self.entries.last_mut() {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
-            entry.name.truncate(entry.name.trim_end().len());
+            entry.own = self.state.para.own();
+            entry.item = [self.state.para.list, self.state.para.level];
+            let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING];
+            entry.says = lists.iter().map(|list| list.key).filter(|key| self.state.para.says(key)).collect();
+            if entry.chars.font.is_some() {
+                entry.says.push(kept::NAMED);
+                entry.own.push(Own { format: NAME, key: kept::NAMED, data: [].into() });
+            }
         }
         if self.entries.last().is_some_and(|entry| entry.is_other) {
             self.entries.pop();
@@ -228,17 +254,22 @@ impl Reader {
             right_to_left: Some(false),
             borders: Some(Borders::default()),
             background: Some(Color::Auto),
-            hyphenation: Some(false),
+            hyphenation: Some(self.has_hyphens),
         };
         let CharProps { font, size, language, .. } = plain_chars.clone();
         let said = CharProps { font, size, language, ..CharProps::default() };
         self.document.default_chars = self.said_chars.over(&said);
-        let said = ParaProps { widow_control: self.widow_control.then_some(true), ..ParaProps::default() };
+        let said = ParaProps {
+            widow_control: self.widow_control.then_some(true),
+            hyphenation: self.has_hyphens.then_some(true),
+            ..ParaProps::default()
+        };
+        self.said_paras.hyphenation = self.said_paras.hyphenation.filter(|_| self.has_hyphens);
         self.document.default_paras = self.said_paras.over(&said);
         let base_chars = self.document.default_chars.over(&plain_chars);
         let base_paras = self.document.default_paras.over(&plain_paras);
 
-        let entries = std::mem::take(&mut self.entries);
+        let mut entries = std::mem::take(&mut self.entries);
         self.budget.memory(entries.len() * (size_of::<Style>() + size_of::<Entry>() + 64))?;
         let key = |entry: &Entry, n: i32| (entry.kind == StyleKind::Character, n);
         let mut numbers = HashMap::new();
@@ -252,23 +283,37 @@ impl Reader {
             self.lose(What::Style, How::Approximated);
         }
 
+        let default_font = &self.document.default_chars.font;
+        for Entry { own, chars, paras, .. } in &mut entries {
+            own.retain(|own| own.key != kept::NAMED || chars.font == *default_font);
+            // Words are parted in no paragraph if the document does not say so.
+            paras.hyphenation = paras.hyphenation.filter(|_| self.has_hyphens);
+        }
+        // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
+        let is_whole = !self.generator.contains("libreoffice");
+        let inherited = if is_whole { Vec::new() } else { inherit(&mut entries, &based_on) };
+        self.budget.memory(inherited.iter().map(|own| 2 * size_of_val(&own[..])).sum())?;
+        self.settle_lists();
+        let mut items = Vec::with_capacity(entries.len());
+        for Entry { item: [list, level], kind, .. } in &entries {
+            let found = if *kind == StyleKind::Paragraph { self.item(*list, *level)? } else { None };
+            items.push(found.map(|found| found.item));
+        }
         self.document.styles = entries
             .into_iter()
             .enumerate()
             .map(|(i, entry)| Style {
                 next: id(&entry, entry.next)
                     .filter(|next| entry.kind == StyleKind::Paragraph && next.0 as usize != i),
-                name: entry.name,
+                name: entry.name.trim_end().to_owned(),
                 kind: entry.kind,
                 based_on: based_on[i],
                 chars: entry.chars,
                 paras: if entry.kind == StyleKind::Paragraph { entry.paras } else { ParaProps::default() },
-                item: None,
-                own: Vec::new(),
+                item: items[i],
+                own: if entry.kind == StyleKind::Paragraph { entry.own } else { Vec::new() },
             })
             .collect();
-        // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
-        let is_whole = !self.generator.contains("libreoffice");
         let full = if is_whole { None } else { Some(self.document.styles_in_full(&mut self.budget)?) };
         let mut flat = Flat {
             numbers,
@@ -279,6 +324,7 @@ impl Reader {
             plain_chars,
             plain_paras,
             said: None,
+            inherited,
         };
         for (i, style) in self.document.styles.iter().enumerate() {
             let (chars, paras) =
@@ -314,6 +360,25 @@ impl Reader {
         self.flat = Some(flat);
         Ok(())
     }
+}
+
+/// Gives each style what only RTF has of the one that it is based on, if it says nothing of that itself. What each got.
+fn inherit(entries: &mut [Entry], based_on: &[Option<StyleId>]) -> Vec<Vec<Own>> {
+    let mut inherited = vec![None; entries.len()];
+    for start in 0..entries.len() {
+        // From here down to one that has it all, and back.
+        let below = |&at: &usize| based_on[at].map(|id| id.0 as usize);
+        let line: Vec<usize> =
+            std::iter::successors(Some(start), below).take_while(|&at| inherited[at].is_none()).collect();
+        for at in line.into_iter().rev() {
+            let base = below(&at).map_or(&[][..], |base| &entries[base].own);
+            let says = |own: &&Own| entries[at].says.contains(&own.key);
+            let own: Vec<Own> = base.iter().filter(|own| !says(own)).cloned().collect();
+            entries[at].own.extend_from_slice(&own);
+            inherited[at] = Some(own);
+        }
+    }
+    inherited.into_iter().flatten().collect()
 }
 
 /// Lets no style be based on itself, not by way of others either. How many circles there were.

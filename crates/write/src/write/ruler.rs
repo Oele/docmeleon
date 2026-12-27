@@ -56,30 +56,29 @@ impl<'a> Writer<'a> {
             stops.extend(stop);
         }
         if tabs > 0 {
-            let last = props.tabs.iter().flatten().map(|tab| tab.position).max();
-            // For a first line that hangs out other programs have a stop at the left edge. One that is nearly there will do.
-            let edge = (first < Length::ZERO).then_some(left);
-            let is_near = |a: Length, b: Length| (a - b).in_units(Unit::TWIP).unsigned_abs() < 72;
-            let edge =
-                edge.filter(|&edge| !props.tabs.iter().flatten().any(|tab| is_near(tab.position, edge)));
-            let each = self.document.default_tab.filter(|&each| each > Length::ZERO && each != EACH_STOP);
-            // After the last one Write has a stop every half inch by itself.
-            let is_there = |edge: Length| {
-                let edge = self.past_left(edge);
-                edge.smallest() % EACH_STOP.smallest() == 0
-                    && last.is_none_or(|last| self.past_left(last) < edge)
+            let last = stops.iter().map(|stop| stop.at).max();
+            let each = self
+                .document
+                .default_tab
+                .filter(|&each| each > Length::ZERO && each != Length::twips(EACH_STOP.into()));
+            // For a first line that hangs out other programs have a stop at the left edge. One that is nearly there will do, and so
+            // will those that Write has by itself after the last one.
+            let edge = if first < Length::ZERO { self.stop(left) } else { None };
+            let is_near = |edge: u16| stops.iter().any(|stop| stop.at.abs_diff(edge) < 72);
+            let is_there = |edge: u16| {
+                each.is_none() && edge.is_multiple_of(EACH_STOP) && last.is_none_or(|last| last < edge)
             };
-            let edge = edge.filter(|&edge| each.is_some() || !is_there(edge));
-            let mut more: Vec<Length> = edge.into_iter().collect();
+            let mut more: Vec<u16> =
+                edge.into_iter().filter(|&edge| !is_near(edge) && !is_there(edge)).collect();
             if let Some(each) = each {
+                let last = props.tabs.iter().flatten().map(|tab| tab.position).max();
                 let last = last.unwrap_or(left + first).max(left + first);
                 let next = (last.smallest().max(0) / each.smallest() + 1) * each.smallest();
+                let right = self.page.width - self.page.margins.right - self.page.margins.left;
                 let next = (0..tabs as i64).map(|n| Length::from_smallest(next + n * each.smallest()));
-                more.extend(next.filter(|&at| Some(at) != edge));
+                more.extend(next.filter(|&at| at < right).filter_map(|at| self.stop(at)));
             }
-            let right = self.page.width - self.page.margins.right - self.page.margins.left;
-            let more = more.into_iter().filter(|&at| at < right).filter_map(|at| self.stop(at));
-            let more: Vec<u16> = more.take(tabs.min(MOST_STOPS - stops.len())).collect();
+            more.truncate(tabs.min(MOST_STOPS - stops.len()));
             stops.extend(more.into_iter().map(|at| Stop { at, is_decimal: false }));
         }
         stops.sort_by_key(|stop| stop.at);

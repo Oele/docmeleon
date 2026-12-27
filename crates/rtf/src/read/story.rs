@@ -2,12 +2,19 @@
 
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
-    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Paragraph,
-    Row, RowHeight, Sides, StyleId, Table, VerticalAlign,
+    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Label, Own,
+    Paragraph, Position, Row, RowHeight, Sides, StyleId, Symbol, Table, VerticalAlign,
 };
 
-use super::Reader;
-use super::properties::Chars;
+use docmeleon_packing::charset;
+
+use super::list::Counts;
+use super::properties::{Chars, Fonts};
+use super::{Dest, Reader};
+use crate::kept::NAMED;
+
+/// No mark of a note has more characters.
+const MOST_MARK: usize = 20;
 
 /// A text while it is read: the main text, a header, a note, or what is in a text box.
 #[derive(Default)]
@@ -17,6 +24,11 @@ pub(super) struct Story {
     levels: Vec<Level>,
     /// What is in the paragraph so far.
     pieces: Vec<Piece>,
+    /// What stands before it as an item of a list. While that is read, the pieces are of it, and what was before them waits.
+    label: Option<Vec<Piece>>,
+    before_label: Option<Vec<Piece>>,
+    /// How far the lists have come in it.
+    pub(super) counts: Counts,
     /// The fields that are open.
     pub(super) frames: Vec<Frame>,
     /// What comes after the paragraph: the text of boxes that hang on it.
@@ -45,6 +57,18 @@ struct Piece {
     kind: PieceKind,
 }
 
+impl Piece {
+    fn is_bookmark(&self) -> bool {
+        matches!(self.kind, PieceKind::Inline(InlineKind::Bookmark(_)))
+    }
+}
+
+/// Whether this is a paragraph with nothing in it that shows.
+pub(super) fn is_blank(block: &Block) -> bool {
+    let is_bookmark = |inline: &Inline| matches!(inline.kind, InlineKind::Bookmark(_));
+    matches!(block, Block::Paragraph(p) if p.inlines.iter().all(is_bookmark) && p.typed_label().is_empty())
+}
+
 enum PieceKind {
     Inline(InlineKind),
     Field(FieldKind, Vec<Piece>),
@@ -54,6 +78,8 @@ enum PieceKind {
 #[derive(Default)]
 pub(super) struct Frame {
     pub(super) instruction: String,
+    /// How the instruction looks: programs show a result so that is not in the file.
+    pub(super) looks: Option<Chars>,
     /// What the paragraph had before the field's result.
     outer: Option<Vec<Piece>>,
     result: Vec<Piece>,
@@ -70,11 +96,16 @@ pub(super) struct RowProps {
     pub(super) alignment: Alignment,
     pub(super) left: Length,
     pub(super) height: RowHeight,
+    /// Half the room between cells, which is how Word 97 says the padding.
+    pub(super) gap: Length,
     pub(super) padding: Length,
+    pub(super) has_padding: bool,
     pub(super) heading: bool,
     pub(super) keep_together: bool,
     /// It has lines of its own, which hold for cells without any.
     pub(super) has_borders: bool,
+    /// The table has a place of its own, with the text around it.
+    pub(super) has_place: bool,
 }
 
 /// What a file says of a cell.
@@ -90,9 +121,12 @@ pub(super) struct CellProps {
 }
 
 impl Story {
-    /// Whether the paragraph has anything in it.
+    /// Whether the paragraph has anything in it. A place with a name can wait for the next one.
     pub(super) fn has_text(&self) -> bool {
-        !self.pieces.is_empty() || self.reference.is_some() || !self.after.is_empty()
+        self.label.is_some()
+            || !self.pieces.iter().all(Piece::is_bookmark)
+            || self.reference.is_some()
+            || !self.after.is_empty()
     }
 
     /// Whether no paragraph or table has ended or begun.
@@ -130,6 +164,142 @@ impl Story {
         self.put(InlineKind::Text(text.to_owned()), chars.clone()) + text.len()
     }
 
+    /// The label of the paragraph starts, unless there is text or a label already.
+    pub(super) fn start_label(&mut self) -> bool {
+        let can = !self.has_text() && self.frames.is_empty() && self.before_label.is_none();
+        if can {
+            self.before_label = Some(std::mem::take(&mut self.pieces));
+        }
+        can
+    }
+
+    pub(super) fn end_label(&mut self) {
+        // Its paragraph may have ended before it.
+        if let Some(before) = self.before_label.take() {
+            self.label = Some(std::mem::replace(&mut self.pieces, before));
+        }
+    }
+
+    /// Puts places with a name that no paragraph follows at the end of the last one.
+    pub(super) fn settle_bookmarks(&mut self) {
+        let mut blocks = std::mem::take(&mut self.blocks);
+        self.settle_bookmarks_in(&mut blocks);
+        self.blocks = blocks;
+    }
+
+    pub(super) fn settle_bookmarks_in(&mut self, mut blocks: &mut Vec<Block>) {
+        if self.pieces.is_empty() || !self.pieces.iter().all(Piece::is_bookmark) {
+            return;
+        }
+        loop {
+            match blocks.last_mut() {
+                Some(Block::Paragraph(p)) => {
+                    let kinds = self.pieces.drain(..).filter_map(|piece| match piece.kind {
+                        PieceKind::Inline(kind) => Some(kind),
+                        PieceKind::Field(..) => None,
+                    });
+                    return p.inlines.extend(kinds.map(Inline::new));
+                }
+                Some(Block::Table(table)) => {
+                    let Some(cell) = table.rows.last_mut().and_then(|row| row.cells.last_mut()) else {
+                        return;
+                    };
+                    blocks = &mut cell.blocks;
+                }
+                None => return,
+            }
+        }
+    }
+
+    /// Takes the mark of the note that was put last out of the text before it: all that is `typed` in the group that the note is
+    /// in, if that looks like one, or the last word before the note, if that stands at the start of the note as well or is
+    /// raised. If there is none it is empty, and the text stays as it is.
+    pub(super) fn take_mark(&mut self, typed: usize, note: &[Block]) -> String {
+        let [.., Piece { kind: PieceKind::Inline(InlineKind::Text(before)), chars }, note_piece] =
+            &mut self.pieces[..]
+        else {
+            return String::new();
+        };
+        let is_raised = match chars.props.position {
+            Some(Position::Super) => true,
+            Some(Position::Raised(by)) => by > Length::ZERO,
+            _ => false,
+        };
+        let first = match note.first() {
+            Some(Block::Paragraph(p)) => p.inlines.iter().find_map(|inline| match &inline.kind {
+                InlineKind::Text(text) if !text.trim().is_empty() => Some(text.trim_start()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let is_repeated = |mark: &str| first.is_some_and(|first| first.starts_with(mark));
+        // Text that stands by itself with the note, such as `a)` or `[1]`, but not a word.
+        let group =
+            before.len().checked_sub(typed).filter(|&at| at < before.len() && before.is_char_boundary(at));
+        let is_mark = |at: &usize| {
+            let mark = &before[*at..];
+            let count = mark.chars().count();
+            let is_short = count == 1 || (count <= 5 && !mark.chars().all(char::is_alphabetic));
+            if is_raised { count <= MOST_MARK } else { is_short && !mark.contains(char::is_whitespace) }
+        };
+        let is_word = |at: &usize| is_mark(at) && !before[*at..].contains(char::is_whitespace);
+        // No mark is longer.
+        let ends = before
+            .char_indices()
+            .rev()
+            .map_while(|(at, c)| (!c.is_whitespace()).then_some(at))
+            .take(MOST_MARK);
+        let repeated = ends.clone().filter(|&at| is_repeated(&before[at..])).last();
+        let last = || ends.last().filter(|_| is_raised);
+        let at = group.filter(is_word).or(repeated).or(group.filter(is_mark)).or_else(last);
+        let Some(at) = at else { return String::new() };
+        note_piece.chars = chars.clone();
+        let mark = before.split_off(at);
+        if before.is_empty() {
+            self.pieces.remove(self.pieces.len() - 2);
+        }
+        mark
+    }
+
+    /// Takes a number that is typed before the note that was put last, and at the start of what is in that note, for
+    /// numbers that the program gives. Whether both are there.
+    pub(super) fn take_number(&mut self, number: &str, note: &mut [Block]) -> bool {
+        let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        let [.., Piece { kind: PieceKind::Inline(InlineKind::Text(before)), chars }, mark] =
+            &mut self.pieces[..]
+        else {
+            return false;
+        };
+        let Some(Block::Paragraph(Paragraph { inlines, .. })) = note.first_mut() else { return false };
+        // Some have a tab or spaces before it.
+        let is_empty = |inline: &Inline| match &inline.kind {
+            InlineKind::Tab => true,
+            InlineKind::Text(text) => text.trim().is_empty(),
+            _ => false,
+        };
+        let Some(at) = inlines.iter().position(|inline| !is_empty(inline)) else { return false };
+        let InlineKind::Text(text) = &inlines[at].kind else { return false };
+        let (spaces, text) = text.split_at(text.len() - text.trim_start().len());
+        let (Some(start), Some(rest)) = (before.strip_suffix(number), text.strip_prefix(number)) else {
+            return false;
+        };
+        if is_digit(start.chars().next_back()) || is_digit(rest.chars().next()) {
+            return false;
+        }
+        let parts =
+            [InlineKind::Text(spaces.to_owned()), InlineKind::NoteNumber, InlineKind::Text(rest.to_owned())];
+        mark.chars = chars.clone();
+        before.truncate(start.len());
+        if before.is_empty() {
+            self.pieces.remove(self.pieces.len() - 2);
+        }
+        let whole = inlines.remove(at);
+        let has_text = |kind: &InlineKind| !matches!(kind, InlineKind::Text(text) if text.is_empty());
+        let parts = parts.into_iter().filter(has_text).map(|kind| Inline { kind, ..whole.clone() });
+        inlines.splice(at..at, parts);
+        true
+    }
+
     /// Adds something else to it.
     pub(super) fn put(&mut self, kind: InlineKind, chars: Chars) -> usize {
         self.pieces.push(Piece { chars, kind: PieceKind::Inline(kind) });
@@ -156,36 +326,6 @@ impl Story {
     }
 }
 
-/// What a field shows, by its instruction.
-fn kind_of(instruction: &str) -> FieldKind {
-    let instruction = instruction.trim();
-    let (name, rest) = instruction.split_once(char::is_whitespace).unwrap_or((instruction, ""));
-    // This says that a new result looks like the old one.
-    let rest = rest.replace("\\* MERGEFORMAT", "");
-    let rest = rest.trim();
-    let is = |own: &str| name.eq_ignore_ascii_case(own);
-    let quoted = |text: &str| text.strip_prefix('"').and_then(|t| t.strip_suffix('"')).map(str::to_owned);
-    if is("HYPERLINK") {
-        let anchor = rest.strip_prefix("\\l ").and_then(|rest| quoted(rest.trim()));
-        let anchor = anchor.filter(|to| !to.contains('"')).map(|to| format!("#{to}"));
-        if let Some(to) =
-            anchor.or_else(|| quoted(rest).filter(|to| !to.contains('"') && !to.starts_with('#')))
-        {
-            return FieldKind::Link(to);
-        }
-    }
-    match () {
-        () if !rest.is_empty() => {}
-        () if is("PAGE") => return FieldKind::PageNumber,
-        () if is("NUMPAGES") => return FieldKind::PageCount,
-        () if is("SECTION") => return FieldKind::SectionNumber,
-        () if is("DATE") => return FieldKind::Date,
-        () if is("TIME") => return FieldKind::Time,
-        () => {}
-    }
-    FieldKind::Word(instruction.to_owned())
-}
-
 impl Reader {
     // Fields.
 
@@ -209,17 +349,61 @@ impl Reader {
 
     pub(super) fn end_field(&mut self) -> Result<(), Error> {
         // A `\chftn` at its end stands in its result.
-        let Some(frame) = self.story().frames.pop() else { return Ok(()) };
+        let Some(mut frame) = self.story().frames.pop() else { return Ok(()) };
         if frame.is_broken {
             self.lose(What::Field, How::Replaced);
             return Ok(());
         }
         self.settle_reference()?;
         self.budget.memory(size_of::<Piece>() + size_of::<Inline>())?;
-        let kind = PieceKind::Field(kind_of(&frame.instruction), frame.result);
-        let chars = self.state.chars.clone();
+        let looks = frame.looks.filter(|_| frame.result.is_empty());
+        let chars = looks.unwrap_or_else(|| self.chars_of(""));
+        // It was taken out with the text around it.
+        if chars.is_deleted && frame.result.is_empty() {
+            self.lose(What::Revision, How::Dropped);
+            return Ok(());
+        }
+        // Word gives these no result, and shows the character.
+        if frame.result.is_empty()
+            && let Some(symbol) = Symbol::of(&frame.instruction)
+        {
+            let outer = std::mem::take(&mut self.story().pieces);
+            self.put_symbol(symbol, chars.clone())?;
+            frame.result = std::mem::replace(&mut self.story().pieces, outer);
+        }
+        let kind = PieceKind::Field(FieldKind::of_word(&frame.instruction), frame.result);
         self.story().pieces.push(Piece { chars, kind });
         Ok(())
+    }
+
+    /// Puts the character of a `SYMBOL` field in the text. The state is that of the field's group, which ends.
+    fn put_symbol(&mut self, symbol: Symbol, looks: Chars) -> Result<(), Error> {
+        (self.state.fonts, self.state.chars) = (Fonts::default(), looks);
+        if let Some(name) = &symbol.font {
+            self.budget.work(self.fonts.len())?;
+            let named = self.fonts.iter().filter(|(_, font)| font.name.eq_ignore_ascii_case(name));
+            // It may be there twice, for letters and for signs.
+            match named.map(|(&number, font)| (!font.has_signs, number)).min().map(|(_, number)| number) {
+                Some(number) => {
+                    self.state.chars.font = Some(number);
+                    self.state.chars.props.font = self.font_name(number);
+                }
+                None => self.lose(What::Font, How::Dropped),
+            }
+        }
+        if symbol.size.is_some() {
+            self.state.chars.props.size = symbol.size;
+        }
+        if symbol.is_unicode {
+            let c = char::from_u32(symbol.code).filter(|c| !c.is_control());
+            if c.is_none() {
+                self.lose(What::Character, How::Replaced);
+            }
+            return self.put_text(c.unwrap_or(charset::UNKNOWN).encode_utf8(&mut [0; 4]));
+        }
+        self.state.dest = Dest::Text;
+        self.bytes.push(symbol.code as u8);
+        self.flush()
     }
 
     // Paragraphs.
@@ -230,6 +414,7 @@ impl Reader {
         self.settle_reference()?;
         self.settle_styles()?;
         self.story().break_fields();
+        self.story().end_label();
         let depth = match depth {
             Some(depth) => depth,
             None if self.state.para.in_table => self.state.para.nesting.max(1),
@@ -249,9 +434,16 @@ impl Reader {
     fn paragraph(&mut self, pieces: Vec<Piece>) -> Result<Paragraph, Error> {
         let number = self.state.para.style;
         let style = self.style_of(number, false);
-        let own = self.state.para.props();
-        self.budget.memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()))?;
-        let mark = self.state.chars.props.clone();
+        let mut own = self.state.para.props();
+        own.hyphenation = own.hyphenation.filter(|_| self.has_hyphens);
+        let mut kept = self.state.para.own();
+        let flat = self.flat.as_ref().expect("made before the first paragraph");
+        let is_unsaid = |own: &&Own| own.key != NAMED && !self.state.para.says(own.key);
+        kept.extend(flat.inherited(style).iter().filter(is_unsaid).cloned());
+        let size = size_of_val(&kept[..]) + kept.iter().map(|own| own.data.len()).sum::<usize>();
+        self.budget
+            .memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()) + size)?;
+        let mark = self.chars_of("").props;
         let flat = self.flat.as_ref().expect("made before the first paragraph");
         let (below, unsaid) = flat.paras(style);
         // They were copied, for every paragraph again.
@@ -259,8 +451,17 @@ impl Reader {
         let props = own.beyond(&below, &unsaid);
         let (below, unsaid) = flat.chars(None, style);
         let mark = mark.beyond(&below, &unsaid);
-        let inlines = self.inlines(pieces, style, &(below, unsaid));
-        Ok(Paragraph { style, props, inlines, mark, ..Paragraph::default() })
+        let plain = (below, unsaid);
+        let inlines = self.inlines(pieces, style, &plain);
+        let label = self.story().label.take();
+        let found = self.item(self.state.para.list, self.state.para.level)?;
+        let item = found.map(|found| self.count(found));
+        if label.is_some() && item.is_none() {
+            self.lose(What::List, How::Replaced);
+        }
+        let label = (label.is_some() || item.is_some())
+            .then(|| Label { inlines: self.inlines(label.unwrap_or_default(), style, &plain), item });
+        Ok(Paragraph { style, props, label, inlines, mark, own: kept })
     }
 
     /// What of these pieces is not said by the paragraph's style, in which characters stand as `plain` says.
@@ -278,6 +479,11 @@ impl Reader {
             let (below, unsaid) = own.as_ref().unwrap_or(plain);
             let props = piece.chars.props.beyond(below, unsaid);
             let kind = match piece.kind {
+                // It has no looks.
+                PieceKind::Inline(kind @ InlineKind::Bookmark(_)) => {
+                    inlines.push(Inline::new(kind));
+                    continue;
+                }
                 PieceKind::Inline(kind) => kind,
                 // Fields are no deeper in each other than groups may be.
                 PieceKind::Field(kind, result) => {
@@ -368,6 +574,9 @@ impl Reader {
         if props.has_borders && props.cells.iter().all(|cell| cell.borders == Sides::default()) {
             self.lose(What::Table, How::Approximated);
         }
+        if props.has_place {
+            self.lose(What::Table, How::Dropped);
+        }
         let mut cells: Vec<Cell> = Vec::with_capacity(count);
         let (mut left, mut texts) = (props.left, texts.into_iter());
         for i in 0..count {
@@ -380,7 +589,6 @@ impl Reader {
                 Some(cell) => {
                     cell.width = cell.width + width;
                     cell.borders.right = own.borders.right;
-                    let is_blank = |b: &Block| matches!(b, Block::Paragraph(p) if p.inlines.is_empty());
                     if !blocks.iter().all(is_blank) {
                         cell.blocks.extend(blocks);
                     }
@@ -400,7 +608,7 @@ impl Reader {
             alignment: props.alignment,
             left: props.left,
             height: props.height,
-            padding: props.padding,
+            padding: if props.has_padding { props.padding } else { props.gap },
             heading: props.heading,
             keep_together: props.keep_together,
         };
@@ -408,26 +616,5 @@ impl Reader {
             level.rows.push(row);
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fields_by_their_instruction() {
-        for (instruction, kind) in [
-            (" PAGE ", FieldKind::PageNumber),
-            ("page  \\* MERGEFORMAT", FieldKind::PageNumber),
-            ("NUMPAGES", FieldKind::PageCount),
-            ("HYPERLINK \"http://a.b/c?d\"", FieldKind::Link("http://a.b/c?d".into())),
-            ("HYPERLINK \\l \"here\"", FieldKind::Link("#here".into())),
-            ("DATE \\@ \"d MMM\"", FieldKind::Word("DATE \\@ \"d MMM\"".into())),
-            ("HYPERLINK \"a\" \\o \"b\"", FieldKind::Word("HYPERLINK \"a\" \\o \"b\"".into())),
-            ("", FieldKind::Word(String::new())),
-        ] {
-            assert_eq!(kind_of(instruction), kind, "{instruction}");
-        }
     }
 }

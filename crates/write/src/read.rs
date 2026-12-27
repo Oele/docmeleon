@@ -119,6 +119,12 @@ impl<'a> Reader<'a> {
         let mut bands: [Vec<Placed>; 2] = Default::default();
         for placed in self.paragraphs()? {
             match placed.band {
+                // They come before the text. Some programs put those of a next section among it, which Write does not know.
+                Some(_) if !section.blocks.is_empty() => {
+                    if !placed.paragraph.is_empty() {
+                        self.losses.add(What::Header, How::Dropped, Where::Document);
+                    }
+                }
                 Some(band) => bands[usize::from(band.is_footer)].push(placed),
                 None => section.blocks.push(Block::Paragraph(placed.paragraph)),
             }
@@ -186,6 +192,9 @@ impl<'a> Reader<'a> {
                 let mut paragraph = self.start(ruler, &mut new_page);
                 paragraph.mark = self.chars_at(end - 1);
                 if let Some((left, inline)) = inline {
+                    // Where it is by its alignment, the file says how far that was from the left before it was scaled.
+                    let is_moved = matches!(ruler.alignment, Alignment::Left | Alignment::Justify);
+                    let left = if is_moved { left } else { Length::ZERO };
                     let left = left + paragraph.props.left.unwrap_or_default();
                     paragraph.props.left = Some(left).filter(|&left| left != Length::ZERO);
                     paragraph.inlines.push(Inline { props: paragraph.mark.clone(), ..inline });

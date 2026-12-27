@@ -8,7 +8,11 @@ use super::{EndWith, Writer, twips};
 impl Writer<'_> {
     /// Writes a table that is the so-manieth in another.
     pub(super) fn table(&mut self, table: &Table, depth: usize) -> Result<(), Error> {
+        let right_of = |row: &Row| row.cells.iter().fold(row.left, |right, cell| right + cell.width);
+        let left = table.rows.iter().map(|row| row.left).min().unwrap_or_default();
+        let right = table.rows.iter().map(right_of).max().unwrap_or_default();
         for row in &table.rows {
+            let room = [twips(row.left - left), twips(right - right_of(row))];
             if row.cells.is_empty() {
                 self.lose(What::Table, How::Dropped);
                 continue;
@@ -17,7 +21,7 @@ impl Writer<'_> {
             self.budget.work(row.cells.len())?;
             // Of a table in a table the properties come after its cells, where old programs do not see them.
             if depth == 1 {
-                self.row(row);
+                self.row(row, room);
             }
             for cell in &row.cells {
                 self.blocks(&cell.blocks, EndWith::Cell, depth)?;
@@ -28,7 +32,7 @@ impl Writer<'_> {
                 self.out.open();
                 self.out.star();
                 self.out.word("nesttableprops");
-                self.row(row);
+                self.row(row, room);
                 self.out.word("nestrow");
                 self.out.close();
             }
@@ -37,7 +41,8 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn row(&mut self, row: &Row) {
+    /// What is said of a row, with the room at its left and right that other rows of the table take.
+    fn row(&mut self, row: &Row, room: [i32; 2]) {
         self.out.word("trowd");
         self.out.number("trgaph", twips(row.padding));
         self.out.number("trleft", twips(row.left));
@@ -56,6 +61,15 @@ impl Writer<'_> {
         }
         if row.keep_together {
             self.out.word("trkeep");
+        }
+        // Without it LibreOffice 26.2 forgets how the text of the last cell looks if another row goes on further.
+        for (units, width, room) in
+            [("trftsWidthB", "trwWidthB", room[0]), ("trftsWidthA", "trwWidthA", room[1])]
+        {
+            if room > 0 {
+                self.out.number(units, 3);
+                self.out.number(width, room);
+            }
         }
         let mut right: Length = row.left;
         for cell in &row.cells {
@@ -90,7 +104,7 @@ impl Writer<'_> {
         self.out.line();
     }
 
-    fn border(&mut self, word: &str, border: Border) {
+    pub(super) fn border(&mut self, word: &str, border: Border) {
         self.out.word(word);
         self.out.word(match border.kind {
             BorderKind::Double => "brdrdb",

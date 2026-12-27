@@ -202,6 +202,16 @@ fn headers_and_footers() {
         (named(&["Head", "More"]), named(&["Head"]))
     );
     assert_eq!((all(&section.footers.other), all(&section.footers.first)), (named(&["Page №"]), None));
+    // Another header among the text is of a section that Write does not have.
+    parts.rulers.rotate_right(1);
+    let ends = [6, 12, 20, 26];
+    parts.rulers.iter_mut().zip(ends).for_each(|(ruler, end)| ruler.0 = end);
+    let (other, losses) = open(&parts);
+    assert_eq!((texts(&other), &other.sections[0].headers.other), (vec!["Head".to_owned()], &None));
+    assert_eq!(
+        losses.iter().map(|l| (l.what, l.how, l.count)).collect::<Vec<_>>(),
+        [(What::Header, How::Dropped, 3)]
+    );
     // Their edges are said from those of the paper.
     let header = paragraphs(section.headers.other.as_ref().unwrap());
     assert_eq!([header[0].props.left, header[1].props.left], [None, Some(twips(200))]);
@@ -266,6 +276,15 @@ fn metafiles_and_bitmaps() {
     // Without a size in twips the one in hundredths of a millimetre counts.
     let (document, _) = with_picture(&picture(8, &[(1, 2540), (2, 1270)], b"\x01\0\x09\0"));
     assert_eq!(placed(&document).2, [Some(twips(1440)), Some(twips(720))]);
+
+    // One in the middle is there by its alignment, and not by how far it is said to be from the left.
+    let mut parts = parts(b"");
+    let data = picture(0x88, &[(4, 200), (5, 1440), (6, 720)], b"\x01\0\x09\0");
+    parts.looks = vec![(data.len(), Look::default())];
+    parts.rulers =
+        vec![(data.len(), Ruler { is_picture: true, alignment: Along::Center, ..Ruler::default() })];
+    parts.text = data.into();
+    assert_eq!(body(&open_well(&parts))[0].props.left, None);
 
     // A bitmap of nine by two dots in black and white.
     let bitmap = [(9, 9), (10, 2), (11, 2), (12, 0x0101)];

@@ -20,7 +20,13 @@ pub(super) struct PictureBuild {
     /// In percent.
     scale: [Option<i32>; 2],
     crop: Sides<i32>,
+    /// The property that is read, by its name.
+    prop: String,
+    description: Option<String>,
 }
+
+/// The property that says what is to be seen in a picture.
+pub(crate) const DESCRIPTION: &str = "wzDescription";
 
 impl PictureBuild {
     pub(super) fn digits(&mut self, text: &[u8]) {
@@ -29,6 +35,24 @@ impl PictureBuild {
                 Some(first) => self.data.push(first << 4 | d as u8),
                 None => self.digit = Some(d as u8),
             }
+        }
+    }
+
+    /// The name of a property comes, or what it is.
+    pub(super) fn start_prop(&mut self, is_name: bool) {
+        if is_name {
+            self.prop.clear();
+        } else if self.prop == DESCRIPTION {
+            self.description = Some(String::new());
+        }
+    }
+
+    pub(super) fn prop(&mut self, is_name: bool, text: &str) {
+        let text = text.chars().filter(|c| !c.is_control());
+        if is_name {
+            self.prop.extend(text);
+        } else if let Some(description) = self.description.as_mut().filter(|_| self.prop == DESCRIPTION) {
+            description.extend(text);
         }
     }
 
@@ -43,8 +67,8 @@ impl PictureBuild {
             "dibitmap" => self.kind = Some(PictureKind::Dib),
             "picw" => self.size[0] = n,
             "pich" => self.size[1] = n,
-            "picwgoal" => self.goal[0] = n,
-            "pichgoal" => self.goal[1] = n,
+            "picwgoal" | "picwGoal" => self.goal[0] = n,
+            "pichgoal" | "pichGoal" => self.goal[1] = n,
             "picscalex" => self.scale[0] = n,
             "picscaley" => self.scale[1] = n,
             "piccropt" => self.crop.top = number,
@@ -71,8 +95,11 @@ impl PictureBuild {
             n => 10 * i64::from(n.filter(|&n| n > 0).unwrap_or(100)),
         };
         let ends = ends.map(|end| Length::twips(end.into()));
-        // In whole twips, as the file has all its lengths.
-        let scaled = |length: Length| Length::twips(length.scaled(thousandths, 1000).in_units(Unit::TWIP));
+        // In whole twips, as the file has all its lengths, and so that twice the sum of three still fits when it is written.
+        const MOST: i64 = i32::MAX as i64 / 8;
+        let scaled = |length: Length| {
+            Length::twips(length.scaled(thousandths, 1000).in_units(Unit::TWIP).clamp(-MOST, MOST))
+        };
         let shown = whole.map(|whole| scaled(whole - ends[0] - ends[1]));
         (shown.filter(|&shown| shown > Length::ZERO), ends.map(scaled))
     }
@@ -95,16 +122,11 @@ impl Reader {
             self.lose(What::Picture, How::Approximated);
         }
         let data = std::mem::take(&mut build.data);
+        let description = build.description.filter(|text| !text.is_empty()).map(Arc::from);
         self.budget.memory(data.len() + size_of::<Picture>())?;
         let picture = PictureId(self.document.pictures.len() as u32);
         self.document.pictures.push(Picture { kind, data: Arc::from(data) });
         let crop = Sides { top, right, bottom, left };
-        self.put_inline(InlineKind::Picture(PlacedPicture {
-            picture,
-            width,
-            height,
-            crop,
-            description: None,
-        }))
+        self.put_inline(InlineKind::Picture(PlacedPicture { picture, width, height, crop, description }))
     }
 }

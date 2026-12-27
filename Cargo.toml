@@ -15,6 +15,7 @@ docmeleon-core = { path = "crates/core" }
 docmeleon-docx = { path = "crates/docx" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-writenow = { path = "crates/writenow" }
+docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-testing = { path = "crates/testing" }

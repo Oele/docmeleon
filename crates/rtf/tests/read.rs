@@ -30,6 +30,8 @@ fn inline(inline: &Inline, out: &mut String) {
             field.result.iter().for_each(|i| self::inline(i, out));
             out.push('>');
         }
+        InlineKind::Bookmark(Bookmark::Start(name)) => out.push_str(&format!("‹{name}")),
+        InlineKind::Bookmark(Bookmark::End(name)) => out.push_str(&format!("{name}›")),
         _ => out.push('?'),
     }
 }
@@ -40,6 +42,7 @@ fn text(blocks: &[Block]) -> String {
     for block in blocks {
         match block {
             Block::Paragraph(p) => {
+                p.typed_label().iter().for_each(|i| inline(i, &mut out));
                 p.inlines.iter().for_each(|i| inline(i, &mut out));
                 out.push('¶');
             }
@@ -77,7 +80,7 @@ fn text_and_paragraphs() {
         (br"{\rtf1 a\sect}", "a¶"),
         (br"{\rtf1 a\page b\column c}", "a⤓b⤓c¶"),
         (br"{\rtf1 \emdash\endash\bullet\lquote\rquote\ldblquote\rdblquote}", "—–•‘’“”¶"),
-        (br"{\rtf1 a{\*\bkmkend x}b} what follows", "ab¶"),
+        (br"{\rtf1 a{\*\bkmkend x}b} what follows", "ax›b¶"),
     ] {
         assert_eq!(body(&read(rtf)), expected, "{}", rtf.escape_ascii());
     }
@@ -281,6 +284,16 @@ fn pictures_and_drawings() {
     assert_eq!((placed.width, placed.height), (Some(Length::twips(100)), Some(Length::twips(100))));
     assert_eq!(what, [(What::Picture, How::Approximated)]);
 
+    // Too large to be written again as it is.
+    let document = read(br"{\rtf1{\pict\pngblip\piccropt2000000000\picscaley200 00}}");
+    let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };
+    assert_eq!(placed.crop.top, Length::twips((i32::MAX / 8).into()));
+
+    // Some program writes these with a capital.
+    let document = read(br"{\rtf1{\pict\wmetafile1\picw366\pich47\picwGoal5490\pichGoal705 01}}");
+    let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };
+    assert_eq!((placed.width, placed.height), (Some(Length::twips(5490)), Some(Length::twips(705))));
+
     let binary = read(b"{\\rtf1{\\pict\\jpegblip\\bin4 }{\\\\}b}");
     assert_eq!((&binary.pictures[0].data[..], body(&binary).as_str()), (&b"}{\\\\"[..], "▣b¶"));
 
@@ -294,23 +307,61 @@ fn pictures_and_drawings() {
 #[test]
 fn what_has_no_place_is_told() {
     let (what, document) = lost(
-        br"{\rtf1{\listtext 1.\tab}a{\*\bkmkstart x}{\deleted gone}{\*\annotation c}{\embo d}{\*\something new}\brdrb\brdrs\brdrw10 e}",
+        br"{\rtf1{\listtext 1.\tab}a{\*\bkmkstart x}{\deleted gone}{\*\annotation c}{\embo d}{\*\something new}\qd\brdrb\brdrs\brdrw10 e}",
     );
-    assert_eq!(body(&document), "1.→ade¶");
+    assert_eq!(body(&document), "1.→a‹xde¶");
     use How::*;
     let mut expected = vec![
         (What::List, Replaced),
-        (What::Bookmark, Dropped),
         (What::Revision, Dropped),
         (What::Comment, Dropped),
         (What::CharacterFormat, Dropped),
         (What::Unknown, Dropped),
-        (What::ParagraphFormat, Dropped),
+        (What::ParagraphFormat, Approximated),
     ];
     let mut what = what;
     what.sort();
     expected.sort();
     assert_eq!(what, expected);
+}
+
+/// The specification does not say which counts: here the first that has text.
+#[test]
+fn two_headers_of_a_kind() {
+    for (first, second, is, lost_) in
+        [("", r"\pard b\par", "b¶", false), (r"\pard a\par", r"\par", "a¶", false), ("a", "b", "a¶", true)]
+    {
+        let rtf = format!(r"{{\rtf1{{\header {first}}}{{\header {second}}}c}}");
+        let (losses, document) = lost(rtf.as_bytes());
+        assert_eq!(document.sections[0].headers.other.as_deref().map(text).as_deref(), Some(is), "{rtf}");
+        assert_eq!(losses.contains(&(What::Section, How::Dropped)), lost_, "{rtf}");
+    }
+}
+
+/// A group that begins as one thing and goes on as another ends as what it began as.
+#[test]
+fn damaged_groups() {
+    for (inside, note) in [
+        (r"\footnote c", "bc¶"),
+        (r"\header c", "bc¶"),
+        (r"\field c", "b¶"),
+        (r"\pict 00", "b¶"),
+        (r"\fonttbl c", "b¶"),
+        (r"\defchp c", "b¶"),
+    ] {
+        let (losses, document) = lost(format!(r"{{\rtf1 a\chftn{{\footnote b{inside}}}d\par e}}").as_bytes());
+        assert!(
+            losses.iter().all(|loss| loss.0 == What::Damage) && !losses.is_empty(),
+            "{inside}: {losses:?}"
+        );
+        assert_eq!((body(&document).as_str(), document.notes.len()), ("a†d¶e¶", 1), "{inside}");
+        assert_eq!(text(&document.notes[0].blocks), note, "{inside}");
+    }
+    // This is a word like others, in the result of a field that goes over sections.
+    let field = r"{\rtf1{\field{\*\fldinst TOC}{\fldrslt a\par\sect\headery500 b\par}}c}";
+    let (losses, document) = lost(field.as_bytes());
+    assert_eq!(losses, [(What::Field, How::Replaced)]);
+    assert_eq!(document.sections[1].page.header, Length::twips(500));
 }
 
 #[test]
@@ -328,6 +379,7 @@ fn info() {
 fn hostile_files_stop_at_a_limit() {
     let limits = Limits { memory: 10 << 20, work: 10_000_000, depth: 50 };
     let nested = |open: &str, n: usize| format!("{{\\rtf1 {}", open.repeat(n)).into_bytes();
+    let columns: Vec<u8> = (1..=100).flat_map(|n| format!("\\colno{n}\\colw100").into_bytes()).collect();
     for rtf in [
         nested("{", 1000),
         nested("{\\field{\\fldrslt ", 1000),
@@ -337,6 +389,10 @@ fn hostile_files_stop_at_a_limit() {
         nested("\\par", 1_000_000),
         [&b"{\\rtf1{\\stylesheet"[..], &br"{\s1\sbasedon1\tx5 a;}".repeat(100_000), b"}a}"].concat(),
         nested("\\tx1{", 40),
+        [&br"{\rtf1"[..], &br"\tx5".repeat(100_000), &br"{\tx5".repeat(40)].concat(),
+        [&br"{\rtf1{\*\moMath{\md{\mdPr{\msepChr "[..], &[b'x'; 5000], b"}}", &br"{\me a}".repeat(100_000)]
+            .concat(),
+        [&b"{\\rtf1\\cols100"[..], &columns, &br"\sect".repeat(10_000)].concat(),
     ] {
         match open(&rtf, &limits) {
             Err(Error::Limit(_)) => {}

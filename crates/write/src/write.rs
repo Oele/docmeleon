@@ -22,9 +22,9 @@ use docmeleon_text::{
 use crate::file::{Alignment, Band, File, Font, Look, Paper, Parts, Ruler, Stop};
 use crate::{byte, object};
 
-/// How many tab stops Write shows, and how far they are apart where there are no more.
+/// How many tab stops Write shows, and how many twips they are apart where there are no more.
 const MOST_STOPS: usize = 12;
-const EACH_STOP: Length = Length::twips(720);
+const EACH_STOP: u16 = 720;
 /// What text looks like that nothing is said of.
 const USUAL_FONT: &str = "Times New Roman";
 const USUAL_SIZE: u8 = 24;
