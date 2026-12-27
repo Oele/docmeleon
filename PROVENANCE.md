@@ -11,5 +11,5 @@ One row per source, written down on the day it is first used. Never the source c
 | MacWrite 1-5 | WriteThen's own reader and writer, compared with ours on those documents | WriteThen's repository | 2026-12-27 |
 | WriteNow 1-4 | WriteThen (Apache-2.0), commit `6a528dc0`: `spec/file-format.md`, `file-format-2.md`, `tables.md` and `printing.md`, and the readers and writer in `core/src/`, which rest on observation of WriteNow 4 and of the files it saves. No program was taken apart for them. The parts of a file and what they mean are taken over; how a document is made of them and written is new | WriteThen's repository | 2026-12-27 |
 | WriteNow 1-4 | 76 documents of versions 1 to 4, among them the label sheets and samples that came with WriteNow, read and written again | Public archives of Macintosh software, collected by WriteThen | 2026-12-27 |
-| WriteNow 4 | 3,725 documents that WriteNow 4 saved in experiments for WriteThen's description of the format, read and written again | WriteThen | 2026-12-27 |
+| WriteNow 4 | 3,725 documents of the experiments on which WriteThen's description of the format rests: most saved by WriteNow 4, the others made by WriteThen. Read and written again | WriteThen | 2026-12-27 |
 | WriteNow 1-4 | WriteThen's own reader and writer, compared with ours on those documents and on random ones | WriteThen's repository | 2026-12-27 |

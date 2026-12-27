@@ -66,7 +66,7 @@ On 2026-12-27:
 
 - 47,000 random documents written, read, and written and read again: what WriteNow has a place for stays the same. 7,000 damaged files read without harm. By themselves the tests take fewer;
   `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
-- 76 documents of versions 1 to 4 that others made, and 3,725 that WriteNow 4 saved for WriteThen's research into the format. Files made of their parts have the same parts.
+- 76 documents of versions 1 to 4 that others made, and 3,725 of WriteThen's experiments with WriteNow 4, most of them saved by it. Files made of their parts have the same parts.
 - WriteThen's reader makes the same of 71 of the 76, and of 3,703 of the 3,725. The others have 80 dots to an inch, empty headers or several at one place, signs that WriteThen keeps in a way of its own, a
   footnote's number outside the footnote, or a table on a ruler that spreads lines from margin to margin.
 - Written and read again, 3,689 of the 3,725 and 53 of the 76 are the same documents. The others have what is named above: label sheets with kept text higher than a page (22 of the 76), tables higher than a
