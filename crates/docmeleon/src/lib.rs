@@ -31,6 +31,8 @@ pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
+#[cfg(feature = "write")]
+pub use docmeleon_write as write;
 #[cfg(feature = "writenow")]
 pub use docmeleon_writenow as writenow;
 
@@ -50,6 +52,9 @@ pub enum Format {
     /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
     #[cfg(feature = "wordperfect")]
     WordPerfect5,
+    /// Write, of Windows 1.0 to 3.11. What is saved is for that of Windows 3.0 too if no picture in it needs a later one.
+    #[cfg(feature = "write")]
+    Write,
     /// WriteNow, versions 3 and 4. What is saved is of version 4.
     #[cfg(feature = "writenow")]
     WriteNow,
@@ -80,6 +85,8 @@ impl Format {
         Format::Rtf,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5,
+        #[cfg(feature = "write")]
+        Format::Write,
         #[cfg(feature = "writenow")]
         Format::WriteNow,
         #[cfg(feature = "writenow")]
@@ -97,6 +104,8 @@ impl Format {
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
+            #[cfg(feature = "write")]
+            Format::Write => "Windows Write",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "WriteNow 3 and 4",
             #[cfg(feature = "writenow")]
@@ -115,6 +124,8 @@ impl Format {
             Format::Rtf => "rtf",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "wp5",
+            #[cfg(feature = "write")]
+            Format::Write => "wri",
             #[cfg(feature = "writenow")]
             Format::WriteNow => "wn",
             #[cfg(feature = "writenow")]
@@ -145,6 +156,10 @@ impl Format {
                 Ok(_) | Err(Error::Protected) => Match::Sure,
                 Err(_) => Match::No,
             },
+            #[cfg(feature = "write")]
+            Format::Write if docmeleon_write::is_write(data) => Match::Sure,
+            #[cfg(feature = "write")]
+            Format::Write => Match::No,
             #[cfg(feature = "writenow")]
             Format::WriteNow if writenow::version(data) == Some(writenow::Version::New) => Match::Sure,
             #[cfg(feature = "writenow")]
@@ -221,6 +236,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "write")]
+        Format::Write => {
+            let (document, losses) = docmeleon_write::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "writenow")]
         Format::WriteNow | Format::WriteNow2 => {
             if format.matches(data) == Match::No {
@@ -254,6 +274,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (data, losses) = docmeleon_wordperfect::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "write")]
+        Format::Write => {
+            let (data, losses) = docmeleon_write::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "writenow")]

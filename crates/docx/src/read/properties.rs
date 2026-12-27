@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
+use docmeleon_packing::windows_font;
 use docmeleon_text::{
     Alignment, Border, BorderKind, Borders, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position,
     Sides, Strike, TabKind, TabLeader, TabStop, Underline,
@@ -16,10 +17,6 @@ use crate::names::{Element, Node, Of, has, is_on, switch, val};
 const FARTHEST: i64 = 1_000_000;
 /// Names of fonts in a file.
 const MOST_FONTS: usize = 20_000;
-
-/// Fonts with signs that Windows and Office have.
-pub(crate) const SIGN_FONTS: [&str; 6] =
-    ["Symbol", "Wingdings", "Wingdings 2", "Wingdings 3", "Webdings", "Zapf Dingbats"];
 
 /// What was lost of what an element says.
 pub(super) type Lost = Vec<(What, How)>;
@@ -109,7 +106,7 @@ impl Names {
     /// Whether the letters of a font are signs. Text in it says them by the codes that letters have elsewhere.
     pub(super) fn has_signs(&self, font: &str) -> bool {
         let known = self.signs.get(font).copied();
-        known.unwrap_or_else(|| SIGN_FONTS.iter().any(|name| name.eq_ignore_ascii_case(font)))
+        known.unwrap_or_else(|| windows_font::has_signs(font))
     }
 
     /// The same name is there once.
