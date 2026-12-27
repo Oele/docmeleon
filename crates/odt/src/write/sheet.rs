@@ -10,6 +10,7 @@ use docmeleon_text::{NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, Styl
 use super::props::{Said, chars, margins, paras};
 use super::tags::Tags;
 use super::{Of, Writer, raise_at};
+use crate::layout::Layout;
 use crate::read::number_name;
 
 /// How the names of automatic styles start, before their number.
@@ -122,8 +123,12 @@ impl Writer<'_> {
         let mut look = document.default_chars.clone();
         look.size = self.plain_chars.size;
         self.tell_fonts(&look);
-        chars(&mut out, &look, raise_at(&self.plain_chars), defaults.hyphenation);
-        out.end().line();
+        let mut said = Tags::default();
+        chars(&mut said, &look, raise_at(&self.plain_chars), defaults.hyphenation);
+        if Layout::of(document).has_kerning {
+            said.say_first("style:letter-kerning", "true");
+        }
+        out.raw(&said.finish()).end().line();
         for (i, style) in document.styles.iter().enumerate() {
             self.budget.work(1)?;
             self.common_style(StyleId(i as u32), style, &mut out)?;

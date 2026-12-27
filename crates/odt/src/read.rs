@@ -9,6 +9,7 @@ use docmeleon_packing::zip::Zip;
 use docmeleon_text::{Document, ListId, NoteKind, NoteNumbers, NumbersAgain, PictureId};
 
 use crate::file::{File, Form};
+use crate::layout::Layout;
 use crate::names::Of;
 use crate::units;
 
@@ -112,6 +113,7 @@ struct Reader<'a> {
     has_loose_tabs: bool,
     /// A tab or a space follows an item of a list also if it has no number or sign.
     shows_end_without_label: bool,
+    layout: Layout,
     /// The number of the paragraph that is being read.
     paragraph: u64,
     depth: usize,
@@ -134,6 +136,7 @@ impl<'a> Reader<'a> {
             default_stand: Stand::default(),
             has_loose_tabs: false,
             shows_end_without_label: false,
+            layout: Layout::default(),
             paragraph: 0,
             depth: 0,
         }
@@ -195,6 +198,7 @@ impl<'a> Reader<'a> {
             self.make_styles()?;
             self.finish_pages(&mut Vec::new())?;
         }
+        self.layout.keep(&mut self.document);
         Ok((self.document, self.losses))
     }
 
@@ -233,6 +237,7 @@ impl<'a> Reader<'a> {
     /// What LibreOffice says of how it lays out the text.
     fn settings(&mut self, xml: &mut Xml<'a, Of>) {
         let depth = xml.depth();
+        let mut is_layout = false;
         while xml.depth() >= depth
             && let Some(event) = xml.next()
         {
@@ -241,6 +246,12 @@ impl<'a> Reader<'a> {
                 // Without a word they count from the paragraph's own margin.
                 Some("TabsRelativeToIndent") => self.has_loose_tabs = xml.text().trim() == "false",
                 Some("NoNumberingShowFollowBy") => self.shows_end_without_label = units::is_true(&xml.text()),
+                Some(name) if element.name == "config-item-set" => {
+                    is_layout = name.ends_with("configuration-settings");
+                }
+                Some(name) if is_layout => {
+                    self.layout.take(name, element.get("type").unwrap_or_default(), xml);
+                }
                 _ => {}
             }
         }

@@ -7,6 +7,7 @@ use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_text::{CharProps, Document, Feature, ListId, ParaProps, StyleId};
 
 use crate::file::{File, Part};
+use crate::layout::Layout;
 use crate::names::ADDRESSES;
 
 mod lists;
@@ -35,25 +36,6 @@ const HAS: [Feature; 9] = [
     Feature::NoteNumbers,
     Feature::NoteMarks,
     Feature::Descriptions,
-];
-
-/// How LibreOffice has to lay out the text, as other word processors do it: tab stops count from the edge of the text and not of the
-/// paragraph, there is no more room between two paragraphs than both ask for, and so on. Other programs do not look at these.
-const LAYOUT: [(&str, bool); 14] = [
-    ("TabsRelativeToIndent", false),
-    ("AddParaTableSpacing", true),
-    ("AddParaTableSpacingAtStart", true),
-    ("AddParaSpacingToTableCells", true),
-    ("AddParaLineSpacingToTableCells", true),
-    ("PropLineSpacingShrinksFirstLine", true),
-    ("TabOverMargin", true),
-    ("TabOverflow", true),
-    ("TabAtLeftIndentForParagraphsInList", true),
-    ("ApplyParagraphMarkFormatToNumbering", true),
-    ("ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph", true),
-    ("NoNumberingShowFollowBy", true),
-    ("DoNotBreakWrappedTables", true),
-    ("MinRowHeightInclBorder", true),
 ];
 
 /// Makes a file of a document, and tells what of the document is not in it.
@@ -212,7 +194,7 @@ impl Writer<'_> {
             ("content.xml", content),
             ("styles.xml", styles),
             ("meta.xml", self.info()),
-            ("settings.xml", settings()),
+            ("settings.xml", settings(&Layout::of(self.document))),
         ] {
             self.budget.memory(tags.len())?;
             let text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{}\n", tags.finish());
@@ -298,14 +280,14 @@ fn root(name: &'static str) -> Tags {
     out
 }
 
-fn settings() -> Tags {
+fn settings(layout: &Layout) -> Tags {
     let mut out = root("office:document-settings");
     out.start("office:settings").line();
     out.start("config:config-item-set").say("xmlns:ooo", "http://openoffice.org/2004/office");
     out.say("config:name", "ooo:configuration-settings").line();
-    for (name, is_so) in LAYOUT {
-        out.start("config:config-item").say("config:name", name).say("config:type", "boolean");
-        out.text(if is_so { "true" } else { "false" }).end().line();
+    for (name, kind, value) in layout.settings() {
+        out.start("config:config-item").say("config:name", name).say("config:type", kind);
+        out.text(value).end().line();
     }
     out
 }

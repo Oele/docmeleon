@@ -6,6 +6,7 @@
 
 mod field;
 mod file;
+mod layout;
 mod names;
 mod picture;
 mod read;
@@ -29,6 +30,9 @@ pub fn save(document: &Document, limits: &Limits) -> Result<(Vec<u8>, Losses), E
     let (file, losses) = write(document, limits)?;
     Ok((file.to_bytes(), losses))
 }
+
+/// The short name of the format, for what only it has.
+pub(crate) const NAME: &str = "odt";
 
 /// How much room a line takes: a double one is two lines, and as much again between them.
 fn thickness(border: &Border) -> Length {
