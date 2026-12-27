@@ -23,8 +23,8 @@ are no reason to refuse a file: the reader closes what is open at the end, and s
 | `\shp`, `\do`, `\object` | Only a text, a picture or a result in them, told as a loss |
 | `\moMath`, `\moMathPara` | A formula as text on one line, told as a loss: see below |
 
-Lists keep their numbers and dots as text. Changes that were tracked are read as if they were accepted. Bookmarks, comments, and lines around
-pages have no place in the document yet. Each of these is told.
+Lists keep their numbers and dots as text. Changes that were tracked are read as if they were accepted. Bookmarks, comments, lines around
+pages, and the place of a table with text around it have no place in the document yet. Each of these is told.
 
 ## What only RTF has
 
@@ -33,9 +33,9 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 | Key | On | What |
 |---|---|---|
-| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; and how notes are numbered |
+| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; how notes are numbered; and `\hyphauto` with what goes with it |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
-| `section`, `columns` | a section | The form of page numbers, where text stands between top and bottom, line numbers; columns of unequal width |
+| `section`, `columns` | a section | The form of page numbers, where text stands between top and bottom, line numbers, and how its notes are numbered; columns of unequal width, if the file says that of each |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
 | `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers |
 | `spacing` | a paragraph, a style | `\sbauto` and `\saauto` |
@@ -47,7 +47,8 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 Word 2007 and later write a formula as an object with parts. It becomes text in reading order, with the looks of its first piece:
 `a/b`, `(a+b)/c`, `x^2`, `x_(i+1)`, `√x`, `√[n]x`, `∑_(i=1)^n i`, `sin x`, `(a|b)`, and `a, b; c, d` for a matrix. Each formula is told as
-an object that is not exactly the same. The picture of it that is meant for older programs (`\mmathPict`) is left out, so nothing comes twice.
+an object that is not exactly the same. A piece that was deleted while changes were tracked is left out, and told. The formula is hidden only if all its pieces are.
+Pictures, notes and boxes in a formula are left out, and told. The picture of it that is meant for older programs (`\mmathPict`) is left out, so nothing comes twice.
 
 ## Styles and the text
 
@@ -56,7 +57,7 @@ the difference stays with it. A property that the style has and the text does no
 specification says of `\plain` and `\pard`.
 
 The style sheet, too, says of each style all that it comes to. In files by LibreOffice it says only what differs from the style it is based on, and the text
-does not repeat what the other said; the reader follows that where the file names LibreOffice as its maker.
+does not repeat what the other said; the reader follows that where the file names LibreOffice as its maker. It does so for what only RTF has as well: a box, a shade.
 
 The writer does the reverse, and gives all text everything that it comes to.
 
@@ -82,6 +83,7 @@ The writer does the reverse, and gives all text everything that it comes to.
   the two where a style is based on another.
 - **What a style does not say.** A style with a base and without a size, or without `\b`, has 12 points and is not bold by the specification. LibreOffice takes the size and the
   bold of the style it is based on. The writer always says them.
+- **Lines that a style has and its paragraph, or a style based on it, has not.** LibreOffice draws them all the same. So the writer says `\brdrnone` there, and likewise `\hyphpar1`.
 - **`\pard` in a group** that ends before its paragraph does: by the specification what the paragraph had before comes back. In LibreOffice the `\pard` holds on.
 - **The mark of a paragraph that is raised.** If the paragraph itself has `\super`, LibreOffice 26.2 forgets the indents of the next one, if that begins with a raised character. So the
   writer puts such a mark in a group, `{\super\par}`, as Word does.
@@ -100,7 +102,9 @@ The writer does the reverse, and gives all text everything that it comes to.
 - **Fonts per kind of letter.** `\loch`, `\hich` and `\dbch` say for which letters the next font is. An `\f` right after `\dbch` is
   for East Asian letters only.
 - **Notes with a typed number.** About half of the files with footnotes (22 of 44) have a mark without `\chftn`: the number is typed in the text and in the
-  note. If it is the number that the note has anyway, it becomes that number. Any other mark stays text.
+  note. If it is the number that the note has anyway, it becomes that number. Any other mark stays text, and such a note does not count for the numbers of others. LibreOffice
+  sees that a mark is typed only if it is raised and stands in one group with the note, `{\super *{\footnote …}}`. Otherwise it adds a number, so the writer puts them in one group.
+- **How a section numbers its notes** (`\sftnnalc`, `\sftnstart`, …) is kept, but LibreOffice does nothing with it.
 - **Rows without a definition.** LibreOffice sometimes writes the definition of a row after its cells. Such cells get no width.
 - **A paragraph after a table.** Word and LibreOffice always have one. The document has it only if the file does.
 
@@ -148,7 +152,7 @@ Files that Word wrote, or that others did (see [PROVENANCE.md](../PROVENANCE.md)
 - 24 others were picked because they are difficult. In the 12 with the tab that went wrong none is the same: LibreOffice leaves out numbers of lists there, up to 121 in a file, and
   ours has them as text. Of the 12 with `SYMBOL` fields 3 are the same; the others have dots of lists in another font (4), drawings, objects or pictures in them (3), merged
   cells (1), and two such signs that LibreOffice leaves out of the original (1).
-- In 184 files, the 66 below included, every word is in the same place. Pictures of their first twelve pages, for lines and shades, look the same in 175. In 7 lines that were drawn
+- In 184 files, 65 of the 66 below included, every word is in the same place. Pictures of their first twelve pages, for lines and shades, look the same in 175. In 7 lines that were drawn
   are lost; in one LibreOffice leaves a line out of the original; in one the text is off by less than those 0.15 point.
 - The 66 examples that go with a book about RTF, each of one thing: 65 the same, and in one a word is off by a third of a point.
 
