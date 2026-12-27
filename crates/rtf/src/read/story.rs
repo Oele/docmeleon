@@ -72,7 +72,10 @@ pub(super) struct RowProps {
     pub(super) alignment: Alignment,
     pub(super) left: Length,
     pub(super) height: RowHeight,
+    /// Half the room between cells, which is how Word 97 says the padding.
+    pub(super) gap: Length,
     pub(super) padding: Length,
+    pub(super) has_padding: bool,
     pub(super) heading: bool,
     pub(super) keep_together: bool,
     /// It has lines of its own, which hold for cells without any.
@@ -219,7 +222,7 @@ impl Reader {
         self.settle_reference()?;
         self.budget.memory(size_of::<Piece>() + size_of::<Inline>())?;
         let looks = frame.looks.filter(|_| frame.result.is_empty());
-        let chars = looks.unwrap_or_else(|| self.state.chars.clone());
+        let chars = looks.unwrap_or_else(|| self.chars_of(""));
         let kind = PieceKind::Field(kind_of(&frame.instruction), frame.result);
         self.story().pieces.push(Piece { chars, kind });
         Ok(())
@@ -257,7 +260,7 @@ impl Reader {
         let size = size_of_val(&kept[..]) + kept.iter().map(|own| own.data.len()).sum::<usize>();
         self.budget
             .memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()) + size)?;
-        let mark = self.state.chars.props.clone();
+        let mark = self.chars_of("").props;
         let flat = self.flat.as_ref().expect("made before the first paragraph");
         let (below, unsaid) = flat.paras(style);
         // They were copied, for every paragraph again.
@@ -406,7 +409,7 @@ impl Reader {
             alignment: props.alignment,
             left: props.left,
             height: props.height,
-            padding: props.padding,
+            padding: if props.has_padding { props.padding } else { props.gap },
             heading: props.heading,
             keep_together: props.keep_together,
         };

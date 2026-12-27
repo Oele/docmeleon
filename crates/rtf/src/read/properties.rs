@@ -25,6 +25,26 @@ pub(super) struct Chars {
     pub(super) is_deleted: bool,
 }
 
+/// Which font holds for which letters, as far as the file has said it since the last `\plain`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Fonts {
+    /// The one for the letters of ASCII.
+    low: Option<i32>,
+    /// The text counts as that of East Asia, and has its font from an `\f` that is only for that.
+    is_double: bool,
+    /// What the font is for that is named next.
+    next: Letters,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Letters {
+    #[default]
+    All,
+    Low,
+    High,
+    Double,
+}
+
 /// How paragraphs stand, as far as the file has said it since the last `\pard`.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Para {
@@ -39,6 +59,10 @@ pub(super) struct Para {
     pub(super) nesting: usize,
     /// Where it stands, if that is not in the flow of the text.
     frame: Kept,
+    /// The lines around it.
+    borders: Kept,
+    /// What is behind it.
+    shading: Kept,
     /// The room above and below it is up to the program.
     auto: [bool; 2],
 }
@@ -54,7 +78,12 @@ impl Para {
                 spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
             }
         }
-        let all = [(&self.frame, &kept::FRAME), (&spacing, &kept::SPACING)];
+        let all = [
+            (&self.frame, &kept::FRAME),
+            (&self.borders.lines().colored(), &kept::BORDERS),
+            (&self.shading.colored(), &kept::SHADING),
+            (&spacing, &kept::SPACING),
+        ];
         all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
     }
 
@@ -76,6 +105,8 @@ impl Para {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Edge {
     None,
+    /// Of the paragraph, which keeps for itself which one.
+    Paragraph,
     Top,
     Right,
     Bottom,
@@ -158,6 +189,22 @@ impl Reader {
         color.unwrap_or_default()
     }
 
+    fn font_name(&self, number: i32) -> Option<Arc<str>> {
+        self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty())
+    }
+
+    /// How this text looks. Text that counts as that of East Asia has a second font, for Latin letters in it.
+    pub(super) fn chars_of(&self, text: &str) -> Chars {
+        let mut chars = self.state.chars.clone();
+        let Fonts { low: Some(low), is_double: true, .. } = self.state.fonts else { return chars };
+        if !text.contains(|c| c >= '\u{2e80}')
+            && let Some(name) = self.font_name(low)
+        {
+            (chars.font, chars.props.font) = (Some(low), Some(name));
+        }
+        chars
+    }
+
     /// A word about characters. Whether it was one.
     pub(super) fn char_word(&mut self, name: &str, n: Option<i32>) -> bool {
         let on = n != Some(0);
@@ -171,11 +218,22 @@ impl Reader {
         let props = &mut self.state.chars.props;
         match name {
             "plain" => {
-                self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() }
+                self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() };
+                self.state.fonts = Fonts::default();
+            }
+            "loch" => self.state.fonts.next = Letters::Low,
+            "hich" => self.state.fonts.next = Letters::High,
+            "dbch" => self.state.fonts.next = Letters::Double,
+            "af" => {
+                let fonts = &mut self.state.fonts;
+                if std::mem::take(&mut fonts.next) == Letters::Low {
+                    fonts.low = n;
+                }
             }
             "f" => {
-                let font =
-                    self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty());
+                let fonts = &mut self.state.fonts;
+                fonts.is_double = std::mem::take(&mut fonts.next) == Letters::Double;
+                let font = self.font_name(number);
                 self.state.chars.font = Some(number);
                 if font.is_none() {
                     self.lose(What::Font, How::Dropped);
@@ -223,6 +281,7 @@ impl Reader {
             }
             "deleted" => self.state.chars.is_deleted = on,
             "embo" | "impr" | "animtext" | "charscalex" | "chshdng" | "chbrdr" | "fittext" | "ulc" if on => {
+                self.edge = Edge::None;
                 self.lose(What::CharacterFormat, How::Dropped);
             }
             _ => return false,
@@ -234,6 +293,7 @@ impl Reader {
     pub(super) fn para_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
         let on = n != Some(0);
         let length = Length::twips(n.unwrap_or(0).into());
+        let color = self.color_at(n);
         let para = &mut self.state.para;
         let said = &mut para.said;
         match name {
@@ -290,12 +350,32 @@ impl Reader {
                 self.budget.memory(2 * size_of::<TabStop>())?;
             }
             "brdrt" | "brdrb" | "brdrl" | "brdrr" | "box" | "brdrbtw" | "brdrbar" => {
+                self.edge = Edge::Paragraph;
+                para.borders.keep_line(name, None);
+            }
+            "pgbrdrt" | "pgbrdrb" | "pgbrdrl" | "pgbrdrr" => {
                 self.edge = Edge::None;
-                self.lose(What::ParagraphFormat, How::Dropped);
+                self.lose(What::Section, How::Dropped);
             }
-            "cbpat" | "shading" if n.is_some_and(|n| n != 0) => {
-                self.lose(What::ParagraphFormat, How::Dropped);
+            "brdrcf" | "cbpat" | "cfpat" => {
+                let n = match color {
+                    Color::Auto => None,
+                    Color::Rgb(rgb) => {
+                        let [red, green, blue] = rgb.to_bytes();
+                        Some(i32::from_be_bytes([0, red, green, blue]))
+                    }
+                };
+                if name != "brdrcf" {
+                    para.shading.keep(&kept::SHADING, name, n);
+                } else if self.edge == Edge::Paragraph {
+                    para.borders.keep_line(name, n);
+                }
             }
+            _ if name.starts_with("brdr") || name == "brsp" => {
+                return Ok(self.edge != Edge::Paragraph || para.borders.keep_line(name, n));
+            }
+            "shading" if !on => para.shading.retain(|word| word != name),
+            _ if para.shading.keep(&kept::SHADING, name, n) => {}
             "abslock" | "absnoovrlp" if !on => {}
             _ => return Ok(para.frame.keep(&kept::FRAME, name, n)),
         }
@@ -331,10 +411,17 @@ impl Reader {
                 self.row().cell.fill = color;
                 return Ok(true);
             }
-            "clbrdrt" => self.edge = Edge::Top,
-            "clbrdrr" => self.edge = Edge::Right,
-            "clbrdrb" => self.edge = Edge::Bottom,
-            "clbrdrl" => self.edge = Edge::Left,
+            _ if name.starts_with("clbrdr") => {
+                self.is_thick = false;
+                self.edge = match name {
+                    "clbrdrt" => Edge::Top,
+                    "clbrdrr" => Edge::Right,
+                    "clbrdrb" => Edge::Bottom,
+                    "clbrdrl" => Edge::Left,
+                    _ => Edge::None,
+                };
+                return Ok(true);
+            }
             "trbrdrt" | "trbrdrr" | "trbrdrb" | "trbrdrl" | "trbrdrh" | "trbrdrv" => {
                 self.edge = Edge::None;
                 self.row().has_borders = true;
@@ -349,7 +436,10 @@ impl Reader {
             "trqc" => row.alignment = Alignment::Center,
             "trqr" => row.alignment = Alignment::Right,
             "trleft" => row.left = length,
-            "trgaph" => row.padding = length,
+            "trgaph" => row.gap = length,
+            "trpaddl" => row.padding = length,
+            // Only then it is in twips, and holds.
+            "trpaddfl" => row.has_padding = number == 3,
             "trrh" => {
                 row.height = match number {
                     0 => RowHeight::Auto,
@@ -374,12 +464,14 @@ impl Reader {
     fn border_word(&mut self, name: &str, n: Option<i32>) -> bool {
         let edge = self.edge;
         let color = self.color_at(n);
+        let was_thick = self.is_thick;
         let borders = &mut self.row().cell.borders;
         let border = match edge {
             // Lines of paragraphs and rows are counted as lost where they are named.
             Edge::None => {
                 return !matches!(name, "brdrt" | "brdrb" | "brdrl" | "brdrr" | "brdrbtw" | "brdrbar");
             }
+            Edge::Paragraph => return false,
             Edge::Top => &mut borders.top,
             Edge::Right => &mut borders.right,
             Edge::Bottom => &mut borders.bottom,
@@ -387,7 +479,8 @@ impl Reader {
         };
         let kind = match name {
             "brdrw" => {
-                border.get_or_insert_default().width = Length::twips(n.unwrap_or(0).into());
+                let width = Length::twips(n.unwrap_or(0).into());
+                border.get_or_insert_default().width = if was_thick { width + width } else { width };
                 return true;
             }
             "brdrcf" => {
@@ -411,7 +504,12 @@ impl Reader {
             "brdrdash" | "brdrdashsm" => Some(BorderKind::Dashed),
             _ => None,
         };
-        *border = Some(Border { kind: kind.unwrap_or_default(), ..border.unwrap_or_default() });
+        // A thick line is twice as wide as is said.
+        let is_thick = name == "brdrth";
+        let before = border.unwrap_or_default();
+        let width = if is_thick { before.width + before.width } else { before.width };
+        *border = Some(Border { kind: kind.unwrap_or_default(), width, ..before });
+        self.is_thick = is_thick;
         if kind.is_none() {
             self.lose(What::Table, How::Approximated);
         }

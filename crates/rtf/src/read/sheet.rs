@@ -20,6 +20,8 @@ pub(super) struct Font {
     pub(super) page: Option<u16>,
     /// Its codes stand for signs that only it knows.
     pub(super) has_signs: bool,
+    /// It is the one of the document's theme for some letters.
+    pub(super) is_of_theme: bool,
 }
 
 /// A style as the file has it.
@@ -119,9 +121,12 @@ impl Reader {
         if name == "f" {
             self.font = Some(number);
             self.name.clear();
-            self.fonts.insert(number, Font::default());
+            let is_of_theme = std::mem::take(&mut self.is_theme_font);
+            self.fonts.insert(number, Font { is_of_theme, ..Font::default() });
             return;
         }
+        // Such as `\fdbminor`, before the number.
+        self.is_theme_font |= name.ends_with("major") || name.ends_with("minor");
         let Some(font) = self.font.and_then(|n| self.fonts.get_mut(&n)) else { return };
         match name {
             "fcharset" if number == 2 => font.has_signs = true,

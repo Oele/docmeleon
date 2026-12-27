@@ -294,7 +294,7 @@ fn pictures_and_drawings() {
 #[test]
 fn what_has_no_place_is_told() {
     let (what, document) = lost(
-        br"{\rtf1{\listtext 1.\tab}a{\*\bkmkstart x}{\deleted gone}{\*\annotation c}{\embo d}{\*\something new}\brdrb\brdrs\brdrw10 e}",
+        br"{\rtf1{\listtext 1.\tab}a{\*\bkmkstart x}{\deleted gone}{\*\annotation c}{\embo d}{\*\something new}\qd\brdrb\brdrs\brdrw10 e}",
     );
     assert_eq!(body(&document), "1.→ade¶");
     use How::*;
@@ -305,7 +305,7 @@ fn what_has_no_place_is_told() {
         (What::Comment, Dropped),
         (What::CharacterFormat, Dropped),
         (What::Unknown, Dropped),
-        (What::ParagraphFormat, Dropped),
+        (What::ParagraphFormat, Approximated),
     ];
     let mut what = what;
     what.sort();

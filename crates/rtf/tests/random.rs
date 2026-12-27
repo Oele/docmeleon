@@ -67,6 +67,12 @@ const PIECES: &[&[u8]] = &[
     b"\\colno1 ",
     b"\\pgnlcrm ",
     b"\\ftnrstpg ",
+    b"\\brdrt ",
+    b"\\box ",
+    b"\\brdrs ",
+    b"\\brdrcf1 ",
+    b"\\cbpat1 ",
+    b"\\loch\\af1\\dbch\\f0 ",
 ];
 
 fn plain() -> (CharProps, ParaProps) {

@@ -18,7 +18,7 @@ use docmeleon_text::{
 };
 
 use crate::file::Tokens;
-use crate::kept::{self, EAST, Kept, List};
+use crate::kept::{self, Kept, List};
 use crate::{File, NAME};
 
 /// Writes a document as an RTF file, and says what of it is not in the file.
@@ -37,9 +37,15 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         full: Arc::from([]),
         used_notes: 0,
         options: Kept::default(),
+        east: None,
         paid: 0,
     };
     writer.options = writer.kept_with(&document.own, &kept::DOCUMENT)?.unwrap_or_else(Kept::plain);
+    writer.east = document
+        .own
+        .iter()
+        .find(|own| own.format == NAME && own.key == kept::EAST && own.data.len() < 100)
+        .and_then(|own| std::str::from_utf8(&own.data).ok().map(Arc::from));
     writer.collect()?;
     writer.document()?;
     Ok((writer.out.file(), writer.losses))
@@ -74,6 +80,8 @@ struct Writer<'a> {
     used_notes: usize,
     /// Word's options for the layout.
     options: Kept,
+    /// The font for letters of East Asia, if spaces are to have their width from it.
+    east: Option<Arc<str>>,
     /// How many tokens are paid for.
     paid: usize,
 }
@@ -89,6 +97,12 @@ fn is_sign(c: char) -> bool {
 /// Twips, as a control word can have them.
 fn twips(length: Length) -> i32 {
     length.in_units(docmeleon_core::Unit::TWIP).clamp(i64::from(-i32::MAX), i64::from(i32::MAX)) as i32
+}
+
+/// The colour in the number of a word that is kept.
+fn color_of(n: Option<i32>) -> Option<Color> {
+    let [_, red, green, blue] = n?.to_be_bytes();
+    Some(Color::Rgb(Rgb::from_bytes([red, green, blue])))
 }
 
 impl Writer<'_> {
@@ -111,10 +125,14 @@ impl Writer<'_> {
     fn collect(&mut self) -> Result<(), Error> {
         let document = self.document;
         self.collect_chars(&document.default_chars, false);
+        if let Some(name) = self.east.clone() {
+            self.collect_font(name, false);
+        }
         self.full = document.styles_in_full(&mut self.budget)?.into();
         for style in &document.styles {
             self.budget.work(1)?;
             self.collect_chars(&style.chars, false);
+            self.collect_own(&style.own)?;
         }
         for section in &document.sections {
             for bands in [&section.headers, &section.footers] {
@@ -134,6 +152,7 @@ impl Writer<'_> {
             match block {
                 Block::Paragraph(p) => {
                     self.collect_chars(&p.mark, false);
+                    self.collect_own(&p.own)?;
                     self.collect_inlines(&p.inlines, p.style)?;
                 }
                 Block::Table(table) => {
@@ -171,13 +190,27 @@ impl Writer<'_> {
 
     fn collect_chars(&mut self, chars: &CharProps, has_signs: bool) {
         if let Some(name) = &chars.font {
-            let key = (name.clone(), has_signs);
-            if !self.font_numbers.contains_key(&key) {
-                self.font_numbers.insert(key.clone(), self.fonts.len() as i32);
-                self.fonts.push(key);
-            }
+            self.collect_font(name.clone(), has_signs);
         }
         [chars.color, chars.background].into_iter().flatten().for_each(|color| self.collect_color(color));
+    }
+
+    fn collect_font(&mut self, name: Arc<str>, has_signs: bool) {
+        let key = (name, has_signs);
+        if !self.font_numbers.contains_key(&key) {
+            self.font_numbers.insert(key.clone(), self.fonts.len() as i32);
+            self.fonts.push(key);
+        }
+    }
+
+    /// The colours of what is kept of a paragraph.
+    fn collect_own(&mut self, own: &[Own]) -> Result<(), Error> {
+        for list in [&kept::BORDERS, &kept::SHADING] {
+            let kept = self.kept_with(own, list)?.unwrap_or_default();
+            let colors = kept.iter().filter(|(word, _)| kept::is_color(word));
+            colors.filter_map(|(_, n)| color_of(n)).for_each(|color| self.collect_color(color));
+        }
+        Ok(())
     }
 
     fn collect_color(&mut self, color: Color) {
@@ -232,9 +265,10 @@ impl Writer<'_> {
         let default_font = document.default_chars.font.clone();
         if let Some(number) = default_font.and_then(|name| self.font_numbers.get(&(name, false)).copied()) {
             self.out.number("deff", number);
-            if self.options.has(EAST) {
-                self.out.number(EAST, number);
-            }
+        }
+        if let Some(number) = self.east.take().and_then(|name| self.font_numbers.get(&(name, false)).copied())
+        {
+            self.out.number("stshfdbch", number);
         }
         let default_language = document.default_chars.language.as_deref().and_then(language::number);
         if let Some(number) = default_language {
@@ -374,7 +408,13 @@ impl Writer<'_> {
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, Some(base_paras));
                 self.kept_of_paragraph(&style.own, &paras)?;
-                let chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
+                let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
+                // That a style has the default font is not said, just as Word does. If it is, LibreOffice takes the font
+                // for letters of East Asia, and with it the width of double spaces, from elsewhere.
+                let default = &document.default_chars.font;
+                if chars.font == *default && (base_chars.font.is_none() || base_chars.font == *default) {
+                    chars.font = None;
+                }
                 self.chars(&chars, Some(base_chars));
             }
         }
@@ -468,8 +508,10 @@ impl Writer<'_> {
 
     /// Words of RTF that the document came with.
     fn kept(&mut self, kept: &Kept) {
-        for (word, n) in kept.iter().filter(|&(word, _)| word != EAST) {
-            match n {
+        for (word, n) in kept.iter() {
+            let number = if kept::is_color(word) { color_of(n).map(|color| self.color(color)) } else { n };
+            match number {
+                None | Some(0) if kept::is_color(word) => {}
                 Some(n) => self.out.number(word, n),
                 None => self.out.word(word),
             }
@@ -478,8 +520,10 @@ impl Writer<'_> {
 
     /// What a paragraph or a style says that only RTF has, if it still fits how that stands now.
     fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps) -> Result<(), Error> {
-        let frame = self.kept_with(own, &kept::FRAME)?.unwrap_or_default();
-        self.kept(&frame);
+        for list in [&kept::FRAME, &kept::BORDERS, &kept::SHADING] {
+            let kept = self.kept_with(own, list)?.unwrap_or_default();
+            self.kept(&kept);
+        }
         for (word, n) in self.kept_with(own, &kept::SPACING)?.unwrap_or_default().iter() {
             let length = if word == "sbauto" { paras.above } else { paras.below };
             if n == Some(twips(length.unwrap_or_default())) {

@@ -21,6 +21,13 @@ pub(crate) struct List {
     groups: &'static [Group],
 }
 
+impl List {
+    fn word(&self, name: &str) -> Option<&'static str> {
+        let groups = self.groups.iter().flat_map(|(_, words)| *words);
+        self.single.iter().chain(groups).find(|&&word| word == name).copied()
+    }
+}
+
 /// Word's options for laying out documents of other versions and programs, and what it says of all notes.
 pub(crate) const DOCUMENT: List = List {
     key: "options",
@@ -115,8 +122,8 @@ pub(crate) const DOCUMENT: List = List {
 /// together. Without it LibreOffice 26.2 makes each space of two or more wider.
 pub(crate) const PLAIN: &str = "dntblnsbdb";
 
-/// The default font is also that of letters of East Asia. LibreOffice takes the spaces that it makes wider from that font.
-pub(crate) const EAST: &str = "stshfdbch";
+/// The name of the font for letters of East Asia. LibreOffice takes the spaces that it makes wider from that font.
+pub(crate) const EAST: &str = "east";
 
 /// How a section numbers its pages and lines, and where its text stands between the margins.
 pub(crate) const SECTION: List = List {
@@ -163,6 +170,79 @@ pub(crate) const FRAME: List = List {
 /// The room above or below a paragraph is up to the program that shows it. The number is that of `\sb` or `\sa` beside it:
 /// if the paragraph has another by now, this holds no longer.
 pub(crate) const SPACING: List = List { key: "spacing", single: &["sbauto", "saauto"], groups: &[] };
+
+/// The lines around a paragraph: an edge, and after it what is said of its line. The order matters here.
+pub(crate) const BORDERS: List = List {
+    key: "borders",
+    single: &["brdrsh", "brdrw", "brdrcf", "brsp"],
+    groups: &[("", EDGES), ("", LINES)],
+};
+
+const EDGES: &[&str] = &["brdrt", "brdrb", "brdrl", "brdrr", "brdrbtw", "brdrbar", "box"];
+
+/// The first three are no line.
+const LINES: &[&str] = &[
+    "brdrnone",
+    "brdrnil",
+    "brdrtbl",
+    "brdrs",
+    "brdrth",
+    "brdrdb",
+    "brdrdot",
+    "brdrdash",
+    "brdrhair",
+    "brdrdashsm",
+    "brdrdashd",
+    "brdrdashdd",
+    "brdrdashdot",
+    "brdrdashdotdot",
+    "brdrinset",
+    "brdroutset",
+    "brdrtriple",
+    "brdrtnthsg",
+    "brdrthtnsg",
+    "brdrtnthtnsg",
+    "brdrtnthmg",
+    "brdrthtnmg",
+    "brdrtnthtnmg",
+    "brdrtnthlg",
+    "brdrthtnlg",
+    "brdrtnthtnlg",
+    "brdrwavy",
+    "brdrwavydb",
+    "brdrdashdotstr",
+    "brdremboss",
+    "brdrengrave",
+    "brdrframe",
+];
+
+/// The colour or the pattern behind a paragraph.
+pub(crate) const SHADING: List = List {
+    key: "shading",
+    single: &["cbpat", "cfpat", "shading"],
+    groups: &[(
+        "",
+        &[
+            "bghoriz",
+            "bgvert",
+            "bgfdiag",
+            "bgbdiag",
+            "bgcross",
+            "bgdcross",
+            "bgdkhoriz",
+            "bgdkvert",
+            "bgdkfdiag",
+            "bgdkbdiag",
+            "bgdkcross",
+            "bgdkdcross",
+        ],
+    )],
+};
+
+/// Whether the number of a control word is that of a colour. In what is kept it is the colour itself, `0xRRGGBB`.
+pub(crate) fn is_color(word: &str) -> bool {
+    matches!(word, "brdrcf" | "cbpat" | "cfpat")
+}
 
 /// Control words with their numbers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -213,6 +293,36 @@ impl Kept {
         false
     }
 
+    /// Keeps a word about the lines around a paragraph. Whether it is one.
+    pub(crate) fn keep_line(&mut self, name: &str, n: Option<i32>) -> bool {
+        let is_edge = |&(word, _): &(&str, _)| EDGES.contains(&word);
+        if let Some(edge) = EDGES.iter().find(|&&edge| edge == name) {
+            if let Some(from) = self.0.iter().position(|(word, _)| word == edge) {
+                let to = self.0[from + 1..].iter().position(is_edge).map_or(self.0.len(), |n| from + 1 + n);
+                self.0.drain(from..to);
+            }
+            self.0.push((edge, None));
+            return true;
+        }
+        let Some(from) = self.0.iter().rposition(is_edge) else { return BORDERS.word(name).is_some() };
+        let mut line = Kept(self.0.split_off(from + 1));
+        let is_known = line.keep(&BORDERS, name, n);
+        self.0.append(&mut line.0);
+        is_known
+    }
+
+    /// The edges that have a line.
+    pub(crate) fn lines(&self) -> Kept {
+        let edges = self.0.chunk_by(|_, (word, _)| !EDGES.contains(word));
+        let has_line = |edge: &&[(&str, _)]| edge.iter().any(|(word, _)| LINES[3..].contains(word));
+        Kept(edges.filter(has_line).flatten().copied().collect())
+    }
+
+    /// Without colours that the program takes by itself.
+    pub(crate) fn colored(&self) -> Kept {
+        Kept(self.iter().filter(|(word, n)| n.is_some() || !is_color(word)).collect())
+    }
+
     /// As it goes along in a document.
     pub(crate) fn own(&self, list: &List) -> Own {
         let words: Vec<String> =
@@ -227,8 +337,7 @@ impl Kept {
             let end = word.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(word.len());
             let (name, n) = word.split_at(end);
             let n = if n.is_empty() { None } else { Some(n.parse().ok()?) };
-            let groups = list.groups.iter().flat_map(|(_, words)| *words);
-            list.single.iter().chain(groups).chain(&[EAST]).find(|&&own| own == name).map(|&own| (own, n))
+            list.word(name).map(|own| (own, n))
         });
         Some(Kept(words.collect()))
     }
@@ -254,6 +363,32 @@ mod tests {
         let own = kept.own(&SECTION);
         assert_eq!(&own.data[..], b"vertalc linemod5");
         assert_eq!(Kept::of(&[own], &SECTION), Some(kept));
+    }
+
+    #[test]
+    fn lines_belong_to_an_edge() {
+        let mut kept = Kept::default();
+        assert!(kept.keep_line("brdrs", None) && kept.is_empty());
+        for (name, n) in [
+            ("brdrt", None),
+            ("brdrs", None),
+            ("brdrw", Some(10)),
+            ("brdrb", None),
+            ("brdrdb", None),
+            ("brdrw", Some(20)),
+            ("brdrs", None),
+            ("brdrl", None),
+            ("brdrnone", None),
+            ("brdrt", None),
+            ("brdrs", None),
+            ("brdrnil", None),
+            ("brsp", Some(5)),
+            ("brdrth", None),
+        ] {
+            assert!(kept.keep_line(name, n));
+        }
+        assert!(!kept.keep_line("par", None));
+        assert_eq!(&kept.lines().own(&BORDERS).data[..], b"brdrb brdrw20 brdrs brdrt brsp5 brdrth");
     }
 
     #[test]

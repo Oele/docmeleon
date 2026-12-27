@@ -47,7 +47,11 @@ fn options_for_the_layout() {
 fn the_default_font_for_east_asia() {
     let fonts = r"{\fonttbl{\f0 Times;}{\f1 Arial;}{\f2 Times;}}";
     has(&format!(r"{{\rtf1\deff0\stshfdbch2{fonts}a  b}}"), &[r"\deff0\stshfdbch0"], &[r"\dntblnsbdb"]);
-    has(&format!(r"{{\rtf1\deff0\stshfdbch1{fonts}a  b}}"), &[], &[r"\stshfdbch", r"\dntblnsbdb"]);
+    let other = [r"\deff0\stshfdbch1", r"{\f1\fnil\fcharset0 Arial;}"];
+    has(&format!(r"{{\rtf1\deff0\stshfdbch1{fonts}a  b}}"), &other, &[r"\dntblnsbdb"]);
+    let theme = r"{\rtf1\deff0\stshfdbch5{\fonttbl{\f0 Times;}{\fdbminor\f5 Arial;}}a  b}";
+    has(theme, &[], &[r"\stshfdbch", r"\dntblnsbdb"]);
+    has(&format!(r"{{\rtf1\deff0\stshfdbch7{fonts}a  b}}"), &[], &[r"\stshfdbch", r"\dntblnsbdb"]);
     has(&format!(r"{{\rtf1\deff0\stshfdbch0{fonts}a b}}"), &[], &[r"\stshfdbch"]);
 }
 
@@ -142,4 +146,55 @@ fn where_notes_stand() {
         &[r"\ftnbj\aendnotes\aftnnar"],
         &["aenddoc"],
     );
+}
+
+/// Word names a font for Latin letters and one for those of East Asia.
+#[test]
+fn text_with_two_fonts() {
+    let fonts = r"{\fonttbl{\f0 Times;}{\f1\fcharset128 Mincho;}}";
+    let text = r"\loch\af0\hich\af0\dbch\f1 a\'88\'c0{\hich\af0\dbch\af1\loch\f0 b}{\f1 c}\par\par";
+    let document = read(&format!(r"{{\rtf1\deff1{fonts}{text}}}"));
+    let blocks = &document.sections[0].blocks;
+    let [Block::Paragraph(p), Block::Paragraph(empty)] = &blocks[..] else { panic!("{blocks:?}") };
+    // The default font is the other one. The two bytes are decoded with the font that they are of.
+    let runs: Vec<_> = p.inlines.iter().map(|inline| (&inline.kind, inline.props.font.as_deref())).collect();
+    let text = |text: &str| InlineKind::Text(text.into());
+    assert_eq!(runs, [(&text("a\u{5b89}"), None), (&text("b"), Some("Times")), (&text("c"), None)]);
+    assert_eq!(empty.mark.font.as_deref(), Some("Times"));
+}
+
+/// A style that has the default font says nothing of it.
+#[test]
+fn the_font_of_a_style() {
+    let fonts = r"{\fonttbl{\f0 Times;}{\f1 Arial;}}";
+    let styles = r"{\stylesheet{\s0 a;}{\s1\f1\sbasedon0 b;}{\s2\sbasedon1 c;}}";
+    let written = again(&format!(r"{{\rtf1\deff0{fonts}{styles}\pard\plain\s2 d}}"));
+    for words in [r"{\s1\fs24", r"{\s2\f1", r"{\s3\f0"] {
+        assert!(written.contains(words), "{written}");
+    }
+}
+
+#[test]
+fn lines_around_a_paragraph() {
+    let colors = r"{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}";
+    let lines =
+        r"\brdrt\brdrs\brdrw15\brdrcf2\brsp20\brdrl\brdrnone\brdrb\brdrdb\brdrw10\brdrcf0\cbpat1\shading0";
+    let rtf = format!(r"{{\rtf1{colors}{{\stylesheet{{\s1\box\brdrs a;}}}}\pard{lines} b\par\pard c\par}}");
+    let words = [r"\brdrt\brdrs\brdrw15\brdrcf1\brsp20\brdrb\brdrdb\brdrw10\cbpat2", r"\box\brdrs"];
+    has(&rtf, &words, &[r"\brdrl", "brdrnone", "shading"]);
+    let document = read(&rtf);
+    let own = |i: usize| match &document.sections[0].blocks[i] {
+        Block::Paragraph(p) => p.own.iter().map(|own| String::from_utf8_lossy(&own.data)).collect(),
+        Block::Table(_) => vec![],
+    };
+    assert_eq!(own(0), ["brdrt brdrs brdrw15 brdrcf255 brsp20 brdrb brdrdb brdrw10", "cbpat16711680"]);
+    assert!(own(1).is_empty());
+}
+
+#[test]
+fn cells_with_thick_lines_and_padding() {
+    let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
+    let lines = r"\clbrdrt\brdrs\brdrw30\clbrdrl\brdrs\brdrw15\clbrdrb\brdrs\brdrw30\cellx1000";
+    has(rtf, &[r"\trgaph50", lines], &[]);
+    has(r"{\rtf1\trowd\trgaph100\trpaddl50\cellx1000\pard\intbl a\cell\row}", &[r"\trgaph100"], &[]);
 }

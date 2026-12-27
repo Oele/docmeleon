@@ -11,14 +11,14 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind, ParaProps,
+    Bands, Block, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind, Own, ParaProps,
     StyleId,
 };
 
 use crate::kept::{self, EAST, Kept, PLAIN};
-use crate::{File, Kind};
+use crate::{File, Kind, NAME};
 use picture::PictureBuild;
-use properties::{Chars, Edge, Para, SectionProps};
+use properties::{Chars, Edge, Fonts, Para, SectionProps};
 use sheet::{Entry, Flat, Font};
 use story::{Frame, Story};
 
@@ -104,6 +104,7 @@ struct State {
     dest: Dest,
     end: End,
     chars: Chars,
+    fonts: Fonts,
     para: Para,
     /// How many characters after a `\u` stand for it in programs without Unicode.
     fallback: usize,
@@ -141,6 +142,7 @@ struct Reader {
     said_chars: CharProps,
     said_paras: ParaProps,
     fonts: BTreeMap<i32, Font>,
+    is_theme_font: bool,
     /// The font being defined, and its name so far.
     font: Option<i32>,
     name: String,
@@ -153,6 +155,8 @@ struct Reader {
     document: Document,
     picture: Option<PictureBuild>,
     edge: Edge,
+    /// The line of that edge is a thick one.
+    is_thick: bool,
     widow_control: bool,
     /// Options for the layout and the like, and whether a space follows a space, which one of them is about.
     options: Kept,
@@ -172,6 +176,7 @@ impl Reader {
             dest: Dest::Text,
             end: End::Nothing,
             chars: Chars::default(),
+            fonts: Fonts::default(),
             para: Para::default(),
             fallback: 1,
         };
@@ -194,6 +199,7 @@ impl Reader {
             said_chars: CharProps::default(),
             said_paras: ParaProps::default(),
             fonts: BTreeMap::new(),
+            is_theme_font: false,
             font: None,
             name: String::new(),
             colors: Vec::new(),
@@ -204,6 +210,7 @@ impl Reader {
             document: Document::default(),
             picture: None,
             edge: Edge::None,
+            is_thick: false,
             widow_control: false,
             options: Kept::default(),
             has_spaces: false,
@@ -481,9 +488,9 @@ impl Reader {
             if !part.is_empty() {
                 self.has_spaces |= part.contains("  ");
                 self.settle_reference()?;
-                let State { chars, .. } = &self.state;
+                let chars = self.chars_of(part);
                 let story = self.stories.last_mut().expect("the main text stays");
-                self.budget.memory(story.put_text(part, chars))?;
+                self.budget.memory(story.put_text(part, &chars))?;
             }
         }
         Ok(())
@@ -491,7 +498,7 @@ impl Reader {
 
     fn put_inline(&mut self, kind: InlineKind) -> Result<(), Error> {
         self.settle_reference()?;
-        let chars = self.state.chars.clone();
+        let chars = self.chars_of("");
         self.budget.memory(self.stories.last_mut().expect("the main text stays").put(kind, chars))
     }
 
@@ -872,10 +879,10 @@ impl Reader {
             _ => true,
         });
         if !options.has(PLAIN) {
-            let name = |n: Option<i32>| self.fonts.get(&n?).map(|font| &font.name);
-            if self.has_spaces && self.east_font.is_some() && name(self.east_font) == name(self.default_font)
-            {
-                options.push(EAST, None);
+            // One of the theme does not count for that in LibreOffice.
+            let east = self.east_font.and_then(|n| self.fonts.get(&n)).filter(|font| !font.is_of_theme);
+            if let Some(font) = east.filter(|font| self.has_spaces && !font.name.is_empty()) {
+                self.document.own.push(Own { format: NAME, key: EAST, data: font.name.as_bytes().into() });
             }
             if options.is_empty() && !self.has_spaces {
                 // Then it does not show.
