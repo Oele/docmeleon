@@ -416,14 +416,20 @@ impl<'a> Writer<'a> {
 
     fn note_piece(&mut self, note: &Note, number: u32, text: &[u8], look: Look) -> Piece {
         let (kind, number, format) = Self::number_of(note, number, self.numbers_of(note));
-        let lines = text.split(|&byte| byte == b'\n').count().min(0xffff) as u16;
         // The number itself, which needs no word of where the sequence with the number is: from what place that is counted, the
         // description does not say. Only a mark has no other way.
-        let own = crate::codes(text, Version::V55)
-            .find(|(_, code)| matches!(code, crate::Code::Sequence { kind: own, .. } if *own == kind));
+        let mut lines = 1u16;
+        let mut own = None;
+        for (at, code) in crate::codes(text, Version::V55) {
+            match code {
+                crate::Code::Return { .. } => lines = lines.saturating_add(1),
+                crate::Code::Sequence { kind: other, .. } if other == kind => own = own.or(Some(at)),
+                _ => {}
+            }
+        }
         let tag = match own {
             _ if kind != 5 => number,
-            Some((at, _)) => 0x8000 | at as u16,
+            Some(at) => 0x8000 | at as u16,
             None => 0,
         };
         let mut data = Vec::with_capacity(text.len() + 5);
