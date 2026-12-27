@@ -25,6 +25,8 @@ pub use docmeleon_core::{Error, Limits, Losses};
 pub use docmeleon_docx as docx;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
+#[cfg(feature = "odt")]
+pub use docmeleon_odt as odt;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
@@ -44,6 +46,9 @@ pub enum Format {
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
+    /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
+    #[cfg(feature = "odt")]
+    OpenDocument,
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
@@ -76,6 +81,8 @@ impl Format {
         Format::Docx,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
+        #[cfg(feature = "odt")]
+        Format::OpenDocument,
         #[cfg(feature = "rtf")]
         Format::Rtf,
         #[cfg(feature = "wordperfect")]
@@ -93,6 +100,8 @@ impl Format {
             Format::Docx => "Word 2007 and later",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "wordperfect")]
@@ -111,6 +120,8 @@ impl Format {
             Format::Docx => "docx",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
             #[cfg(feature = "wordperfect")]
@@ -135,6 +146,10 @@ impl Format {
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
             Format::MacWrite => Match::No,
+            #[cfg(feature = "odt")]
+            Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => Match::No,
             #[cfg(feature = "rtf")]
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
@@ -211,6 +226,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_macwrite::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "odt")]
+        Format::OpenDocument => {
+            let (document, losses) = docmeleon_odt::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
@@ -244,6 +264,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "macwrite")]
         Format::MacWrite => {
             let (data, losses) = docmeleon_macwrite::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "odt")]
+        Format::OpenDocument => {
+            let (data, losses) = docmeleon_odt::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "rtf")]
