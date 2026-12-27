@@ -4,7 +4,7 @@ use docmeleon_core::{Length, Unit};
 use docmeleon_text::PictureKind;
 
 /// The ends of the names of parts with pictures.
-const NAMES: [(PictureKind, &str); 7] = [
+const NAMES: [(PictureKind, &str); 10] = [
     (PictureKind::Png, "png"),
     (PictureKind::Jpeg, "jpg"),
     (PictureKind::Pict, "pct"),
@@ -12,6 +12,9 @@ const NAMES: [(PictureKind, &str); 7] = [
     (PictureKind::Emf, "emf"),
     (PictureKind::Dib, "bmp"),
     (PictureKind::Wpg, "wpg"),
+    (PictureKind::Gif, "gif"),
+    (PictureKind::Tiff, "tif"),
+    (PictureKind::Svg, "svg"),
 ];
 
 /// What a file has before a picture of QuickDraw.
@@ -38,14 +41,19 @@ pub(crate) fn from_file<'d>(data: &'d [u8], called: &str) -> Option<(PictureKind
         [1, 0, 0, 0, ..] if data.get(40..44) == Some(b" EMF") => PictureKind::Emf,
         [b'B', b'M', ..] if data.len() > BITMAP_HEAD + 12 => PictureKind::Dib,
         [0xff, b'W', b'P', b'C', ..] => PictureKind::Wpg,
-        [b'G', b'I', b'F', b'8', ..] | [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => return None,
-        _ if data.starts_with(b"<?xml") || data.starts_with(b"<svg") => return None,
+        [b'G', b'I', b'F', b'8', ..] => PictureKind::Gif,
+        [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => PictureKind::Tiff,
+        _ if data.starts_with(b"<?xml") || data.starts_with(b"<svg") => {
+            let start = &data[..data.len().min(1000)];
+            return start.windows(4).any(|four| four == b"<svg").then_some((PictureKind::Svg, data));
+        }
         _ if data.is_empty() => return None,
         _ => {
             let end = called.rsplit(['.', '/', '-']).next().unwrap_or_default().to_ascii_lowercase();
             let end = match &end[..] {
                 "jpeg" => "jpg",
                 "pict" => "pct",
+                "tiff" => "tif",
                 end => end,
             };
             NAMES.iter().find(|(_, name)| *name == end)?.0
@@ -126,6 +134,9 @@ pub(crate) fn natural_size(kind: PictureKind, data: &[u8]) -> Option<(Length, Le
     let (width, height) = match kind {
         PictureKind::Png => png_size(data)?,
         PictureKind::Jpeg => jpeg_size(data)?,
+        PictureKind::Gif => {
+            (dots(little_word(data, 6)?, USUAL_DOTS), dots(little_word(data, 8)?, USUAL_DOTS))
+        }
         PictureKind::Emf => {
             // Its frame, in hundredths of a millimetre.
             let side = |from: usize| Some(little(data, from + 8)? - little(data, from)?);
@@ -210,14 +221,19 @@ mod tests {
     fn files_and_what_is_in_them() {
         use PictureKind::*;
         let shown = (Length::points(72), Length::points(36));
-        for kind in [Png, Jpeg, Pict, Wmf, Emf, Dib, Wpg] {
+        for kind in [Png, Jpeg, Pict, Wmf, Emf, Dib, Wpg, Gif, Tiff, Svg] {
             for data in [&b"any bytes, as long as they are no picture"[..], &[7; 600]] {
                 let file = to_file(kind, data, shown);
                 let called = format!("Pictures/1.{}", name(kind).unwrap());
                 assert_eq!(from_file(&file, &called), Some((kind, data)), "{kind:?}");
             }
         }
-        assert_eq!(from_file(b"GIF89a", "a.png"), None);
+        assert_eq!(from_file(b"GIF89a", "a.png"), Some((Gif, &b"GIF89a"[..])));
+        assert_eq!(
+            from_file(b"<?xml version='1.0'?><svg/>", "a"),
+            Some((Svg, &b"<?xml version='1.0'?><svg/>"[..]))
+        );
+        assert_eq!(from_file(b"<?xml version='1.0'?><html/>", "a.svg"), None);
         assert_eq!(from_file(b"", "a.png"), None);
         assert_eq!(from_file(b"\x89PNG", "a.gif"), Some((Png, &b"\x89PNG"[..])));
     }

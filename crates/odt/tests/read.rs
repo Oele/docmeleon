@@ -628,6 +628,20 @@ fn pictures_and_drawings() {
     assert_eq!((placed.width, placed.height), (Some(Length::points(10)), Some(Length::points(20))));
     assert_eq!(placed.description.as_deref(), Some("d"));
 
+    // Of two that show the same, SVG is the last choice.
+    let image =
+        |data: &str| format!("<draw:image><office:binary-data>{data}</office:binary-data></draw:image>");
+    let (svg, gif) = (image("PHN2Zy8+"), image("R0lGODlhwABgAA=="));
+    let kind = |images: &str| {
+        let xml = format!("<text:p><draw:frame text:anchor-type=\"as-char\">{images}</draw:frame></text:p>");
+        let document = read("", &xml);
+        let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };
+        document.pictures[placed.picture.0 as usize].kind
+    };
+    assert_eq!(kind(&svg), PictureKind::Svg);
+    assert_eq!(kind(&(svg.clone() + &gif)), PictureKind::Gif);
+    assert_eq!(kind(&(gif + &svg)), PictureKind::Gif);
+
     // A picture stands on the line of the letters, and one that does not is told.
     for (at, y, is_told) in
         [("top", "", false), ("from-top", "-20pt", false), ("from-top", "0pt", true), ("middle", "", true)]

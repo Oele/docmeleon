@@ -333,7 +333,7 @@ impl<'a> Reader<'a> {
                 if let Some(fresh) =
                     fresh.filter(|_| !element.get("is-list-header").is_some_and(units::is_true))
                 {
-                    label = self.label(&mut flow.lists, &at, id, fresh, &resolved);
+                    label = self.label(&mut flow.lists, &at, id, fresh);
                 }
                 let paras = self.level_paras(&at, id).cloned().unwrap_or_default();
                 // Only a line with a label hangs out.
@@ -379,6 +379,9 @@ impl<'a> Reader<'a> {
         let marker = element.get_in(Of::LibreOffice, "marker-style-name");
         let mark = self.looks_in(&looks, marker)?;
         let mark = mark.look.chars.without(&resolved.chars_below);
+        if let Some(label) = &mut label {
+            self.show(&flow.lists, label, &mark, resolved.look.chars.language.as_deref())?;
+        }
         let mut paragraph = Paragraph {
             style: resolved.id,
             props: stand.paras.without(&resolved.paras_below),

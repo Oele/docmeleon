@@ -9,7 +9,7 @@ use std::rc::Rc;
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Node};
 use docmeleon_text::{
-    Alignment, Counter, Inline, InlineKind, Item, Label, LabelEnd, LabelPart, Level, List, ListId,
+    Alignment, CharProps, Counter, Inline, InlineKind, Item, Label, LabelEnd, LabelPart, Level, List, ListId,
     NumberKind, ParaProps, TabStop,
 };
 
@@ -237,18 +237,11 @@ impl<'a> Reader<'a> {
         let begins_again = said.get("restart-numbering").is_some_and(units::is_true);
         let start = said.get("start-value").and_then(units::whole).filter(|_| begins_again);
         let at = lists.heading(level);
-        Ok(self.label(lists, &at, id, Fresh { start }, resolved).map(|label| (label, at)))
+        Ok(self.label(lists, &at, id, Fresh { start }).map(|label| (label, at)))
     }
 
-    /// Counts an item. What stands before it; nothing if its list has no such level.
-    pub(super) fn label(
-        &mut self,
-        lists: &mut Lists,
-        at: &At,
-        id: ListId,
-        fresh: Fresh,
-        resolved: &Resolved,
-    ) -> Option<Label> {
+    /// Counts an item. Its label, of which [`Reader::show`] says the text; nothing if its list has no such level.
+    pub(super) fn label(&mut self, lists: &mut Lists, at: &At, id: ListId, fresh: Fresh) -> Option<Label> {
         let list = &self.document.lists[id.0 as usize];
         let level = list.levels.get(at.level)?;
         let counts = &mut lists.chains[at.chain];
@@ -269,22 +262,23 @@ impl<'a> Reader<'a> {
         let start = (!is_next && has_number).then_some(number);
         let item = Item { list: id, level: at.level as u8, start };
         lists.counter.count(list, item)?;
-        let language = resolved.look.chars.language.as_deref();
-        let text = lists.counter.label(list, id, item.level, language);
-        let mut inlines = Vec::new();
-        // The mark at the paragraph's end is below what the level says.
-        let below = resolved.look.chars.without(&resolved.chars_below);
-        let props = level.chars.over(&below).without(&resolved.chars_below);
-        let mut put = |kind| inlines.push(Inline { props: props.clone(), ..Inline::new(kind) });
-        if !text.is_empty() {
-            put(InlineKind::Text(text));
-        }
-        match level.after {
-            LabelEnd::Tab => put(InlineKind::Tab),
-            LabelEnd::Space => put(InlineKind::Text(" ".to_owned())),
-            LabelEnd::Nothing => {}
-        }
-        Some(Label { inlines, item: Some(item) })
+        Some(Label { inlines: Vec::new(), item: Some(item) })
+    }
+
+    /// What stands before the item that was counted last, whose paragraph ends with this mark.
+    pub(super) fn show(
+        &mut self,
+        lists: &Lists,
+        label: &mut Label,
+        mark: &CharProps,
+        language: Option<&str>,
+    ) -> Result<(), Error> {
+        let Some(item) = label.item else { return Ok(()) };
+        let list = &self.document.lists[item.list.0 as usize];
+        label.inlines = lists.counter.show(list, item, mark, language);
+        let letters =
+            |inline: &Inline| if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
+        self.budget.memory(label.inlines.iter().map(|inline| size_of::<Inline>() + letters(inline)).sum())
     }
 
     /// Where the paragraphs of a level stand that do not say it themselves.

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{self, Element, Event, Xml};
 use docmeleon_text::{
-    Block, Field, FieldKind, InlineKind, Paragraph, Picture, PictureId, PlacedPicture, Sides,
+    Block, Field, FieldKind, InlineKind, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Sides,
 };
 
 use super::Reader;
@@ -107,8 +107,13 @@ impl<'a> Reader<'a> {
                 Event::Text(_) => continue,
             };
             match (inner.of, inner.name) {
-                // Of some pictures that show the same, the first that a document can have.
-                (Of::Draw, "image") if frame.picture.is_none() => frame.picture = self.image(xml, &inner)?,
+                // Of some pictures that show the same, the first that a document can have, and one of lines and
+                // curves in SVG only if there is no other: few formats have a place for that.
+                (Of::Draw, "image") if frame.picture.is_none_or(|id| self.is_svg(id)) => {
+                    let picture =
+                        self.image(xml, &inner)?.filter(|id| !self.is_svg(*id) || frame.picture.is_none());
+                    frame.picture = picture.or(frame.picture);
+                }
                 (Of::Draw, "text-box") => {
                     let kept = flow.go_in();
                     self.blocks(xml, &mut line.boxes, flow)?;
@@ -264,6 +269,10 @@ impl<'a> Reader<'a> {
             self.known_pictures.insert(name, id);
         }
         Ok(id)
+    }
+
+    fn is_svg(&self, id: PictureId) -> bool {
+        self.document.pictures.get(id.0 as usize).is_some_and(|picture| picture.kind == PictureKind::Svg)
     }
 
     /// The letters of a formula, if an object is one: in the file itself, or in a part of the package.

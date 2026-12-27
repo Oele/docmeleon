@@ -121,7 +121,7 @@ fn is_made_here(name: &str) -> bool {
 }
 
 /// What the ends of names say of parts.
-const MEDIA_TYPES: [(&str, &str); 8] = [
+const MEDIA_TYPES: [(&str, &str); 11] = [
     ("xml", "text/xml"),
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
@@ -130,6 +130,9 @@ const MEDIA_TYPES: [(&str, &str); 8] = [
     ("emf", "image/x-emf"),
     ("bmp", "image/bmp"),
     ("wpg", "image/x-wpg"),
+    ("gif", "image/gif"),
+    ("tif", "image/tiff"),
+    ("svg", "image/svg+xml"),
 ];
 
 pub(crate) fn media_type(name: &str) -> &'static str {

@@ -27,6 +27,7 @@ dependencies = [
  "docmeleon-core",
  "docmeleon-docx",
  "docmeleon-macwrite",
+ "docmeleon-odt",
  "docmeleon-rtf",
  "docmeleon-testing",
  "docmeleon-text",

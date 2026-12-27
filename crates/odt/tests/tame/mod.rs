@@ -355,16 +355,7 @@ impl<'a> Tamer<'a> {
                 list.levels.iter().any(|level| level.label.contains(&LabelPart::Number(item.level)));
             item.start = item.start.filter(|start| *start != next && is_shown);
             self.counter.count(list, *item);
-            let text = self.counter.label(list, item.list, item.level, None);
-            let level = &list.levels[usize::from(item.level)];
-            for inline in &mut label.inlines {
-                inline.props = level.chars.over(&p.mark);
-                if let InlineKind::Text(shown) = &mut inline.kind
-                    && shown != " "
-                {
-                    shown.clone_from(&text);
-                }
-            }
+            label.inlines = self.counter.show(list, *item, &p.mark, None);
         }
         p.inlines.iter_mut().for_each(|inline| self.inline(inline, false));
     }
