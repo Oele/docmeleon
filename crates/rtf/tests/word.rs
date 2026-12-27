@@ -68,6 +68,29 @@ fn what_a_style_has_and_the_text_has_not() {
     has(r"{\rtf1{\stylesheet{\s1\b head;}}\pard\plain\s1\b a\par}", &[], &[r"\i0", r"\caps0", r"\sb0"]);
 }
 
+/// Word 6 to 97 puts a star before the style of a piece of text. It is no reason to skip the text.
+#[test]
+fn a_style_with_a_star() {
+    let styles = r"{\stylesheet{\s0 Normal;}{\*\cs1\b em;}}";
+    let link = r#"{\field{\*\fldinst HYPERLINK "http://example.org"}{\fldrslt{{\*\cs1\b link}}}}"#;
+    let document = read(&format!(r"{{\rtf1{styles}a {{\plain \*\cs1\b one}} {{\*\cs1\b two}} {link}\par}}"));
+    let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+    let mut styled = Vec::new();
+    for inline in &p.inlines {
+        let inlines = if let InlineKind::Field(field) = &inline.kind {
+            &field.result[..]
+        } else {
+            std::slice::from_ref(inline)
+        };
+        for inline in inlines {
+            if let (InlineKind::Text(text), Some(_)) = (&inline.kind, inline.style) {
+                styled.push(text.as_str());
+            }
+        }
+    }
+    assert_eq!(styled, ["one", "two", "link"]);
+}
+
 /// Rows of different widths. LibreOffice needs to be told.
 #[test]
 fn rows_that_end_elsewhere() {
