@@ -1,0 +1,8 @@
+# Where our knowledge of each format comes from
+
+One row per source, written down on the day it is first used. Never the source code of a program under another licence.
+
+| Format | Source (description, files, program as a black box) | Address or origin | Used since |
+|---|---|---|---|
+| RTF | Microsoft, *Word 2007: Rich Text Format (RTF) Specification, version 1.9.1*: `Word2007RTFSpec9.docx`, SHA-256 `d776d05c30a9a4da37685d5a7924a14b5e720b22647365877e7372d30332fc3a` | [Page](https://web.archive.org/web/20180822154709/http://www.microsoft.com/en-us/download/details.aspx?id=10725), [file](https://web.archive.org/web/20180912182711id_/https://download.microsoft.com/download/2/f/5/2f599e18-07ee-4ec5-a1e7-f4e6a9423592/Word2007RTFSpec9.docx) | 2026-12-27 |
+| MacWrite 1-5 | WriteThen (Apache-2.0), commit `6a528dc0`: `spec/macwrite.md` and `core/src/macwrite/`, which rest on Apple's Macintosh Technical Notes 11 and 12 and on observation. So far only for the example in DESIGN.md | WriteThen's repository | 2026-12-27 |
