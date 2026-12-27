@@ -273,7 +273,11 @@ impl Reader {
             "nosupersub" => props.position = Some(Position::Normal),
             "up" => props.position = raised(1),
             "dn" => props.position = raised(-1),
-            "expnd" => props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT)),
+            // It is written in twips, five of which make one of these.
+            "expnd" => {
+                let number = number.clamp(-i32::MAX / 5, i32::MAX / 5);
+                props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT));
+            }
             "expndtw" => props.spacing = Some(Length::twips(number.into())),
             // 1024 is text that is not checked, whatever its language.
             "lang" if number != 1024 => {
