@@ -190,6 +190,11 @@ fn a_style_that_is_an_item() {
     let styles = r"{\stylesheet{\s0 Normal;}{\s1\ls1\ilvl0 one;}{\s2\ls1\ilvl0 two;}}";
     let text = r"\pard\plain\s1\ls1\ilvl0 a\par\pard\plain\s2\ls1\ilvl0 b\par";
     assert!(!again(&file(&list(7), &one_use(7, 1), &format!("{styles}{text}"))).1.contains(r"\ilvl"));
+    // But it takes the level of the style where the paragraph does not say its own.
+    let styles = r"{\stylesheet{\s0 Normal;}{\s1\ls1\ilvl1 one;}{\s2\sbasedon1 two;}}";
+    let text = r"\pard\plain\s1\ls1 a\par\pard\plain\s2\ls1 b\par";
+    let written = again(&file(&list(7), &one_use(7, 1), &format!("{styles}{text}"))).1;
+    assert_eq!(written.matches(r"\ls1\ilvl0").count(), 2, "{written}");
     // A paragraph says itself what it is an item of.
     assert_eq!(items(&document), ["0.1 1.a)→|a", "- |b"]);
 }

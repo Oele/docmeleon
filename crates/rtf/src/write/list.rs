@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
     Alignment, Block, Counter, Document, InlineKind, Item, LabelEnd, LabelPart, Level, List, ListId,
-    ParaProps, Paragraph,
+    ParaProps, Paragraph, StyleId,
 };
 
 use super::{TOKEN, Writer, is_sign};
@@ -46,6 +46,8 @@ pub(super) struct Lists {
     counts: HashMap<ListId, (i32, usize)>,
     /// Whether RTF can have each list of the document.
     can_be: Vec<bool>,
+    /// Whether the paragraphs of each style are items of a deeper level than the first.
+    is_deep: Vec<bool>,
     /// Those that have items in a text.
     known: HashSet<ListId>,
     /// What the items name, by where they are in memory: the document stays there while it is written.
@@ -65,10 +67,35 @@ fn is_writable(level: &Level) -> bool {
     signs.sum::<usize>() <= MOST_SIGNS && numbers::for_level(level.kind).is_some()
 }
 
+/// Which styles say, themselves or by one that they are based on, that a paragraph is an item of a deeper level.
+fn deep_styles(document: &Document) -> Vec<bool> {
+    let styles = &document.styles;
+    let mut known = vec![None; styles.len()];
+    for i in 0..styles.len() {
+        let (mut chain, mut next) = (Vec::new(), Some(i));
+        let is_deep = loop {
+            let Some((at, style)) = next.and_then(|at| Some((at, styles.get(at)?))) else { break false };
+            if let Some(is_deep) = known[at] {
+                break is_deep;
+            }
+            // A circle ends where it closes.
+            known[at] = Some(false);
+            chain.push(at);
+            if let Some(item) = style.item {
+                break item.level > 0;
+            }
+            next = style.based_on.map(|id| id.0 as usize);
+        };
+        chain.into_iter().for_each(|at| known[at] = Some(is_deep));
+    }
+    known.into_iter().map(|is_deep| is_deep == Some(true)).collect()
+}
+
 impl Lists {
     fn new(document: &Document) -> Lists {
         let can_be = |list: &List| list.levels.iter().take(MOST_LEVELS).all(is_writable);
-        Lists { can_be: document.lists.iter().map(can_be).collect(), ..Lists::default() }
+        let can_be = document.lists.iter().map(can_be).collect();
+        Lists { can_be, is_deep: deep_styles(document), ..Lists::default() }
     }
 
     /// Whether RTF can have the list and the level of an item.
@@ -249,7 +276,7 @@ impl Writer<'_> {
     }
 
     /// What a paragraph that stands like this says of the list that it is an item of. Whether it is one in the file.
-    pub(super) fn item(&mut self, p: &Paragraph, paras: &ParaProps) -> bool {
+    pub(super) fn item(&mut self, p: &Paragraph, style: Option<StyleId>, paras: &ParaProps) -> bool {
         let Some(&copy) = self.lists.uses.get(&(p as *const Paragraph)) else { return false };
         let Some(item) = p.label.as_ref().and_then(|label| label.item) else { return false };
         let levels = self.document.lists.get(item.list.0 as usize).map_or(&[][..], |list| &list.levels);
@@ -264,23 +291,24 @@ impl Writer<'_> {
                 }
             }
         }
-        self.names(copy, item.level);
+        self.names(copy, item.level, style);
         true
     }
 
     /// Names a list by its place, and a level.
-    fn names(&mut self, copy: usize, level: u8) {
+    fn names(&mut self, copy: usize, level: u8, style: Option<StyleId>) {
         self.out.number("ls", number_of(copy));
         // As Word does, the first level goes without saying. If two styles say it, LibreOffice 26.2 shows no labels in the
-        // paragraphs of the second.
-        if level > 0 {
+        // paragraphs of the second. But if it is not said, it takes the level of the style that this stands in.
+        if level > 0 || style.is_some_and(|id| self.lists.is_deep.get(id.0 as usize) == Some(&true)) {
             self.out.number("ilvl", level.into());
         }
     }
 
-    pub(super) fn item_of_style(&mut self, item: Item) {
+    /// What a style that is based on this one says of the list that its paragraphs are items of.
+    pub(super) fn item_of_style(&mut self, item: Item, base: Option<StyleId>) {
         match self.lists.counts.get(&item.list).filter(|_| self.lists.has(self.document, item)) {
-            Some(&(_, at)) => self.names(at, item.level),
+            Some(&(_, at)) => self.names(at, item.level, base),
             None => self.lose(What::List, How::Dropped),
         }
     }

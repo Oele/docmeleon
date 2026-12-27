@@ -449,7 +449,7 @@ impl Writer<'_> {
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, Some(base_paras));
                 self.rest_of_paragraph(&style.own, &paras, base_paras)?;
-                style.item.into_iter().for_each(|item| self.item_of_style(item));
+                style.item.into_iter().for_each(|item| self.item_of_style(item, base));
                 let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
                 // That a style has the default font is not said unless it was, just as Word does. If it is, LibreOffice takes
                 // the font for letters of East Asia, and with it the width of double spaces, from elsewhere.
@@ -810,7 +810,7 @@ impl Writer<'_> {
         let props = self.paras_at(&p.props, style);
         self.paras(&props, Some(paras));
         self.rest_of_paragraph(&p.own, &props, paras)?;
-        let is_item = self.item(p, &props);
+        let is_item = self.item(p, style, &props);
         // If the mark is raised, that is said in a group around it, as Word does. Otherwise LibreOffice 26.2 forgets the
         // indents of the next paragraph, if that begins with a raised character.
         let mut mark = self.chars_at(&p.mark, None, style);
