@@ -5,7 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::*;
 
-use super::state::length;
+use super::state::{HALF_INCH, length};
 use super::story::{Columns as Defined, Edges};
 
 /// Letter, in 1/1200 inch: the paper if a file says none.
@@ -20,6 +20,33 @@ pub(super) struct Band {
     pub(super) pages: u8,
     pub(super) height: i32,
     pub(super) blocks: Rc<Vec<Block>>,
+    /// About how much memory a copy takes.
+    pub(super) weight: usize,
+}
+
+impl Band {
+    pub(super) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
+        Band { pages, height, weight: weight(&blocks), blocks: Rc::new(blocks) }
+    }
+}
+
+/// About how much memory blocks take.
+fn weight(blocks: &[Block]) -> usize {
+    let of_inline = |inline: &Inline| match &inline.kind {
+        InlineKind::Text(text) => size_of::<Inline>() + text.len(),
+        _ => size_of::<Inline>(),
+    };
+    let of_cell = |cell: &Cell| size_of::<Cell>() + weight(&cell.blocks);
+    let of_block = |block: &Block| match block {
+        Block::Paragraph(p) => {
+            let tabs = p.props.tabs.as_ref().map_or(0, |tabs| tabs.len() * size_of::<TabStop>());
+            tabs + p.inlines.iter().map(of_inline).sum::<usize>()
+        }
+        Block::Table(table) => {
+            table.rows.iter().map(|row| size_of::<Row>() + row.cells.iter().map(of_cell).sum::<usize>()).sum()
+        }
+    };
+    blocks.iter().map(|block| size_of::<Block>() + of_block(block)).sum()
 }
 
 impl PartialEq for Band {
@@ -113,6 +140,11 @@ impl Pages {
         self.is_fresh
     }
 
+    /// Margins as places from the left edge of the paper that the next text is on.
+    pub(super) fn edges(&self, margins: [i32; 2]) -> Edges {
+        if self.is_fresh { &self.next } else { &self.now.layout }.edges(margins)
+    }
+
     /// The next text is on a new page.
     pub(super) fn break_page(&mut self) {
         (self.has_break, self.is_fresh) = (true, true);
@@ -132,29 +164,35 @@ impl Pages {
     ) -> Result<Start, Error> {
         let (is_fresh, has_break) = (self.is_fresh, self.has_break);
         (self.is_fresh, self.has_break) = (false, false);
-        let differs = self.next != self.now.layout;
+        let number = self.number.take();
         if !is_fresh {
             // Other paper has to wait for a page that starts here.
-            if !differs || self.next.paper != self.now.layout.paper {
+            let now = &mut self.now;
+            let next = Layout { paper: now.layout.paper, ..self.next.clone() };
+            let is_same = next == now.layout;
+            if is_same && number.is_none() {
                 return Ok(Start::Here);
             }
             let text = |layout: &Layout| [layout.top + layout.room(false), layout.bottom + layout.room(true)];
-            let only_bands = self.next.columns == self.now.layout.columns
-                && (text(&self.next) == text(&self.now.layout)
-                    || (self.next.top, self.next.bottom) == (self.now.layout.top, self.now.layout.bottom));
+            let only_bands = next.columns == now.layout.columns
+                && (text(&next) == text(&now.layout)
+                    || (next.top, next.bottom) == (now.layout.top, now.layout.bottom));
             if self.is_first && only_bands {
-                // They hold from the next page on.
-                let was = std::mem::replace(&mut self.now.layout, self.next.clone());
-                self.now.first.get_or_insert((was, 0));
+                // The number is that of this page. Headers and footers hold from the next page on.
+                now.first_page = number.or(now.first_page);
+                if !is_same {
+                    let was = std::mem::replace(&mut now.layout, next);
+                    now.first.get_or_insert((was, 0));
+                }
                 return Ok(Start::Here);
             }
-            self.cut(SectionStart::Continuous, blocks, budget)?;
+            self.cut(SectionStart::Continuous, next, blocks, budget)?;
+            self.now.first_page = number;
             return Ok(Start::Here);
         }
-        let number = self.number.take();
         let is_odd = self.is_odd.take();
         let kept_away = std::mem::take(&mut self.kept_away);
-        let needs = differs || number.is_some() || is_odd.is_some() || kept_away != 0;
+        let needs = self.next != self.now.layout || number.is_some() || is_odd.is_some() || kept_away != 0;
         if !needs && (can_say || !has_break) {
             self.is_first &= !has_break;
             return Ok(if has_break { Start::NewPage } else { Start::Here });
@@ -164,7 +202,7 @@ impl Pages {
             Some(false) => SectionStart::EvenPage,
             None => SectionStart::Page,
         };
-        self.cut(start, blocks, budget)?;
+        self.cut(start, self.next.clone(), blocks, budget)?;
         self.now.first_page = number;
         self.now.first = (kept_away != 0).then(|| (self.next.clone(), kept_away));
         Ok(Start::Here)
@@ -174,14 +212,14 @@ impl Pages {
     fn cut(
         &mut self,
         start: SectionStart,
+        layout: Layout,
         blocks: &mut Vec<Block>,
         budget: &mut Budget,
     ) -> Result<(), Error> {
-        budget.memory(size_of::<(Head, Vec<Block>)>())?;
+        budget.memory(size_of::<(Head, Section)>())?;
         let is_new = !blocks.is_empty();
-        let start =
-            if is_new || !self.done.is_empty() || self.is_odd.is_some() { start } else { SectionStart::Page };
-        let head = Head { start, layout: self.next.clone(), first: None, first_page: None };
+        let start = if is_new || start != SectionStart::Continuous { start } else { self.now.start };
+        let head = Head { start, layout, first: None, first_page: None };
         let was = std::mem::replace(&mut self.now, head);
         if is_new {
             self.done.push((was, std::mem::take(blocks)));
@@ -194,13 +232,16 @@ impl Pages {
     pub(super) fn end(
         mut self,
         blocks: Vec<Block>,
-        edges: Edges,
+        margins: [i32; 2],
         budget: &mut Budget,
         lose: &mut dyn FnMut(What, How),
     ) -> Result<(Vec<Section>, bool), Error> {
         if self.next.bands != self.now.layout.bands || self.next.number != self.now.layout.number {
             // There is no page any more that they would be on.
             lose(What::Header, How::Dropped);
+        }
+        if self.next.paper != self.now.layout.paper {
+            lose(What::Section, How::Dropped);
         }
         if self.done.is_empty() || !blocks.is_empty() {
             self.done.push((self.now, blocks));
@@ -212,7 +253,7 @@ impl Pages {
         let mut sections: Vec<Section> = Vec::with_capacity(self.done.len());
         let mut last = [const { Vec::new() }; 6];
         for (head, blocks) in self.done {
-            let mut section = head.layout.section(edges);
+            let mut section = head.layout.section(margins);
             (section.start, section.first_page, section.blocks) = (head.start, head.first_page, blocks);
             section.first_page_differs = head.first.is_some();
             let mut all = [const { Vec::new() }; 6];
@@ -231,7 +272,7 @@ impl Pages {
                 if i % 3 == 2 && !section.first_page_differs || *blocks == last[i] {
                     continue;
                 }
-                budget.memory(blocks.len() * size_of::<Block>())?;
+                budget.memory(blocks.len().max(1) * size_of::<Block>())?;
                 let bands = if i < 3 { &mut section.headers } else { &mut section.footers };
                 let place = [&mut bands.other, &mut bands.even, &mut bands.first];
                 let mut blocks = blocks.clone();
@@ -283,12 +324,7 @@ impl Layout {
     ) -> Result<Vec<Block>, Error> {
         let mut all = Vec::new();
         for band in self.shown(is_footer, is_even, kept_away) {
-            let inlines = |block: &Block| match block {
-                Block::Paragraph(p) => 1 + p.inlines.len(),
-                Block::Table(table) => 1 + 8 * table.rows.len(),
-            };
-            let count: usize = band.blocks.iter().map(inlines).sum();
-            budget.memory(count.saturating_mul(size_of::<Inline>()))?;
+            budget.memory(band.weight)?;
             all.extend(band.blocks.iter().cloned());
         }
         let number = match self.number {
@@ -322,9 +358,15 @@ impl Layout {
         band.max(number).map_or(0, |height| height + APART)
     }
 
-    /// A section with these pages, whose text is between these edges.
-    fn section(&self, edges: Edges) -> Section {
-        let [width, height] = self.paper;
+    /// Margins as places from the left edge of the paper.
+    fn edges(&self, margins: [i32; 2]) -> Edges {
+        let right = self.paper[0] - margins[1];
+        [margins[0], if right > margins[0] { right } else { margins[0] + HALF_INCH }]
+    }
+
+    /// A section with these pages, whose text is between these margins.
+    fn section(&self, margins: [i32; 2]) -> Section {
+        let ([width, height], edges) = (self.paper, self.edges(margins));
         let (edges, columns) = match &self.columns {
             Some(columns) if columns.edges.len() > 1 => {
                 let edges = [columns.edges[0][0], columns.edges[columns.edges.len() - 1][1]];

@@ -16,6 +16,7 @@ use docmeleon_text::*;
 
 use crate::codes::{Code, codes};
 use crate::file::{File, Parts};
+use crate::packets::before_zero;
 use fonts::Fonts;
 use pages::{Band, Pages, Start};
 use state::{HALF_INCH, State, length};
@@ -106,7 +107,7 @@ impl Reader<'_> {
 
         self.text(&parts.text, &mut story, 0)?;
         self.finish(&mut story)?;
-        let edges = self.main_edges();
+        let edges = self.edges;
         let pages = std::mem::replace(&mut self.pages, Pages::new());
         let (losses, budget) = (&mut self.losses, &mut self.budget);
         let mut lose = |what, how| losses.add(what, how, Where::Document);
@@ -140,13 +141,7 @@ impl Reader<'_> {
 
     /// The edges of the text on the page.
     fn main_edges(&self) -> Edges {
-        self.of_paper(self.edges)
-    }
-
-    /// Margins as places from the left edge of the paper.
-    fn of_paper(&self, margins: [i32; 2]) -> Edges {
-        let right = self.pages.next.paper[0] - margins[1];
-        [margins[0], if right > margins[0] { right } else { margins[0] + HALF_INCH }]
+        self.pages.edges(self.edges)
     }
 
     fn info(&mut self) {
@@ -221,7 +216,16 @@ impl Reader<'_> {
                 // They are ASCII.
                 self.letters(story, std::str::from_utf8(letters).unwrap_or_default())
             }
-            Code::Single(byte) => self.single(byte, story),
+            Code::Single(byte) => {
+                self.single(byte, story)?;
+                // A page ends here by itself: at a line, a paragraph, a hyphen or the last of the columns.
+                if matches!(byte, 0x0b | 0x8c | 0x91 | 0x92 | 0x95 | 0xab | 0xae | 0xb0)
+                    && story.kind == Kind::Main
+                {
+                    self.pages.flow();
+                }
+                Ok(())
+            }
             // It ends the text of some headers.
             Code::Stray(0) => Ok(()),
             Code::Stray(_) => {
@@ -282,7 +286,7 @@ impl Reader<'_> {
 
     /// The end of a line of which the paragraph goes on. A space at that place is not in the file.
     fn soft_return(&mut self, story: &mut Story) -> Result<(), Error> {
-        story.open.lines += 1;
+        story.open.end_line();
         let Some(Inline { kind, .. }) = story.open.inlines.last() else { return Ok(()) };
         if let InlineKind::Text(text) = kind {
             // After a hyphen in a word there was no space.
@@ -291,7 +295,8 @@ impl Reader<'_> {
                 return Ok(());
             }
         }
-        if matches!(kind, InlineKind::Tab) { Ok(()) } else { self.letters(story, " ") }
+        // Nor is there one after a tab, or at the start of a column.
+        if matches!(kind, InlineKind::Tab | InlineKind::Break(_)) { Ok(()) } else { self.letters(story, " ") }
     }
 
     /// Something starts here, a paragraph or a table: now it is known on which page it is.
@@ -330,7 +335,7 @@ impl Reader<'_> {
             let edges = columns.edges.clone();
             return Room { edges: edges[0], margins: edges[0], columns: edges };
         }
-        Room { edges: self.main_edges(), margins: self.of_paper(state.margins), columns: Vec::new() }
+        Room { edges: self.main_edges(), margins: self.pages.edges(state.margins), columns: Vec::new() }
     }
 
     /// Ends the paragraph.
@@ -338,19 +343,24 @@ impl Reader<'_> {
         self.begin(story)?;
         self.budget.memory(size_of::<Block>())?;
         let open = std::mem::take(&mut story.open);
-        if open.inlines.is_empty() && open.is_box && !story.after.is_empty() {
-            // The line has only a box, and its text is there already.
-            story.blocks.append(&mut story.after);
-            self.paragraph += 1;
-            return Ok(());
+        if open.is_box {
+            if open.inlines.is_empty() && !story.after.is_empty() {
+                // The line has only a box, and its text is there already.
+                story.blocks.append(&mut story.after);
+                self.paragraph += 1;
+                return Ok(());
+            }
+            self.lose(What::Object, How::Replaced);
         }
         let state = open.state.as_ref().unwrap_or(&story.state);
         let room = self.room(story, state);
-        let is_kept = state.is_block && story.state.is_block || std::mem::take(&mut story.is_held);
+        let is_held = std::mem::take(&mut story.is_held);
+        let is_kept = is_held || state.is_block && story.state.is_block;
         let (losses, at) = (&mut self.losses, Where::Paragraph(self.paragraph));
         let mut lose = |what, how| losses.add(what, how, at);
         let default = &self.document.default_paras;
         let mut paragraph = story::paragraph(open, &story.state, &room, default, &mut lose);
+        self.budget.memory(paragraph.props.tabs.iter().flatten().count() * size_of::<TabStop>())?;
         paragraph.mark = self.dress(story).clone();
         paragraph.props.keep_with_next = is_kept.then_some(true);
         story.blocks.push(Block::Paragraph(paragraph));
@@ -384,7 +394,9 @@ impl Reader<'_> {
             Some(Frame::Parallel { columns, cells, before }) => {
                 story.blocks = before;
                 let left = length(columns.edges[0][0] - self.main_edges()[0]);
-                let mut row = Row { cells, left, ..Row::default() };
+                let mut row = Row { cells, left, keep_together: columns.is_kept, ..Row::default() };
+                let missing = columns.edges.len().saturating_sub(row.cells.len());
+                self.budget.memory(size_of::<Row>() + missing * size_of::<(Cell, Block)>())?;
                 let widths = table::cell_widths(&columns.edges);
                 row.cells.extend(widths.skip(row.cells.len()).map(|width| Cell {
                     width: length(width),
@@ -427,6 +439,10 @@ impl Reader<'_> {
 
     /// Something other than a paragraph starts here.
     fn start_frame(&mut self, story: &mut Story) -> Result<(), Error> {
+        if story.is_new_column {
+            // It starts before the table, not in it.
+            self.close(story)?;
+        }
         self.close_any(story)?;
         story.is_new_line = false;
         self.budget.depth(story.frames.len())?;
@@ -517,16 +533,8 @@ impl Reader<'_> {
             0x0a | 0x8c => {
                 self.close(story)?;
                 story.is_new_line = true;
-                if byte == 0x8c && story.kind == Kind::Main {
-                    self.pages.flow();
-                }
             }
-            0x0b | 0x0d => {
-                if byte == 0x0b && story.kind == Kind::Main {
-                    self.pages.flow();
-                }
-                return self.soft_return(story);
-            }
+            0x0b | 0x0d => return self.soft_return(story),
             0x0c => return self.hard_page(story),
             0x81 | 0x82 => {
                 story.state.alignment = if byte == 0x81 { Alignment::Justify } else { Alignment::Left };
@@ -542,13 +550,19 @@ impl Reader<'_> {
             // The number of a box, in its caption.
             0x8e => self.lose(What::Field, How::Dropped),
             0xa0 => return self.letters(story, "\u{a0}"),
-            0x93..=0x95 => return self.letters(story, "\u{200b}"),
+            // A line or a page that ends where the text has a space of its own, or none.
+            0x90 | 0x91 => story.open.end_line(),
+            0x93 => return self.letters(story, "\u{200b}"),
+            0x94 | 0x95 => {
+                self.letters(story, "\u{200b}")?;
+                story.open.end_line();
+            }
             0xa9 => return self.letters(story, "-"),
             0xac => return self.letters(story, "\u{ad}"),
             0xaa | 0xab | 0xad | 0xae => {
                 // At the end of a line or a page, that are ends of a line by themselves.
                 self.letters(story, if byte < 0xac { "-" } else { "\u{ad}" })?;
-                story.open.lines += 1;
+                story.open.end_line();
             }
             // Codes for merging, and for working out numbers.
             0x01..0x20 | 0xa1..=0xa8 | 0xb1 => self.lose(What::Field, How::Dropped),
@@ -592,6 +606,12 @@ impl Reader<'_> {
                 }
                 Ok(())
             }
+            // What stands here in a line, and what if a word breaks here.
+            0xc7 => match [data[1], data[2]] {
+                [0, 0] => Ok(()),
+                [b' '..=b'~', 0] => self.letters(story, std::str::from_utf8(&data[1..2]).unwrap_or_default()),
+                _ => self.fixed(0xc0, &data[1..3], story),
+            },
             // The end of an indent, that comes with the end of the paragraph.
             _ => Ok(()),
         }
@@ -719,8 +739,7 @@ impl Reader<'_> {
             }
             (0xd3, 7) if is_page => self.pages.is_odd = data.get(2).map(|&flag| flag != 0),
             (0xd3, 18) if is_page => {
-                let style = data.get(30..60).unwrap_or_default();
-                let style = style.split(|&byte| byte == 0).next().unwrap_or_default();
+                let style = before_zero(data.get(30..60).unwrap_or_default());
                 let mut story = Story::new(Kind::Other, self.first.clone(), None);
                 self.text(style, &mut story, depth + 1)?;
                 self.pages.next.number_style = Rc::new(story.open.inlines);
@@ -730,14 +749,16 @@ impl Reader<'_> {
             (0xd3, 5) => self.lose(What::Section, How::Dropped),
             // Text at a place of its own.
             (0xd3, 6) => self.lose(What::ParagraphFormat, How::Dropped),
+            // Text that is not shown, as it does not fit in its cell.
+            (0xd4, 4) => self.lose(What::Character, How::Dropped),
             (0xd5, 0..=3) => return self.band(which, data, story, depth),
             (0xd6, 0 | 1) => return self.note(which, data, story, depth),
             // Marks for a table of contents, a list or a reference.
             (0xd7, 0 | 8) => self.lose(What::Bookmark, How::Dropped),
             (0xd7, 7) => {
                 self.lose(What::Field, How::Replaced);
-                let name = data.iter().skip(1).position(|&byte| byte == 0);
-                if let Some(shown) = name.and_then(|len| data.get(len + 2..)) {
+                let name = before_zero(data.get(1..).unwrap_or_default());
+                if let Some(shown) = data.get(name.len() + 2..) {
                     return self.text(shown, story, depth + 1);
                 }
             }
@@ -768,13 +789,15 @@ impl Reader<'_> {
             (0xd9, 2) => self.lose(What::Comment, How::Dropped),
             (0xda, 0..=4) => return self.a_box(data, story, depth),
             (0xda, _) => self.lose(What::Object, How::Dropped),
-            (0xdb, 0) => self.lose(What::Style, How::Replaced),
+            (0xdb, 0 | 2) => self.lose(What::Style, How::Replaced),
             (0xdc, 0) => self.cell(data, story)?,
             (0xdc, 1) | (0xdd, 1 | 3) => {
                 self.row(data, story)?;
                 if group == 0xdd && is_page {
                     self.pages.flow();
                 }
+                // After a hard page.
+                story.open.starts_page = which == 3 && !story.frames.is_empty();
             }
             (0xdc, 2) | (0xdd, 2) => {
                 if let Some(at) = story.frames.iter().rposition(|frame| matches!(frame, Frame::Table { .. }))
@@ -783,6 +806,14 @@ impl Reader<'_> {
                         self.end_frame(story)?;
                     }
                 }
+                if group == 0xdd && is_page {
+                    self.pages.flow();
+                }
+            }
+            // A formula as it was typed, with its length before it.
+            (0xdf, 0) => {
+                let (len, text) = (number(data, 6) as usize, data.get(8..).unwrap_or_default());
+                return self.text(&text[..len.min(text.len())], story, depth + 1);
             }
             (0xde, _) => self.lose(What::Field, How::Dropped),
             (0xd0..=0xd9 | 0xdb, _) => {}
@@ -800,8 +831,7 @@ impl Reader<'_> {
             Some(text) if pages != 0 => self.story(text, Kind::Other, None, depth)?,
             _ => Vec::new(),
         };
-        let band =
-            (!blocks.is_empty()).then(|| Band { pages, height: number(data, 8), blocks: Rc::new(blocks) });
+        let band = (!blocks.is_empty()).then(|| Band::new(pages, number(data, 8), blocks));
         self.pages.next.bands[usize::from(which)] = band;
         Ok(())
     }
@@ -863,7 +893,7 @@ impl Reader<'_> {
                 self.lose(What::Object, How::Replaced);
                 self.text(text, story, depth + 1)?;
             }
-            16 => {
+            16 if !text.is_empty() => {
                 self.begin(story)?;
                 // Like a letter, in a line.
                 story.open.is_box = head[2] & 3 == 2;
@@ -890,7 +920,7 @@ impl Reader<'_> {
             return Ok(Some(known));
         }
         let Some(data) = self.parts.pictures.get(usize::from(number)) else { return Ok(None) };
-        self.budget.memory(crate::WPG_HEAD.len() + data.len())?;
+        self.budget.memory(size_of::<Picture>() + crate::WPG_HEAD.len() + data.len())?;
         // The file has it without the head that a file of its own has.
         let data: Arc<[u8]> = [&crate::WPG_HEAD[..], data].concat().into();
         let id = PictureId(u32::try_from(self.document.pictures.len()).unwrap_or(u32::MAX));
@@ -955,7 +985,11 @@ fn columns(data: &[u8]) -> Option<Defined> {
     // Each is at the right of the one before.
     let is_right = edges.iter().all(|column| column[0] < column[1])
         && edges.windows(2).all(|pair| pair[0][1] <= pair[1][0]);
-    (is_right && !edges.is_empty()).then_some(Defined { edges, is_parallel: kind & 0xc0 != 0 })
+    (is_right && !edges.is_empty()).then_some(Defined {
+        edges,
+        is_parallel: kind & 0xc0 != 0,
+        is_kept: kind & 0x80 != 0,
+    })
 }
 
 /// The character of a code for one that ASCII does not have: its number, and its set.

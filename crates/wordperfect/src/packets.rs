@@ -1,5 +1,6 @@
 //! What is in the packets of the prefix: fonts, the summary, styles and codes before the text.
 
+use crate::codes::{Code, codes};
 use crate::file::{Parts, Version};
 
 /// Kinds of packets.
@@ -15,6 +16,8 @@ pub(crate) const STYLES: std::ops::RangeInclusive<u16> = 0x100..=0x1ff;
 
 /// How long a font is in the packet with fonts.
 const FONT: usize = 86;
+/// More than any name of a font has. Damaged ones may go on up to the end of the file.
+const LONGEST_NAME: usize = 200;
 /// How long a style is before its codes.
 const STYLE: usize = 88;
 
@@ -66,6 +69,12 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 /// What is before the first zero.
 fn string(data: &[u8]) -> &[u8] {
     data.split(|&byte| byte == 0).next().unwrap_or_default()
+}
+
+/// What is before the first zero of a text. A character that ASCII does not have may have one in its code, and that ends nothing.
+pub(crate) fn before_zero(text: &[u8]) -> &[u8] {
+    let end = codes(text).find(|(_, code)| *code == Code::Stray(0));
+    &text[..end.map_or(text.len(), |(at, _)| at)]
 }
 
 /// A font in the list of those that a document has. There may be some after the last that is used, with nonsense in them.
@@ -146,14 +155,16 @@ impl Parts<'_> {
         let new = self.packet(FONTS).map(|data| (data, Version::V51));
         let list = if version == Version::V50 { old.or(new) } else { new.or(old) };
         let Some((data, kind)) = list else { return Vec::new() };
-        // The description of a font starts after what WordPerfect works out for itself.
+        // The description of a font starts after what WordPerfect works out for itself. A code has a byte for the number.
         data.as_chunks::<FONT>()
             .0
             .iter()
+            .take(1 << u8::BITS)
             .map(|font| {
                 let (check, about) = if kind == Version::V50 { (24, 26) } else { (21, 23) };
                 let size = word(font, if kind == Version::V50 { 22 } else { about + 24 });
                 let name = names.get(usize::from(word(font, 18).unwrap_or(0))..).unwrap_or_default();
+                let name = &name[..name.len().min(LONGEST_NAME)];
                 Font {
                     name: string(name),
                     size: size.unwrap_or(0),
@@ -191,7 +202,7 @@ impl Parts<'_> {
         let is_new = data.last() == Some(&0xff);
         let mut rest = data;
         let mut next = || {
-            let text = string(rest);
+            let text = before_zero(rest);
             rest = rest.get(text.len() + 1..).unwrap_or_default();
             text
         };
