@@ -15,6 +15,10 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-pictures` | PICT, WPG and WMF to PNG or SVG, when a program asks for it | core |
 | `docmeleon-rtf`, `docmeleon-macwrite`, … | One per format | core, text, what it needs of the others |
 | `docmeleon` | The front door: recognises a file, `open`, `save`, what each format can do. Each format is a Cargo feature | all chosen |
+| `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
+| `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
+
+So far there are the core, the text, character sets in the packing, RTF, the front door, the program and the tests.
 
 A spreadsheet would get a model of its own beside `docmeleon-text`. It would share the core, the packing, the pictures and the front door. None is built now.
 

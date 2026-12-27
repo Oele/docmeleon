@@ -48,3 +48,20 @@ The writer does the reverse, and gives all text everything that it comes to.
 - **Double spaces.** LibreOffice 26.2 reads each of them as a thin space (U+2006) and a space. The file does not cause it.
 - **Rows without a definition.** LibreOffice sometimes writes the definition of a row after its cells. Such cells get no width.
 - **A paragraph after a table.** Word and LibreOffice always have one. The document has it only if the file does.
+
+## On what this rests
+
+On 2026-12-27:
+
+- 8,000 random documents written, read back and the same; 16,000 damaged files read without harm. By themselves the tests take fewer; `DOCMELEON_SEEDS` and
+  `DOCMELEON_FROM` set how many.
+- 279 documents, converted from old formats to RTF by another program: all read without a loss, and with the same text after saving and reading again.
+- 46 of those shown by LibreOffice 26.2 before and after, 121,869 words: 41 have every word in the same place. In 3 others the original loses characters
+  after `\uc0` (above) and ours does not. In one, text stands 3 points lower after a page break. In one, with pages full of lines that have to stay
+  together, LibreOffice leaves out another page break than it does in the original.
+- The same 46 as LibreOffice writes them itself: 40 the same. In the other 6 words stand up to 5 points off, by the size of a small picture or by the font that
+  LibreOffice takes for signs that are not in the document's.
+- 20 MB of text is read in a second. Files made to take much memory or time stop within 5 seconds.
+
+Not tested: any version of Word, files that Word wrote, and how colours, lines and shades look. Of 30 random documents, LibreOffice crashed
+on one and took more than 25 seconds for six, on a busy computer; why is not known.

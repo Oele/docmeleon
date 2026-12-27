@@ -422,14 +422,7 @@ impl Reader {
                 }
             }
             Dest::InfoText(which) => {
-                let info = &mut self.document.info;
-                let place = match which {
-                    InfoText::Title => &mut info.title,
-                    InfoText::Subject => &mut info.subject,
-                    InfoText::Author => &mut info.author,
-                    InfoText::Keywords => &mut info.keywords,
-                    InfoText::Comment => &mut info.comment,
-                };
+                let place = self.info_text(which);
                 let is_text = |c: &char| !c.is_control();
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
@@ -442,6 +435,17 @@ impl Reader {
             _ => {}
         }
         Ok(())
+    }
+
+    fn info_text(&mut self, which: InfoText) -> &mut Option<String> {
+        let info = &mut self.document.info;
+        match which {
+            InfoText::Title => &mut info.title,
+            InfoText::Subject => &mut info.subject,
+            InfoText::Author => &mut info.author,
+            InfoText::Keywords => &mut info.keywords,
+            InfoText::Comment => &mut info.comment,
+        }
     }
 
     fn put_text(&mut self, text: &str) -> Result<(), Error> {
@@ -692,6 +696,10 @@ impl Reader {
             }
             _ => return Ok(false),
         };
+        if let Dest::InfoText(which) = to {
+            // A file may say it twice: the last holds.
+            *self.info_text(which) = None;
+        }
         self.state.dest = to;
         // A group in the font table ends its font also if it is something else itself.
         if end != End::Nothing {

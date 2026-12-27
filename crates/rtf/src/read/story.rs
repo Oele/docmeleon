@@ -356,7 +356,8 @@ impl Reader {
         }
         let props = if is_nested { story.nested_row.clone() } else { story.row.clone() };
         let count = props.cells.len().max(texts.len());
-        self.budget.memory(count * size_of::<Cell>() + size_of::<Row>())?;
+        // A cell that is not there gets an empty paragraph.
+        self.budget.memory(count * (size_of::<Cell>() + size_of::<Block>()) + size_of::<Row>())?;
         self.budget.work(count)?;
         if count == 0 || props.cells.len() != texts.len() {
             self.lose(What::Damage, How::Approximated);

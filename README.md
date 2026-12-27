@@ -1,0 +1,30 @@
+# Docmeleon
+
+A Rust library that reads and writes the documents of word processors, old ones first. It knows a document's text, looks, styles, tables, notes and
+pictures. It lays nothing out, edits nothing and shows nothing.
+
+- **Nothing is lost without a word.** Opening and saving both give a list of what had no place.
+- **Safe with any file.** No `unsafe` code. A file that is damaged gives what is left of it; one that asks for too much
+  memory or work gives an error.
+- **Two layers.** The structure of a file by itself, byte for byte, and the document in it.
+
+| Format | Reads | Writes | |
+|---|---|---|---|
+| Rich Text Format | yes | yes | [about it](docs/rtf.md) |
+
+More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
+
+```rust
+use docmeleon::{Format, Limits, open, save};
+
+let opened = open(&std::fs::read("letter.rtf")?, &Limits::default())?;
+for loss in opened.losses.iter() {
+    eprintln!("{loss:?}");
+}
+let saved = save(&opened.document, Format::Rtf, &Limits::default())?;
+```
+
+With the program: `docmeleon letter.rtf` says what is in a file, `docmeleon --text letter.rtf` gives its text, and
+`docmeleon letter.rtf new.rtf` converts it.
+
+Licence: Apache-2.0.
