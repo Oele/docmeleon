@@ -83,7 +83,8 @@ The writer does the reverse, and gives all text everything that it comes to.
   the two where a style is based on another.
 - **What a style does not say.** A style with a base and without a size, or without `\b`, has 12 points and is not bold by the specification. LibreOffice takes the size and the
   bold of the style it is based on. The writer always says them.
-- **Lines that a style has and its paragraph, or a style based on it, has not.** LibreOffice draws them all the same. So the writer says `\brdrnone` there, and likewise `\hyphpar1`.
+- **A box that a style has and its paragraph, or a style based on it, has not.** LibreOffice draws it all the same if the style says `\box`; single edges such as `\brdrb` it does not. So the
+  writer says `\brdrnone` there, and likewise `\hyphpar1`.
 - **`\pard` in a group** that ends before its paragraph does: by the specification what the paragraph had before comes back. In LibreOffice the `\pard` holds on.
 - **The mark of a paragraph that is raised.** If the paragraph itself has `\super`, LibreOffice 26.2 forgets the indents of the next one, if that begins with a raised character. So the
   writer puts such a mark in a group, `{\super\par}`, as Word does.

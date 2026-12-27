@@ -533,7 +533,7 @@ impl Writer<'_> {
     fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps, below: &[Own]) -> Result<(), Error> {
         let has = |own: &[Own], list: &List| own.iter().any(|own| own.format == NAME && own.key == list.key);
         let is_off = |list: &List| has(below, list) && !has(own, list);
-        // By the specification it need not be said that there is none, but LibreOffice takes it from the style.
+        // By the specification it need not be said that there is none, but LibreOffice takes a box from the style.
         if is_off(&kept::BORDERS) {
             for edge in ["brdrt", "brdrl", "brdrb", "brdrr"] {
                 self.out.word(edge);
