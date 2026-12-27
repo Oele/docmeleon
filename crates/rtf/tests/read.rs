@@ -377,6 +377,7 @@ fn info() {
 fn hostile_files_stop_at_a_limit() {
     let limits = Limits { memory: 10 << 20, work: 10_000_000, depth: 50 };
     let nested = |open: &str, n: usize| format!("{{\\rtf1 {}", open.repeat(n)).into_bytes();
+    let columns: Vec<u8> = (1..=100).flat_map(|n| format!("\\colno{n}\\colw100").into_bytes()).collect();
     for rtf in [
         nested("{", 1000),
         nested("{\\field{\\fldrslt ", 1000),
@@ -386,6 +387,7 @@ fn hostile_files_stop_at_a_limit() {
         nested("\\par", 1_000_000),
         [&b"{\\rtf1{\\stylesheet"[..], &br"{\s1\sbasedon1\tx5 a;}".repeat(100_000), b"}a}"].concat(),
         nested("\\tx1{", 40),
+        [&b"{\\rtf1\\cols100"[..], &columns, &br"\sect".repeat(10_000)].concat(),
     ] {
         match open(&rtf, &limits) {
             Err(Error::Limit(_)) => {}

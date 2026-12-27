@@ -65,6 +65,8 @@ const PIECES: &[&[u8]] = &[
     b"\\absw2147483647 ",
     b"\\sbauto1 ",
     b"\\colno1 ",
+    b"\\cols2\\colno1\\colw300\\colno2\\colw200 ",
+    b"\\cols2 ",
     b"\\pgnlcrm ",
     b"\\ftnrstpg ",
     b"\\brdrt ",

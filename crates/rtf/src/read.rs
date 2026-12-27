@@ -1012,7 +1012,10 @@ impl Reader {
     }
 
     fn push_section(&mut self) -> Result<(), Error> {
-        self.budget.memory(size_of::<docmeleon_text::Section>())?;
+        self.budget.memory(size_of::<docmeleon_text::Section>() + self.section.size())?;
+        if self.section.has_lost_widths() {
+            self.lose(What::Section, How::Approximated);
+        }
         let blocks = std::mem::take(&mut self.story().blocks);
         let (headers, footers) = (std::mem::take(&mut self.headers), std::mem::take(&mut self.footers));
         self.sections.push(RawSection { props: self.section.clone(), headers, footers, blocks });

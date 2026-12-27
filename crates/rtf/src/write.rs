@@ -584,8 +584,11 @@ impl Writer<'_> {
         let kept = self.kept_with(&section.own, &kept::SECTION)?.unwrap_or_default();
         self.kept(&kept);
         let widths = self.kept_with(&section.own, &kept::COLUMNS)?.unwrap_or_default();
+        // They hold for as many columns as there were.
         if widths.iter().filter(|&(word, _)| word == "colno").count() == usize::from(section.columns.count) {
             self.kept(&widths);
+        } else if !widths.is_empty() {
+            self.lose(What::Section, How::Approximated);
         }
         self.out.line();
         self.bands(&section.headers, "header")?;

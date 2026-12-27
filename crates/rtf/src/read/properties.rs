@@ -1,5 +1,6 @@
 //! What control words say of characters, paragraphs, rows and pages.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Color, Error, How, Length, Unit, What};
@@ -140,12 +141,36 @@ pub(super) struct SectionProps {
     is_titled: bool,
     first_page: Option<u32>,
     pub(super) restart: Option<()>,
-    /// What the model has no place for, and the widths of its columns.
+    /// What the model has no place for.
     kept: Kept,
-    widths: Kept,
+    /// What is said of its columns by their numbers: how wide each is, and the room after it.
+    widths: BTreeMap<i32, [Option<i32>; 2]>,
+    /// The column that is spoken of.
+    column: Option<i32>,
 }
 
+/// Word has at most 45 columns on a page.
+const MOST_COLUMNS: i32 = 100;
+
 impl SectionProps {
+    /// The memory that this takes, and once more in the document.
+    pub(super) fn size(&self) -> usize {
+        2 * 64 * (self.widths.len() + self.kept.iter().count())
+    }
+
+    /// Whether some columns have widths of their own, but not all that there are. One column is as wide as the page.
+    pub(super) fn has_lost_widths(&self) -> bool {
+        self.count() > 1 && !self.widths.is_empty() && !self.has_widths()
+    }
+
+    fn has_widths(&self) -> bool {
+        self.count() > 1 && (1..=self.count()).all(|n| self.widths.contains_key(&n))
+    }
+
+    fn count(&self) -> i32 {
+        self.columns.unwrap_or(1).max(1).into()
+    }
+
     /// The section, where `document` holds for what is not said.
     pub(super) fn section(&self, document: &SectionProps) -> Section {
         let twips = |n| Length::twips(n);
@@ -162,11 +187,8 @@ impl SectionProps {
             header: self.header.unwrap_or(twips(720)),
             footer: self.footer.unwrap_or(twips(720)),
         };
-        let columns = Columns {
-            count: self.columns.unwrap_or(1).max(1),
-            gap: self.gap.unwrap_or(twips(720)),
-            line: self.line,
-        };
+        let columns =
+            Columns { count: self.count() as u16, gap: self.gap.unwrap_or(twips(720)), line: self.line };
         let mut kept = self.kept.clone();
         // Words that say nothing without another.
         let (has_lines, has_grid) =
@@ -177,7 +199,15 @@ impl SectionProps {
             "sectexpand" | "sectlinegrid" => has_grid,
             _ => has_heading || !word.starts_with("pgnhns"),
         });
-        let own = [(&kept, &kept::SECTION), (&self.widths, &kept::COLUMNS)];
+        let mut widths = Kept::default();
+        if self.has_widths() {
+            for (&n, [width, room]) in self.widths.range(1..=self.count()) {
+                widths.push("colno", Some(n));
+                width.iter().for_each(|&width| widths.push("colw", Some(width)));
+                room.iter().for_each(|&room| widths.push("colsr", Some(room)));
+            }
+        }
+        let own = [(&kept, &kept::SECTION), (&widths, &kept::COLUMNS)];
         let own = own.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list));
         Section {
             own: own.collect(),
@@ -568,14 +598,14 @@ impl Reader {
             "titlepg" => section.is_titled = true,
             "pgnrestart" => section.restart = Some(()),
             "pgnstarts" => section.first_page = count,
-            "colno" | "colw" | "colsr" => {
-                let word = match name {
-                    "colno" => "colno",
-                    "colw" => "colw",
-                    _ => "colsr",
-                };
-                section.widths.push(word, n);
-                self.budget.memory(64)?;
+            "colno" => {
+                section.column = n.filter(|n| (1..=MOST_COLUMNS).contains(n));
+                section.widths.extend(section.column.map(|n| (n, [None; 2])));
+            }
+            "colw" | "colsr" => {
+                if let Some(column) = section.column.and_then(|n| section.widths.get_mut(&n)) {
+                    column[usize::from(name == "colsr")] = Some(number);
+                }
             }
             "linemod" | "pgnhn" if n == Some(0) => section.kept.retain(|word| word != name),
             _ => return Ok(section.kept.keep(&kept::SECTION, name, n)),

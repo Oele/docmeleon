@@ -8,6 +8,12 @@ fn read(rtf: &str) -> Document {
     open(rtf.as_bytes(), &Limits::default()).unwrap().0
 }
 
+/// What of this file is told as lost.
+fn told(rtf: &str) -> Vec<(What, How)> {
+    let losses = open(rtf.as_bytes(), &Limits::default()).unwrap().1;
+    losses.iter().map(|loss| (loss.what, loss.how)).collect()
+}
+
 /// The file that is written of the document in this one. It has to come to the same document.
 fn again(rtf: &str) -> String {
     let document = read(rtf);
@@ -53,6 +59,34 @@ fn words_that_are_not_parted() {
     for auto in ["", r"\hyphauto0"] {
         has(&format!(r"{{\rtf1{styles}{auto}{text}}}"), &[], &["hyphpar"]);
     }
+}
+
+/// A section begins with what the one before it had, so a file may say all columns again.
+#[test]
+fn columns_that_are_not_as_wide() {
+    let (one, two) =
+        (r"\colno1\colw3000\colsr200\colno2\colw5000", r"\colno1\colw4000\colsr99\colno2\colw4500");
+    has(&format!(r"{{\rtf1\cols2{one} a\sect\cols2{two} b\sect\cols2 c}}"), &[one, two], &[]);
+    // The order is that of their numbers.
+    has(r"{\rtf1\cols2\colno2\colw5000\colno1\colw3000\colsr200 a}", &[one], &[]);
+    // A column by itself is as wide as the page, and what is said of no column is of none.
+    has(&format!(r"{{\rtf1\cols2{one} a\sect\cols1 b}}"), &[one], &[r"\cols1\colsx720\colno"]);
+    has(r"{\rtf1\cols2\colw3000 a}", &[], &[r"\colno", r"\colw"]);
+    // More widths than are of use, and fewer.
+    for (rtf, is_lost) in [
+        (format!(r"{{\rtf1\cols2{one}\colno3\colw70 a}}"), false),
+        (format!(r"{{\rtf1\cols3{one} a}}"), true),
+        (r"{\rtf1\cols2\colno2\colw3000 a}".to_owned(), true),
+    ] {
+        assert_eq!(told(&rtf), [(What::Section, How::Approximated)][..usize::from(is_lost)], "{rtf}");
+        assert_eq!(again(&rtf).contains(one), !is_lost, "{rtf}");
+        assert!(!again(&rtf).contains(r"\colno3"), "{rtf}");
+    }
+    // The document can have got other columns since.
+    let mut document = read(&format!(r"{{\rtf1\cols2{one} a}}"));
+    document.sections[0].columns.count = 3;
+    let (bytes, losses) = save(&document, &Limits::default()).unwrap();
+    assert!(!losses.is_empty() && !String::from_utf8(bytes).unwrap().contains(r"\colno"));
 }
 
 /// The font of spaces that are wider is that of letters of East Asia.
