@@ -1,0 +1,693 @@
+//! What elements and attributes mean, one thing at a time.
+
+use docmeleon_core::{Color, Error, How, Length, Limits, What};
+use docmeleon_odt::{File, Form, Part, is_odt, open, save};
+use docmeleon_text::*;
+
+const NAMES: [(&str, &str); 13] = [
+    ("office", "urn:oasis:names:tc:opendocument:xmlns:office:1.0"),
+    ("style", "urn:oasis:names:tc:opendocument:xmlns:style:1.0"),
+    ("text", "urn:oasis:names:tc:opendocument:xmlns:text:1.0"),
+    ("table", "urn:oasis:names:tc:opendocument:xmlns:table:1.0"),
+    ("draw", "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"),
+    ("fo", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"),
+    ("svg", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"),
+    ("xlink", "http://www.w3.org/1999/xlink"),
+    ("dc", "http://purl.org/dc/elements/1.1/"),
+    ("meta", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"),
+    ("config", "urn:oasis:names:tc:opendocument:xmlns:config:1.0"),
+    ("math", "http://www.w3.org/1998/Math/MathML"),
+    ("loext", "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"),
+];
+
+/// A flat file: what is in it before the text, and the text.
+fn flat(before: &str, text: &str) -> Vec<u8> {
+    let names: String = NAMES.iter().map(|(prefix, name)| format!(" xmlns:{prefix}=\"{name}\"")).collect();
+    let kind = "office:version=\"1.3\" office:mimetype=\"application/vnd.oasis.opendocument.text\"";
+    let body = format!("<office:body><office:text>{text}</office:text></office:body>");
+    format!("<?xml version=\"1.0\"?>\n<office:document{names} {kind}>{before}{body}</office:document>")
+        .into_bytes()
+}
+
+fn styles(common: &str, automatic: &str) -> String {
+    format!(
+        "<office:styles>{common}</office:styles><office:automatic-styles>{automatic}</office:automatic-styles>"
+    )
+}
+
+/// What is lost, and the document.
+fn lost(before: &str, body: &str) -> (Vec<(What, How)>, Document) {
+    let (document, losses) = open(&flat(before, body), &Limits::default()).unwrap();
+    let mut what: Vec<(What, How)> = losses.iter().map(|loss| (loss.what, loss.how)).collect();
+    what.sort();
+    (what, document)
+}
+
+fn read(before: &str, body: &str) -> Document {
+    let (what, document) = lost(before, body);
+    assert!(what.is_empty(), "{before} {body}: {what:?}");
+    document
+}
+
+fn inline(inline: &Inline, out: &mut String) {
+    match &inline.kind {
+        InlineKind::Text(text) => out.push_str(text),
+        InlineKind::Tab => out.push('→'),
+        InlineKind::LineBreak => out.push('↵'),
+        InlineKind::Break(_) => out.push('⤓'),
+        InlineKind::Note(_) => out.push('†'),
+        InlineKind::NoteNumber => out.push('#'),
+        InlineKind::Picture(_) => out.push('▣'),
+        InlineKind::Bookmark(Bookmark::Start(name)) => out.push_str(&format!("{{{name}:")),
+        InlineKind::Bookmark(Bookmark::End(_)) => out.push('}'),
+        InlineKind::Field(field) => {
+            out.push('<');
+            field.result.iter().for_each(|i| self::inline(i, out));
+            out.push('>');
+        }
+        _ => out.push('?'),
+    }
+}
+
+/// Blocks as text: `¶` ends a paragraph, `[ | ]` is a row, and a label stands before a `·`, with the tab after it.
+fn text(blocks: &[Block]) -> String {
+    let mut out = String::new();
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                if let Some(label) = &p.label {
+                    label.inlines.iter().for_each(|i| inline(i, &mut out));
+                    out.push('·');
+                }
+                p.inlines.iter().for_each(|i| inline(i, &mut out));
+                out.push('¶');
+            }
+            Block::Table(table) => {
+                for row in &table.rows {
+                    let cells: Vec<String> = row.cells.iter().map(|cell| text(&cell.blocks)).collect();
+                    out.push_str(&format!("[{}]", cells.join("|")));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn body(document: &Document) -> String {
+    document.sections.iter().map(|section| text(&section.blocks)).collect::<Vec<_>>().join("§")
+}
+
+fn paragraphs(document: &Document) -> Vec<&Paragraph> {
+    let blocks = document.sections.iter().flat_map(|section| &section.blocks);
+    blocks.filter_map(|block| if let Block::Paragraph(p) = block { Some(p) } else { None }).collect()
+}
+
+fn table(document: &Document) -> &Table {
+    let mut blocks = document.sections.iter().flat_map(|section| &section.blocks);
+    blocks.find_map(|block| if let Block::Table(table) = block { Some(table) } else { None }).unwrap()
+}
+
+#[test]
+fn text_and_paragraphs() {
+    for (xml, expected) in [
+        ("", "¶"),
+        ("<text:p/>", "¶"),
+        ("<text:p>a</text:p><text:p/><text:h text:outline-level=\"1\">b</text:h>", "a¶¶b¶"),
+        // White space is one space, and none at the start.
+        ("<text:p>\n  a \t\n b<text:span> c</text:span> <text:span> d</text:span> </text:p>", "a b c d ¶"),
+        ("<text:p><text:s/>a <text:s text:c=\"2\"/>b<text:s text:c=\"0\"/></text:p>", " a   b¶"),
+        ("<text:p>a<text:tab/> b<text:line-break/>c</text:p>", "a→ b↵c¶"),
+        ("<text:p>&lt;&#8364;&amp;</text:p>", "<€&¶"),
+        ("<text:p>a<text:soft-page-break/>b</text:p><text:soft-page-break/>", "ab¶"),
+        ("<text:p>a<text:span><text:span>b</text:span></text:span><text:meta>c</text:meta></text:p>", "abc¶"),
+        ("<text:p><text:ruby><text:ruby-base>a</text:ruby-base></text:ruby></text:p>", "a¶"),
+        ("<text:section text:name=\"x\"><text:p>a</text:p></text:section><text:p>b</text:p>", "a¶b¶"),
+        (
+            "<text:sequence-decls><text:sequence-decl text:name=\"x\"/></text:sequence-decls><text:p>a</text:p>",
+            "a¶",
+        ),
+        (
+            "<text:p>a<text:bookmark-start text:name=\"x\"/>b<text:bookmark-end text:name=\"x\"/><text:bookmark text:name=\"y\"/></text:p>",
+            "a{x:b}{y:}¶",
+        ),
+    ] {
+        assert_eq!(body(&read("", xml)), expected, "{xml}");
+    }
+}
+
+#[test]
+fn looks_of_characters() {
+    let look = |said: &str| {
+        let style = format!(
+            "<style:style style:name=\"T\" style:family=\"text\"><style:text-properties {said}/></style:style>"
+        );
+        let document =
+            read(&styles("", &style), "<text:p><text:span text:style-name=\"T\">a</text:span></text:p>");
+        paragraphs(&document)[0].inlines[0].props.clone()
+    };
+    let none = CharProps::default;
+    let red = Color::Rgb(docmeleon_core::Rgb { red: 0xffff, green: 0, blue: 0 });
+    for (said, expected) in [
+        ("fo:font-weight=\"bold\"", CharProps { bold: Some(true), ..none() }),
+        (
+            "fo:font-weight=\"300\" fo:font-style=\"oblique\"",
+            CharProps { bold: Some(false), italic: Some(true), ..none() },
+        ),
+        ("fo:font-size=\"9pt\"", CharProps { size: Some(Length::points(9)), ..none() }),
+        ("fo:font-size=\"0.5in\"", CharProps { size: Some(Length::points(36)), ..none() }),
+        ("fo:font-size=\"50%\"", CharProps { size: Some(Length::points(6)), ..none() }),
+        ("fo:color=\"#ff0000\"", CharProps { color: Some(red), ..none() }),
+        (
+            "fo:color=\"#ff0000\" style:use-window-font-color=\"true\"",
+            CharProps { color: Some(Color::Auto), ..none() },
+        ),
+        ("fo:background-color=\"transparent\"", CharProps { background: Some(Color::Auto), ..none() }),
+        ("fo:letter-spacing=\"-1pt\"", CharProps { spacing: Some(Length::points(-1)), ..none() }),
+        ("text:display=\"none\"", CharProps { hidden: Some(true), ..none() }),
+        ("fo:font-variant=\"small-caps\"", CharProps { capitals: Some(Capitals::Small), ..none() }),
+        ("fo:text-transform=\"uppercase\"", CharProps { capitals: Some(Capitals::All), ..none() }),
+        ("style:text-position=\"super 58%\"", CharProps { position: Some(Position::Super), ..none() }),
+        (
+            "style:text-position=\"25% 100%\"",
+            CharProps { position: Some(Position::Raised(Length::points(3))), ..none() },
+        ),
+        ("style:text-position=\"0% 100%\"", CharProps { position: Some(Position::Normal), ..none() }),
+        ("style:text-underline-style=\"solid\"", CharProps { underline: Some(Underline::Single), ..none() }),
+        (
+            "style:text-underline-style=\"solid\" style:text-underline-mode=\"skip-white-space\"",
+            CharProps { underline: Some(Underline::Words), ..none() },
+        ),
+        ("style:text-underline-style=\"none\"", CharProps { underline: Some(Underline::None), ..none() }),
+        ("style:text-line-through-type=\"double\"", CharProps { strike: Some(Strike::Double), ..none() }),
+        ("style:font-name=\"Geneva\"", CharProps { font: Some("Geneva".into()), ..none() }),
+        ("fo:font-family=\"'New York', serif\"", CharProps { font: Some("New York".into()), ..none() }),
+        ("fo:language=\"nl\" fo:country=\"NL\"", CharProps { language: Some("nl-NL".into()), ..none() }),
+        ("fo:language=\"eo\" fo:country=\"none\"", CharProps { language: Some("eo".into()), ..none() }),
+    ] {
+        assert_eq!(look(said), expected, "{said}");
+    }
+}
+
+#[test]
+fn styles_say_only_what_differs() {
+    let common = r#"
+<style:default-style style:family="paragraph"><style:text-properties style:font-name="F" fo:font-size="10pt"/></style:default-style>
+<style:style style:name="Standard" style:family="paragraph"/>
+<style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph" style:parent-style-name="Standard"
+ style:next-style-name="Standard" style:default-outline-level="1">
+ <style:paragraph-properties fo:margin-top="12pt" fo:keep-with-next="always"/><style:text-properties fo:font-size="140%" fo:font-weight="bold"/>
+</style:style>
+<style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>"#;
+    let automatic = r#"
+<style:font-face style:name="F" svg:font-family="&apos;New York&apos;"/>
+<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Heading_20_1">
+ <style:paragraph-properties fo:margin-top="12pt" fo:text-align="center"/><style:text-properties fo:font-weight="normal"/></style:style>
+<style:style style:name="T1" style:family="text" style:parent-style-name="Emphasis"><style:text-properties fo:font-weight="bold"/></style:style>"#;
+    let faces = "<office:font-face-decls><style:font-face style:name=\"F\" svg:font-family=\"'New York'\"/></office:font-face-decls>";
+    let document = read(
+        &format!("{faces}{}", styles(common, automatic.split_once("/>").unwrap().1)),
+        r#"<text:h text:style-name="P1" text:outline-level="1">a<text:span text:style-name="T1">b</text:span><text:span
+ text:style-name="Emphasis">c</text:span></text:h><text:p text:style-name="Standard">d</text:p>"#,
+    );
+    assert_eq!(document.default_chars.font.as_deref(), Some("New York"));
+    let names: Vec<_> = document.styles.iter().map(|style| (style.name.as_str(), style.kind)).collect();
+    use StyleKind::*;
+    assert_eq!(names, [("Standard", Paragraph), ("Heading 1", Paragraph), ("Emphasis", Character)]);
+    let heading = &document.styles[1];
+    assert_eq!((heading.based_on, heading.next), (Some(StyleId(0)), Some(StyleId(0))));
+    assert_eq!(
+        heading.chars,
+        CharProps { size: Some(Length::points(14)), bold: Some(true), ..CharProps::default() }
+    );
+    assert_eq!((heading.paras.above, heading.paras.outline_level), (Some(Length::points(12)), Some(1)));
+
+    let [one, two] = paragraphs(&document)[..] else { panic!() };
+    // What an automatic style says belongs to the text itself, as far as the style with a name does not say so too.
+    assert_eq!(one.style, Some(StyleId(1)));
+    assert_eq!(one.props, ParaProps { alignment: Some(Alignment::Center), ..ParaProps::default() });
+    let light = CharProps { bold: Some(false), ..CharProps::default() };
+    assert_eq!((&one.mark, &one.inlines[0].props), (&light, &light));
+    let looks: Vec<_> = one.inlines.iter().map(|inline| (inline.style, inline.props.bold)).collect();
+    assert_eq!(looks, [(None, Some(false)), (Some(StyleId(2)), None), (Some(StyleId(2)), Some(false))]);
+    assert_eq!(
+        (two.style, &two.props, two.inlines[0].props.is_empty()),
+        (Some(StyleId(0)), &ParaProps::default(), true)
+    );
+}
+
+#[test]
+fn looks_of_paragraphs() {
+    let props = |said: &str| {
+        let style = format!("<style:style style:name=\"P\" style:family=\"paragraph\">{said}</style:style>");
+        paragraphs(&read(&styles("", &style), "<text:p text:style-name=\"P\">a</text:p>"))[0].props.clone()
+    };
+    let say = |said: &str| props(&format!("<style:paragraph-properties {said}/>"));
+    let none = ParaProps::default;
+    let points = |n| Some(Length::points(n));
+    for (said, expected) in [
+        ("fo:text-align=\"justify\"", ParaProps { alignment: Some(Alignment::Justify), ..none() }),
+        ("fo:text-align=\"end\"", ParaProps { alignment: Some(Alignment::Right), ..none() }),
+        (
+            "fo:margin-left=\"1in\" fo:text-indent=\"-36pt\"",
+            ParaProps { left: points(72), first_line: points(-36), ..none() },
+        ),
+        (
+            "fo:margin=\"2pt\" fo:margin-top=\"0pt\"",
+            ParaProps { left: points(2), right: points(2), above: points(0), below: points(2), ..none() },
+        ),
+        (
+            "fo:line-height=\"12pt\"",
+            ParaProps { line_spacing: Some(LineSpacing::Exactly(Length::points(12))), ..none() },
+        ),
+        (
+            "fo:line-height=\"150%\"",
+            ParaProps { line_spacing: Some(LineSpacing::Multiple(Lines::new(3, 2))), ..none() },
+        ),
+        (
+            "style:line-height-at-least=\"12pt\"",
+            ParaProps { line_spacing: Some(LineSpacing::AtLeast(Length::points(12))), ..none() },
+        ),
+        ("fo:keep-together=\"always\"", ParaProps { keep_together: Some(true), ..none() }),
+        ("fo:orphans=\"2\" fo:widows=\"2\"", ParaProps { widow_control: Some(true), ..none() }),
+        ("style:writing-mode=\"rl-tb\"", ParaProps { right_to_left: Some(true), ..none() }),
+        ("style:contextual-spacing=\"true\"", ParaProps { none_between_same: Some(true), ..none() }),
+        ("fo:break-before=\"page\"", ParaProps { page_break_before: Some(true), ..none() }),
+    ] {
+        assert_eq!(say(said), expected, "{said}");
+    }
+
+    let lines = say("fo:border=\"0.5pt solid #000000\" fo:border-bottom=\"none\" fo:padding=\"3pt\"")
+        .borders
+        .unwrap();
+    let line = Border {
+        kind: BorderKind::Single,
+        width: Length::twips(10),
+        color: Color::Rgb(docmeleon_core::Rgb::default()),
+    };
+    assert_eq!(lines.sides, Sides { top: Some(line), right: Some(line), bottom: None, left: Some(line) });
+    let three = Length::points(3);
+    assert_eq!(lines.room, Sides { top: three, right: three, bottom: Length::ZERO, left: three });
+
+    // Places of tabs count from the paragraph's own margin.
+    let tabs = "<style:tab-stops><style:tab-stop style:position=\"1in\"/><style:tab-stop style:position=\"2in\" style:type=\"right\" style:leader-style=\"dotted\"/></style:tab-stops>";
+    let tabs = props(&format!(
+        "<style:paragraph-properties fo:margin-left=\"36pt\">{tabs}</style:paragraph-properties>"
+    ))
+    .tabs;
+    let tab = |n, kind, leader| TabStop { position: Length::points(n), kind, leader };
+    let expected = vec![tab(108, TabKind::Left, TabLeader::None), tab(180, TabKind::Right, TabLeader::Dots)];
+    assert_eq!(tabs, Some(expected));
+}
+
+const NUMBERS: &str = r#"<text:list-style style:name="L">
+<text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."><style:list-level-properties
+ text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab"
+ text:list-tab-stop-position="36pt" fo:text-indent="-18pt" fo:margin-left="36pt"/></style:list-level-properties></text:list-level-style-number>
+<text:list-level-style-number text:level="2" text:display-levels="2" style:num-format="a" style:num-suffix=")"/>
+<text:list-level-style-bullet text:level="3" text:bullet-char="•"/></text:list-style>"#;
+
+#[test]
+fn lists() {
+    let item = |text: &str| format!("<text:list-item><text:p>{text}</text:p></text:list-item>");
+    let (a, b) = (item("a"), item("b"));
+    let list =
+        |more: &str, items: &str| format!("<text:list text:style-name=\"L\" {more}>{items}</text:list>");
+    for (xml, expected) in [
+        (list("", &format!("{a}{b}")), "1.→·a¶2.→·b¶"),
+        // A second list begins again, unless it says that it goes on.
+        (format!("{}{}", list("", &a), list("", &b)), "1.→·a¶1.→·b¶"),
+        (format!("{}{}", list("", &a), list("text:continue-numbering=\"true\"", &b)), "1.→·a¶2.→·b¶"),
+        (
+            format!("{}{}{}", list("xml:id=\"x\"", &a), list("", &a), list("text:continue-list=\"x\"", &b)),
+            "1.→·a¶1.→·a¶2.→·b¶",
+        ),
+        (
+            list(
+                "",
+                &format!("{a}{}", b.replace("<text:list-item", "<text:list-item text:start-value=\"7\"")),
+            ),
+            "1.→·a¶7.→·b¶",
+        ),
+        // Only the first paragraph of an item has a label.
+        (list("", &a.replace("</text:p>", "</text:p><text:p>more</text:p>")), "1.→·a¶more¶"),
+        (list("", &format!("<text:list-header><text:p>h</text:p></text:list-header>{b}")), "h¶1.→·b¶"),
+        // A list in an item.
+        (
+            list("", &a.replace("</text:p>", &format!("</text:p><text:list>{a}{b}</text:list>"))),
+            "1.→·a¶1.a)→·a¶1.b)→·b¶",
+        ),
+    ] {
+        assert_eq!(body(&read(&styles("", NUMBERS), &xml)), expected, "{xml}");
+    }
+    let document = read(&styles("", NUMBERS), &list("", &a));
+    let one = paragraphs(&document)[0];
+    assert_eq!((one.props.left, one.props.first_line), (Some(Length::points(36)), Some(Length::points(-18))));
+    assert_eq!(one.label.as_ref().unwrap().item, Some(Item { list: ListId(0), level: 0, start: None }));
+    let levels = &document.lists[0].levels;
+    assert_eq!((levels[0].kind, levels[1].kind), (NumberKind::Decimal, NumberKind::LowerLetter));
+    assert_eq!(levels[2].label, [LabelPart::Text("•".into())]);
+}
+
+#[test]
+fn tables() {
+    let cell = |more: &str, text: &str| {
+        format!("<table:table-cell {more}><text:p>{text}</text:p></table:table-cell>")
+    };
+    let (a, b, c) = (cell("", "a"), cell("", "b"), cell("", "c"));
+    let columns = "<table:table-column table:number-columns-repeated=\"2\"/>";
+    for (rows, expected) in [
+        (format!("<table:table-row>{a}{b}</table:table-row>"), "[a¶|b¶]"),
+        (
+            format!(
+                "<table:table-header-rows><table:table-row>{a}{b}</table:table-row></table:table-header-rows><table:table-row>{c}{c}</table:table-row>"
+            ),
+            "[a¶|b¶][c¶|c¶]",
+        ),
+        (
+            format!("<table:table-row table:number-rows-repeated=\"2\">{a}{b}</table:table-row>"),
+            "[a¶|b¶][a¶|b¶]",
+        ),
+        (
+            "<table:table-row><table:table-cell table:number-columns-repeated=\"2\"/></table:table-row>"
+                .to_owned(),
+            "[¶|¶]",
+        ),
+        // One over two columns, and one over two rows.
+        (
+            format!(
+                "<table:table-row>{}<table:covered-table-cell/></table:table-row>",
+                cell("table:number-columns-spanned=\"2\"", "a")
+            ),
+            "[a¶]",
+        ),
+        (
+            format!(
+                "<table:table-row>{}{b}</table:table-row><table:table-row><table:covered-table-cell/>{c}</table:table-row>",
+                cell("table:number-rows-spanned=\"2\"", "a")
+            ),
+            "[a¶|b¶][¶|c¶]",
+        ),
+    ] {
+        let xml = format!("<table:table>{columns}{rows}</table:table>");
+        assert_eq!(body(&read("", &xml)), expected, "{xml}");
+    }
+    let automatic = r##"
+<style:style style:name="T" style:family="table"><style:table-properties style:width="200pt" table:align="center"/></style:style>
+<style:style style:name="C" style:family="table-column"><style:table-column-properties style:column-width="50pt"/></style:style>
+<style:style style:name="D" style:family="table-column"><style:table-column-properties style:column-width="150pt"/></style:style>
+<style:style style:name="R" style:family="table-row"><style:table-row-properties style:min-row-height="20pt" fo:keep-together="always"/></style:style>
+<style:style style:name="X" style:family="table-cell"><style:table-cell-properties fo:border="1pt double #ff0000" fo:background-color="#00ff00"
+ fo:padding-left="4pt" fo:padding-right="4pt" style:vertical-align="middle"/></style:style>"##;
+    let columns = "<table:table-column table:style-name=\"C\"/><table:table-column table:style-name=\"D\"/>";
+    let cell = "<table:table-cell table:style-name=\"X\"><text:p>a</text:p></table:table-cell>";
+    let xml = format!(
+        "<table:table table:style-name=\"T\">{columns}<table:table-row table:style-name=\"R\">{cell}{cell}</table:table-row></table:table>"
+    );
+    let document = read(&styles("", automatic), &xml);
+    let row = &table(&document).rows[0];
+    let widths: Vec<_> = row.cells.iter().map(|cell| cell.width).collect();
+    assert_eq!(widths, [Length::points(50), Length::points(150)]);
+    assert_eq!((row.height, row.keep_together), (RowHeight::AtLeast(Length::points(20)), true));
+    assert_eq!((row.alignment, row.padding), (Alignment::Center, Length::points(4)));
+    let first = &row.cells[0];
+    assert_eq!((first.align, first.borders.top.unwrap().kind), (VerticalAlign::Middle, BorderKind::Double));
+    assert_eq!(first.fill, Color::Rgb(docmeleon_core::Rgb { red: 0, green: 0xffff, blue: 0 }));
+}
+
+#[test]
+fn notes_and_fields() {
+    let note = |more: &str, citation: &str, text: &str| {
+        format!(
+            "<text:note {more}><text:note-citation {citation}</text:note-citation><text:note-body><text:p>{text}</text:p></text:note-body></text:note>"
+        )
+    };
+    let (one, two) = (
+        note("text:note-class=\"footnote\"", ">1", "one"),
+        note("text:note-class=\"endnote\"", "text:label=\"*\">*", "two"),
+    );
+    let configuration = "<text:notes-configuration text:note-class=\"endnote\" style:num-format=\"i\" text:start-value=\"4\" text:start-numbering-at=\"page\"/>";
+    let document = read(&styles(configuration, ""), &format!("<text:p>a{one}b{two}</text:p>"));
+    assert_eq!(body(&document), "a†b†¶");
+    let notes: Vec<_> = document.notes.iter().map(|n| (n.kind, n.mark.as_deref(), text(&n.blocks))).collect();
+    assert_eq!(
+        notes,
+        [(NoteKind::Footnote, None, "#one¶".into()), (NoteKind::Endnote, Some("*"), "#two¶".into())]
+    );
+    assert_eq!(
+        document.endnotes,
+        NoteNumbers { kind: NumberKind::LowerRoman, start: 5, again: NumbersAgain::Page }
+    );
+
+    let kind = |xml: &str| {
+        let document = read("", &format!("<text:p>{xml}</text:p>"));
+        let InlineKind::Field(field) = &paragraphs(&document)[0].inlines[0].kind else { panic!("{xml}") };
+        assert_eq!(body(&document), "<x>¶", "{xml}");
+        field.kind.clone()
+    };
+    let word = |text: &str| FieldKind::Word(text.to_owned());
+    for (xml, expected) in [
+        ("<text:page-number text:select-page=\"current\">x</text:page-number>", FieldKind::PageNumber),
+        ("<text:page-number style:num-format=\"i\">x</text:page-number>", word("PAGE \\* roman")),
+        ("<text:page-count>x</text:page-count>", FieldKind::PageCount),
+        ("<text:date>x</text:date>", FieldKind::Date),
+        ("<text:title>x</text:title>", word("TITLE")),
+        (
+            "<text:bookmark-ref text:ref-name=\"p\" text:reference-format=\"page\">x</text:bookmark-ref>",
+            word("PAGEREF p \\h"),
+        ),
+        ("<text:a xlink:href=\"http://a.b/\">x</text:a>", FieldKind::Link("http://a.b/".into())),
+        ("<text:a xlink:href=\"#p\"><text:span>x</text:span></text:a>", FieldKind::Link("#p".into())),
+    ] {
+        assert_eq!(kind(xml), expected, "{xml}");
+    }
+}
+
+#[test]
+fn pages() {
+    let layout = |name: &str, more: &str, header: &str| {
+        format!(
+            "<style:page-layout style:name=\"{name}\"><style:page-layout-properties fo:page-width=\"400pt\" fo:page-height=\"600pt\" fo:margin=\"30pt\" {more}</style:page-layout-properties>{header}</style:page-layout>"
+        )
+    };
+    let header = "<style:header-style><style:header-footer-properties fo:min-height=\"20pt\" fo:margin-bottom=\"0pt\"/></style:header-style>";
+    let master = |name: &str, layout: &str, rest: &str| {
+        format!(
+            "<style:master-page style:name=\"{name}\" style:page-layout-name=\"{layout}\" {rest}</style:master-page>"
+        )
+    };
+    let automatic = format!(
+        "{}{}{}",
+        layout(
+            "one",
+            "style:num-format=\"i\"><style:columns fo:column-count=\"2\" fo:column-gap=\"12pt\"/>",
+            header
+        ),
+        layout("two", ">", ""),
+        "<style:style style:name=\"P\" style:family=\"paragraph\" style:master-page-name=\"Other\"><style:paragraph-properties style:page-number=\"7\"/></style:style>"
+    );
+    let masters = format!(
+        "<office:master-styles>{}{}</office:master-styles>",
+        master(
+            "Standard",
+            "one",
+            "><style:header><text:p>h</text:p></style:header><style:header-left><text:p>l</text:p></style:header-left>"
+        ),
+        master("Other", "two", ">")
+    );
+    let document = read(
+        &format!("{}{masters}", styles("", &automatic)),
+        "<text:p>a</text:p><text:p text:style-name=\"P\">b</text:p><text:p>c</text:p>",
+    );
+    assert_eq!(body(&document), "a¶§b¶c¶");
+    let [one, two] = &document.sections[..] else { panic!() };
+    let thirty = Length::points(30);
+    assert_eq!(
+        (one.page.width, one.page.height, one.page.margins.left),
+        (Length::points(400), Length::points(600), thirty)
+    );
+    // What a header takes is above the text and below the margin.
+    assert_eq!(
+        (one.page.header, one.page.margins.top, two.page.margins.top),
+        (thirty, Length::points(50), thirty)
+    );
+    assert_eq!(
+        (one.columns.count, one.columns.gap, one.page_numbers),
+        (2, Length::points(12), NumberKind::LowerRoman)
+    );
+    let of = |blocks: &Option<Vec<Block>>| blocks.as_deref().map(text);
+    assert_eq!(
+        (of(&one.headers.other), of(&one.headers.even), document.even_pages_differ),
+        (Some("h¶".into()), Some("l¶".into()), true)
+    );
+    // The other kind of page has none.
+    assert_eq!(
+        (two.start, two.first_page, two.headers.other.as_ref().map(Vec::len)),
+        (SectionStart::Page, Some(7), Some(0))
+    );
+}
+
+#[test]
+fn other_columns_below_the_text() {
+    let section = "<style:style style:name=\"S\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"3\" fo:column-gap=\"9pt\"/></style:section-properties></style:style>";
+    let xml = "<text:p>a</text:p><text:section text:style-name=\"S\" text:name=\"x\"><text:p>b</text:p></text:section><text:p>c</text:p>";
+    let document = read(&styles("", section), xml);
+    assert_eq!(body(&document), "a¶§b¶§c¶");
+    let all: Vec<_> =
+        document.sections.iter().map(|section| (section.start, section.columns.count)).collect();
+    use SectionStart::*;
+    assert_eq!(all, [(Page, 1), (Continuous, 3), (Continuous, 1)]);
+}
+
+#[test]
+fn pictures_and_drawings() {
+    let picture = "<draw:image><office:binary-data>iVBORw0KGgo=</office:binary-data></draw:image><svg:desc>d</svg:desc>";
+    let xml = format!(
+        "<text:p>a<draw:frame text:anchor-type=\"as-char\" svg:width=\"10pt\" svg:height=\"20pt\">{picture}</draw:frame>b</text:p>"
+    );
+    let document = read("", &xml);
+    assert_eq!(body(&document), "a▣b¶");
+    let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[1].kind else { panic!() };
+    assert_eq!((placed.width, placed.height), (Some(Length::points(10)), Some(Length::points(20))));
+    assert_eq!(placed.description.as_deref(), Some("d"));
+    assert_eq!(
+        (document.pictures[0].kind, &document.pictures[0].data[..4]),
+        (PictureKind::Png, &b"\x89PNG"[..])
+    );
+
+    use How::*;
+    for (xml, what, expected) in [
+        // It stands beside the text, and here it goes in it.
+        (format!("<text:p>a<draw:frame text:anchor-type=\"paragraph\">{picture}</draw:frame></text:p>"), (What::Picture, Approximated), "a▣¶"),
+        ("<text:p>a<draw:frame text:anchor-type=\"paragraph\"><draw:text-box><text:p>b</text:p></draw:text-box></draw:frame>c</text:p>".to_owned(), (What::Object, Replaced), "ac¶b¶"),
+        ("<text:p>a<draw:custom-shape><text:p>b</text:p></draw:custom-shape></text:p>".to_owned(), (What::Object, Dropped), "a¶b¶"),
+        ("<text:p>a<draw:line/></text:p>".to_owned(), (What::Object, Dropped), "a¶"),
+        (
+            "<text:p>a<draw:frame text:anchor-type=\"as-char\"><draw:object><math:math><math:mi>x</math:mi><math:mo>=</math:mo><math:mn>2</math:mn></math:math></draw:object></draw:frame></text:p>".to_owned(),
+            (What::Object, Approximated),
+            "ax=2¶",
+        ),
+    ] {
+        let (lost, document) = lost("", &xml);
+        assert_eq!((lost, body(&document).as_str()), (vec![what], expected), "{xml}");
+    }
+}
+
+#[test]
+fn what_has_no_place_is_told() {
+    use How::*;
+    for (xml, what, expected) in [
+        (
+            "<text:p>a<office:annotation><dc:creator>x</dc:creator><text:p>c</text:p></office:annotation>b</text:p>",
+            (What::Comment, Dropped),
+            "ab¶",
+        ),
+        (
+            "<text:tracked-changes><text:changed-region xml:id=\"x\"><text:deletion><text:p>gone</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>a<text:change text:change-id=\"x\"/>b</text:p>",
+            (What::Revision, Dropped),
+            "ab¶",
+        ),
+        (
+            "<text:table-of-content><text:table-of-content-source/><text:index-body><text:p>a</text:p></text:index-body></text:table-of-content>",
+            (What::Field, Replaced),
+            "a¶",
+        ),
+        (
+            "<text:p>a<text:placeholder text:placeholder-type=\"text\">b</text:placeholder></text:p>",
+            (What::Field, Replaced),
+            "ab¶",
+        ),
+        ("<text:p>a<text:new-thing>b</text:new-thing></text:p>", (What::Field, Replaced), "ab¶"),
+    ] {
+        let (lost, document) = lost("", xml);
+        assert_eq!((lost, body(&document).as_str()), (vec![what], expected), "{xml}");
+    }
+}
+
+#[test]
+fn info() {
+    let before = "<office:meta><dc:title>T</dc:title><meta:initial-creator>A</meta:initial-creator><dc:creator>B</dc:creator><meta:keyword>k</meta:keyword><meta:keyword>l</meta:keyword></office:meta>";
+    let info = read(before, "<text:p/>").info;
+    assert_eq!(
+        (info.title.as_deref(), info.author.as_deref(), info.keywords.as_deref()),
+        (Some("T"), Some("A"), Some("k, l"))
+    );
+}
+
+#[test]
+fn files() {
+    let data = flat("", "<text:p>a</text:p>");
+    let limits = Limits::default();
+    let file = File::parse(&data, &limits).unwrap();
+    assert_eq!((file.form(), file.is_template(), file.to_bytes()), (Form::Flat, false, data.clone()));
+    let with = |from: &str, to: &str| String::from_utf8(data.clone()).unwrap().replace(from, to).into_bytes();
+    let template = with("opendocument.text\"", "opendocument.text-template\"");
+    assert!(File::parse(&template, &limits).unwrap().is_template() && open(&template, &limits).is_ok());
+    // Bytes of another kind, and other documents.
+    let sheet = with("opendocument.text\"", "opendocument.spreadsheet\"");
+    for other in [&b""[..], b"PK\x03\x04", b"{\\rtf1 a}", b"<html><body/></html>", &sheet] {
+        assert!(!is_odt(other));
+        assert_eq!(File::parse(other, &limits).unwrap_err(), Error::NotThisFormat);
+    }
+    // Text with a mark for the order of bytes before it.
+    assert!(is_odt(&[b"\xef\xbb\xbf", &data[..]].concat()));
+
+    let (package, _) = save(&open(&data, &limits).unwrap().0, &limits).unwrap();
+    assert_eq!(&package[30..38], b"mimetype");
+    assert_eq!(&package[38..77], b"application/vnd.oasis.opendocument.text");
+    let parts = File::parse(&package, &limits).unwrap().parts(&limits).unwrap();
+    let names: Vec<_> = parts.iter().map(|part| part.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["mimetype", "content.xml", "styles.xml", "meta.xml", "settings.xml", "META-INF/manifest.xml"]
+    );
+}
+
+#[test]
+fn a_file_with_a_password_is_protected() {
+    let limits = Limits::default();
+    let (package, _) = save(&open(&flat("", "<text:p>a</text:p>"), &limits).unwrap().0, &limits).unwrap();
+    let mut parts = File::parse(&package, &limits).unwrap().parts(&limits).unwrap();
+    // As from_parts() makes the list of parts itself, this is put together by hand.
+    let list = parts.iter_mut().find(|part| part.name == "META-INF/manifest.xml").unwrap();
+    let text = String::from_utf8(list.data.clone()).unwrap();
+    let locked = "manifest:media-type=\"text/xml\"><manifest:encryption-data/></manifest:file-entry>";
+    list.data = text.replacen("manifest:media-type=\"text/xml\"/>", locked, 1).into_bytes();
+    let mut writer = docmeleon_packing::zip::Writer::default();
+    for Part { name, data } in &parts {
+        writer.store(name, data);
+    }
+    assert_eq!(open(&writer.finish().unwrap(), &limits).unwrap_err(), Error::Protected);
+}
+
+#[test]
+fn hostile_files_stop_at_a_limit() {
+    let limits = Limits { memory: 10 << 20, work: 10_000_000, depth: 50 };
+    let deep =
+        |open: &str, close: &str, n: usize| flat("", &format!("{}{}", open.repeat(n), close.repeat(n)));
+    let row = "<table:table-row table:number-rows-repeated=\"4000000000\"><table:table-cell table:number-columns-repeated=\"4000000000\"/></table:table-row>";
+    let circle = "<style:style style:name=\"A\" style:family=\"paragraph\" style:parent-style-name=\"B\"/><style:style style:name=\"B\" style:family=\"paragraph\" style:parent-style-name=\"A\"/>";
+    for data in [
+        deep("<text:section>", "</text:section>", 1000),
+        deep("<text:list><text:list-item>", "</text:list-item></text:list>", 1000),
+        deep(
+            "<table:table><table:table-row><table:table-cell>",
+            "</table:table-cell></table:table-row></table:table>",
+            1000,
+        ),
+        deep("<text:p><draw:frame><draw:text-box>", "</draw:text-box></draw:frame></text:p>", 1000),
+        flat("", &format!("<text:p>{}</text:p>", "<text:span>".repeat(1000))),
+        flat("", &format!("<text:p>{}</text:p>", "<text:s text:c=\"4000000000\"/>".repeat(10))),
+        flat("", &format!("<table:table>{row}</table:table>")),
+        flat("", &"<text:p/>".repeat(1_000_000)),
+        flat(&styles(circle, ""), "<text:p text:style-name=\"A\">a</text:p>"),
+    ] {
+        match open(&data, &limits) {
+            Err(Error::Limit(_)) => {}
+            // The last one is small.
+            Ok((document, _)) => {
+                assert!(data.len() < 3000 && save(&document, &limits).is_ok(), "{}", data.len())
+            }
+            Err(error) => panic!("{error}"),
+        }
+    }
+}

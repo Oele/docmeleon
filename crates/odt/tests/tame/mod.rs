@@ -46,6 +46,17 @@ pub(crate) fn tame(was: &Document) -> Document {
         }
     }
     (document.sections, document.notes) = (sections, notes);
+    // A file has these for LibreOffice, which raises the numbers of notes where nothing says how they look.
+    let mut has_low = [false; 2];
+    for section in &document.sections {
+        low_notes(&document, &section.blocks, &mut has_low);
+    }
+    for (has_low, name) in has_low.into_iter().zip(["Footnote anchor", "Endnote anchor"]) {
+        if has_low {
+            let name = name.to_owned();
+            document.styles.push(Style { name, kind: StyleKind::Character, ..Style::default() });
+        }
+    }
     bands(&mut document);
     only_used_lists(&mut document);
     document
@@ -118,6 +129,33 @@ fn paras(props: &mut ParaProps) {
 fn sides(sides: &mut Sides<Option<Border>>) {
     for side in [&mut sides.top, &mut sides.right, &mut sides.bottom, &mut sides.left].into_iter().flatten() {
         side.width = side.width.max(Length::twips(1));
+    }
+}
+
+/// Whether there are notes, of each kind, of which the number in the text is not raised.
+fn low_notes(document: &Document, blocks: &[Block], has: &mut [bool; 2]) {
+    fn inlines(document: &Document, style: Option<StyleId>, all: &[Inline], has: &mut [bool; 2]) {
+        for inline in all {
+            match &inline.kind {
+                InlineKind::Field(field) => inlines(document, style, &field.result, has),
+                InlineKind::Note(id) => {
+                    let position = document.chars_at(&inline.props, inline.style, style).position;
+                    let kind = document.notes[id.0 as usize].kind;
+                    has[usize::from(kind == NoteKind::Endnote)] |=
+                        position.unwrap_or_default() == Position::Normal;
+                }
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => inlines(document, p.style, &p.inlines, has),
+            Block::Table(table) => {
+                let cells = table.rows.iter().flat_map(|row| &row.cells);
+                cells.for_each(|cell| low_notes(document, &cell.blocks, has));
+            }
+        }
     }
 }
 
@@ -440,7 +478,11 @@ impl<'a> Tamer<'a> {
         for r in (0..table.rows.len()).rev() {
             let (row, below) = (&table.rows[r], table.rows.get(r + 1));
             let is_lost = below.is_some_and(|below| {
-                (row.left, row.alignment) == (below.left, below.alignment) && width(row) != width(below)
+                // Rows with a cell that is one with the one above are of one table, heading or not.
+                let is_joined = below.cells.iter().any(|cell| cell.join == CellJoin::WithAbove);
+                (is_joined && !below.heading)
+                    || (row.left, row.alignment) == (below.left, below.alignment)
+                        && width(row) != width(below)
             });
             table.rows[r].heading &= !is_lost;
         }

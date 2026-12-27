@@ -3,7 +3,8 @@
 use docmeleon_core::{Color, Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
 use docmeleon_text::{
-    Alignment, Block, Border, Cell, CellJoin, Paragraph, Row, RowHeight, Sides, Table, VerticalAlign,
+    Alignment, Block, Border, Cell, CellJoin, Inline, InlineKind, Paragraph, Row, RowHeight, Sides, Table,
+    VerticalAlign,
 };
 
 use super::Reader;
@@ -282,6 +283,9 @@ impl<'a> Reader<'a> {
                 }
                 rooms.push(room);
                 row.cells.push(Cell { blocks: blocks.clone(), ..cell });
+                if times > 1 {
+                    without_notes(&mut blocks);
+                }
                 covered = at + columns;
                 at += 1;
             }
@@ -299,15 +303,20 @@ impl<'a> Reader<'a> {
             self.lose(What::Table, How::Approximated);
         }
         let times = element.get("number-rows-repeated").and_then(units::whole).unwrap_or(1).max(1) as usize;
-        for _ in 1..times {
-            self.budget.memory(row.cells.len() * (size_of::<Cell>() + 1000) + size_of::<Row>())?;
-            grid.rows.push(row.clone());
-        }
-        self.budget.memory(size_of::<Row>())?;
         if row.cells.is_empty() {
             self.lose(What::Table, How::Dropped);
-        } else {
-            grid.rows.push(row);
+            return Ok(());
+        }
+        let copy = (times > 1).then(|| {
+            let mut copy = row.clone();
+            copy.cells.iter_mut().for_each(|cell| without_notes(&mut cell.blocks));
+            copy
+        });
+        self.budget.memory(size_of::<Row>())?;
+        grid.rows.push(row);
+        for copy in copy.iter().flat_map(|copy| std::iter::repeat_n(copy, times - 1)) {
+            self.budget.memory(copy.cells.len() * (size_of::<Cell>() + 1000) + size_of::<Row>())?;
+            grid.rows.push(copy.clone());
         }
         Ok(())
     }
@@ -372,4 +381,25 @@ fn set<T: Clone>(all: &mut Vec<Option<T>>, at: usize, one: T) {
         all.resize(at + 1, None);
     }
     all[at] = Some(one);
+}
+
+/// Takes out the notes: a note belongs to one place, also where a cell is there more than once.
+fn without_notes(blocks: &mut [Block]) {
+    fn inlines(all: &mut Vec<Inline>) {
+        all.retain_mut(|inline| {
+            if let InlineKind::Field(field) = &mut inline.kind {
+                inlines(&mut field.result);
+            }
+            !matches!(inline.kind, InlineKind::Note(_))
+        });
+    }
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => inlines(&mut p.inlines),
+            Block::Table(table) => {
+                let cells = table.rows.iter_mut().flat_map(|row| &mut row.cells);
+                cells.for_each(|cell| without_notes(&mut cell.blocks));
+            }
+        }
+    }
 }

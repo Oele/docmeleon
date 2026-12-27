@@ -130,12 +130,50 @@ impl Writer<'_> {
             self.budget.memory(300)?;
         }
         out.raw(lists);
-        for (kind, numbers) in
-            [(NoteKind::Footnote, &document.footnotes), (NoteKind::Endnote, &document.endnotes)]
-        {
-            self.note_numbers(kind, numbers, &mut out);
-        }
         Ok(out.finish())
+    }
+
+    /// What is said of notes: how they are counted, and how their numbers look. To be asked when all text is written.
+    pub(super) fn note_styles(&mut self) -> String {
+        let document = self.document;
+        let mut out = Tags::default();
+        for (kind, numbers, name) in [
+            (NoteKind::Footnote, &document.footnotes, "Footnote"),
+            (NoteKind::Endnote, &document.endnotes, "Endnote"),
+        ] {
+            let looks = std::mem::take(&mut self.note_looks[usize::from(kind == NoteKind::Endnote)]);
+            // LibreOffice does not look at the names of styles that are said below, but at styles of its own.
+            let [anchor, symbol] = ["anchor", "Symbol"].map(|what| format!("{name} {what}"));
+            let start = |name: &str, out: &mut Tags| {
+                let in_file = name_in_file(name);
+                let is_free = !self.names.contains(&in_file);
+                if is_free {
+                    out.start("style:style").say("style:name", &in_file).say("style:display-name", name);
+                    out.say("style:family", "text");
+                }
+                (is_free, in_file)
+            };
+            if looks.has_low && start(&anchor, &mut out).0 {
+                // It is raised where nothing is said of it.
+                out.end().line();
+            }
+            let mut in_note = None;
+            if let Some(look) = looks.in_note.filter(|look| look.style.is_some() || !look.all.is_empty()) {
+                let (is_free, name) = start(&symbol, &mut out);
+                if is_free {
+                    chars(&mut out, &look.all, look.raise, None);
+                    out.end().line();
+                }
+                let of_document =
+                    self.name_of(look.style, StyleKind::Character).filter(|_| look.own.is_empty());
+                in_note = of_document.map(str::to_owned).or(is_free.then_some(name));
+                if in_note.is_none() {
+                    self.lose(What::CharacterFormat, How::Dropped);
+                }
+            }
+            self.note_numbers(kind, numbers, in_note.as_deref(), &mut out);
+        }
+        out.finish()
     }
 
     fn common_style(&mut self, id: StyleId, style: &Style, out: &mut Tags) -> Result<(), Error> {
@@ -250,9 +288,12 @@ impl Writer<'_> {
         said
     }
 
-    fn note_numbers(&mut self, kind: NoteKind, numbers: &NoteNumbers, out: &mut Tags) {
+    fn note_numbers(&mut self, kind: NoteKind, numbers: &NoteNumbers, look: Option<&str>, out: &mut Tags) {
         out.start("text:notes-configuration");
         out.say("text:note-class", if kind == NoteKind::Endnote { "endnote" } else { "footnote" });
+        if let Some(look) = look {
+            out.say("text:citation-style-name", look);
+        }
         let has_some = self.document.notes.iter().any(|note| note.kind == kind && note.mark.is_none());
         let name = number_name(numbers.kind);
         if has_some && (name.is_none() || numbers.start == 0) {

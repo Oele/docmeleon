@@ -80,6 +80,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File, Losses), Err
         parts: Vec::new(),
         notes: HashSet::new(),
         note_counts: [0; 2],
+        note_looks: Default::default(),
         ids: 0,
         paragraph: 0,
         depth: 0,
@@ -96,6 +97,24 @@ enum Of {
     Text,
     /// Headers and footers, with the common styles.
     Pages,
+}
+
+/// How the numbers of footnotes look, or of endnotes.
+#[derive(Default)]
+struct NoteLooks {
+    /// Some of those in the text are not raised.
+    has_low: bool,
+    /// The first one in a note.
+    in_note: Option<NumberLook>,
+}
+
+#[derive(PartialEq)]
+struct NumberLook {
+    style: Option<StyleId>,
+    /// What it says over its style, and over its paragraph.
+    own: CharProps,
+    all: CharProps,
+    raise: Raise,
 }
 
 struct Writer<'a> {
@@ -123,6 +142,7 @@ struct Writer<'a> {
     /// The notes that are written.
     notes: HashSet<u32>,
     note_counts: [u32; 2],
+    note_looks: [NoteLooks; 2],
     /// How many names were made that only have to be different.
     ids: usize,
     /// The number of the paragraph being written.
@@ -155,7 +175,7 @@ impl Writer<'_> {
     fn file(&mut self) -> Result<File, Error> {
         self.name_styles()?;
         let lists = self.lists()?;
-        let common = self.common_styles(&lists)?;
+        let mut common = self.common_styles(&lists)?;
         let runs = self.runs()?;
         self.part = Of::Pages;
         let masters = self.masters(&runs)?;
@@ -169,6 +189,7 @@ impl Writer<'_> {
         if self.document.notes.len() > self.notes.len() {
             self.losses.add(What::Note, How::Dropped, Place::Document);
         }
+        common.push_str(&self.note_styles());
         let all =
             self.document.own.iter().chain(self.document.sections.iter().flat_map(|section| &section.own));
         for _ in all.filter(|own| own.format != "odt") {

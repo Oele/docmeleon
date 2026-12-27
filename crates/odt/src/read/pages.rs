@@ -455,6 +455,9 @@ impl<'a> Reader<'a> {
         if self.pages.made.is_empty() {
             self.turn(out, Turn::default())?;
         }
+        if out.is_empty() && self.pages.made.len() == 1 {
+            out.push(Block::Paragraph(Paragraph::default()));
+        }
         self.end_section(out);
         let made = std::mem::take(&mut self.pages.made);
         let has_even = made.iter().any(|made| made.headers.even.is_some() || made.footers.even.is_some());

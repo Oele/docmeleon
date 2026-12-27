@@ -317,9 +317,21 @@ impl<'a> Writer<'a> {
                 all = all + part;
                 before = gap - after;
             }
-            if (all - width).smallest().abs() > Length::points(1).smallest() {
-                // They are made as wide together as the text is.
-                self.losses.add(What::Section, How::Approximated, Place::Document);
+            // The last one ends where the text does: what is left is room beside it, and what is too much is taken from all.
+            if let Some((part, _, end)) = parts.last_mut().filter(|_| all < width) {
+                *end = width - all;
+                *part = *part + *end;
+                all = width;
+            }
+            if all > width {
+                if all - width > Length::points(1) {
+                    self.losses.add(What::Section, How::Approximated, Place::Document);
+                }
+                for (_, start, end) in &mut parts {
+                    for side in [start, end] {
+                        *side = side.scaled(width.smallest().max(0), all.smallest());
+                    }
+                }
             }
             // LibreOffice counts them in 16 bits; as many as go in there, so that they come back as they were.
             let twips = all.in_units(docmeleon_core::Unit::TWIP).max(1);

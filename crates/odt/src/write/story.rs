@@ -12,7 +12,7 @@ use super::pages::Turn;
 use super::props::{Raise, chars, paras, plain};
 use super::sheet::{Kind, is_letter, style_for};
 use super::tags::Tags;
-use super::{Writer, raise_at};
+use super::{NumberLook, Writer, raise_at};
 use crate::field::{self, Known};
 use crate::file::Part;
 use crate::picture;
@@ -35,6 +35,7 @@ pub(super) struct Flow {
     needs_number: bool,
     /// What the number of this note is.
     number: String,
+    is_endnote: bool,
 }
 
 impl Flow {
@@ -390,8 +391,14 @@ impl Writer<'_> {
                 self.lose(What::ParagraphFormat, How::Replaced);
                 out.start("text:line-break").end();
             }
-            InlineKind::Note(id) => self.note(*id, out)?,
-            InlineKind::NoteNumber if std::mem::replace(&mut flow.needs_number, false) => return Ok(()),
+            InlineKind::Note(id) => {
+                let look = self.chars_at(&inline.props, inline.style, around.paragraph);
+                self.note(*id, raise_at(&look), out)?;
+            }
+            InlineKind::NoteNumber if std::mem::replace(&mut flow.needs_number, false) => {
+                self.number_look(inline, around, flow.is_endnote);
+                return Ok(());
+            }
             InlineKind::NoteNumber => {
                 self.lose(What::Note, if flow.number.is_empty() { How::Dropped } else { How::Replaced });
                 self.text(&flow.number, out, line)?;
@@ -445,7 +452,36 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn note(&mut self, id: NoteId, out: &mut Tags) -> Result<(), Error> {
+    /// Keeps what the number in a note looks like. All of them look as the first one does.
+    fn number_look(&mut self, inline: &Inline, around: &Around, is_endnote: bool) {
+        let style = inline
+            .style
+            .filter(|&id| self.document.style(id).is_some_and(|style| style.kind == StyleKind::Character));
+        if style.is_none() && inline.props.is_empty() {
+            return;
+        }
+        let look = self.chars_at(&inline.props, style, around.paragraph);
+        let of_style = self.chars_of(style).map(|style| style.over(&around.look));
+        let mut now = NumberLook {
+            style,
+            own: look.beyond(of_style.as_ref().unwrap_or(&around.look), &plain()),
+            all: look.beyond(&around.look, &plain()),
+            raise: raise_at(&look),
+        };
+        // The same height is another part of another size.
+        now.all.position = (now.raise != around.raise).then(|| look.position.unwrap_or_default());
+        let first = &mut self.note_looks[usize::from(is_endnote)].in_note;
+        match first {
+            Some(first) if *first != now => self.lose(What::CharacterFormat, How::Approximated),
+            Some(_) => {}
+            None => {
+                self.tell_fonts(&now.all);
+                self.note_looks[usize::from(is_endnote)].in_note = Some(now);
+            }
+        }
+    }
+
+    fn note(&mut self, id: NoteId, raise: Raise, out: &mut Tags) -> Result<(), Error> {
         let Some(note) = self.document.notes.get(id.0 as usize).filter(|_| !self.notes.contains(&id.0))
         else {
             self.lose(What::Note, How::Dropped);
@@ -454,6 +490,7 @@ impl Writer<'_> {
         self.budget.memory(16)?;
         self.notes.insert(id.0);
         let is_endnote = note.kind == NoteKind::Endnote;
+        self.note_looks[usize::from(is_endnote)].has_low |= raise == Raise::default();
         let numbers = if is_endnote { &self.document.endnotes } else { &self.document.footnotes };
         let shown = match &note.mark {
             Some(mark) => mark.to_string(),
@@ -472,7 +509,7 @@ impl Writer<'_> {
         }
         out.text(&shown).end();
         out.start("text:note-body");
-        let mut flow = Flow { needs_number: true, number: shown, ..Flow::default() };
+        let mut flow = Flow { needs_number: true, number: shown, is_endnote, ..Flow::default() };
         self.blocks(&note.blocks, out, &mut flow)?;
         out.end().end();
         Ok(())
