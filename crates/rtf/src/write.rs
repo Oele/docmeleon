@@ -52,6 +52,12 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     Ok((writer.out.file(), writer.losses))
 }
 
+/// Whether this is a note of which the mark is typed before it.
+fn is_typed(inline: &Inline) -> bool {
+    matches!(inline.kind, InlineKind::Note(_))
+        && inline.own.iter().any(|own| own.format == NAME && own.key == kept::TYPED)
+}
+
 /// How a block ends, or that it is in a cell and how.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EndWith {
@@ -707,7 +713,8 @@ impl Writer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline], paragraph: Option<StyleId>) -> Result<(), Error> {
         self.enter()?;
-        for inline in inlines {
+        let mut inlines = inlines.iter().peekable();
+        while let Some(mut inline) = inlines.next() {
             self.budget.work(1)?;
             let is_char =
                 |id: &StyleId| self.document.style(*id).is_some_and(|s| s.kind == StyleKind::Character);
@@ -725,6 +732,18 @@ impl Writer<'_> {
                 self.out.number("cs", number);
             }
             self.chars(&chars, Some(&self.chars_of_styles(style, paragraph)));
+            // LibreOffice takes a typed mark for that only if the note is in the same group. Otherwise it adds a number.
+            let is_mark_of =
+                |next: &&Inline| is_typed(next) && (next.style, &next.props) == (inline.style, &inline.props);
+            if let InlineKind::Text(text) = &inline.kind
+                && let Some(note) = inlines.next_if(is_mark_of)
+            {
+                self.text(text, &chars)?;
+                if note.own.iter().any(|own| own.format != NAME) {
+                    self.lose(What::Own, How::Dropped);
+                }
+                inline = note;
+            }
             match &inline.kind {
                 InlineKind::Text(text) => self.text(text, &chars)?,
                 InlineKind::Tab => self.out.word("tab"),
@@ -732,10 +751,7 @@ impl Writer<'_> {
                 InlineKind::Break(Break::Page) => self.out.word("page"),
                 InlineKind::Break(Break::Column) => self.out.word("column"),
                 InlineKind::NoteNumber => self.out.word("chftn"),
-                InlineKind::Note(id) => {
-                    let is_typed = inline.own.iter().any(|own| own.format == NAME && own.key == kept::TYPED);
-                    self.note(*id, is_typed)?;
-                }
+                InlineKind::Note(id) => self.note(*id, is_typed(inline))?,
                 InlineKind::Picture(placed) => self.picture(placed)?,
                 InlineKind::Field(field) => self.field(field, &chars, paragraph)?,
                 _ => self.lose(What::Unknown, How::Dropped),

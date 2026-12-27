@@ -386,11 +386,20 @@ fn notes_with_a_typed_mark() {
         [inside(0), inside(1), inside(2)],
         [vec![number.clone(), text(" b")], vec![InlineKind::Tab, text(" "), number], vec![text("* d")]]
     );
-    has(rtf, &[r"\super*}{\plain\fs24\super{\footnote"], &[]);
+    // In one group: otherwise LibreOffice gives the note a number as well.
+    has(rtf, &[r"{\plain\fs24\super*{\footnote"], &[]);
+    // Not if they do not look the same.
+    has(r"{\rtf1 {\super *}{\footnote * d}}", &[r"\super*}{\plain\fs24{\footnote"], &[]);
     // Not the number that it would have, or part of another.
     for rtf in [r"{\rtf1 a2{\footnote 2}}", r"{\rtf1 11{\footnote 1}}", r"{\rtf1\ftnrestart 1{\footnote 1}}"]
     {
         assert!(!again(rtf).contains(r"\chftn"));
+    }
+    // Programs count only the notes that have a number, so 3 is not the number of the third here, and 2 is.
+    let two = r"a{\super 1{\footnote{\super 1} b}}{\super 2{\footnote no number}}";
+    for (n, count) in [(3, 2), (2, 4)] {
+        let written = again(&format!(r"{{\rtf1 {two}c{{\super {n}{{\footnote{{\super {n}}} d}}}}}}"));
+        assert_eq!(written.matches(r"\chftn").count(), count, "{written}");
     }
 }
 

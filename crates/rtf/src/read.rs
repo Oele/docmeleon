@@ -180,7 +180,7 @@ struct Reader {
     options: Kept,
     /// The notes that have no number.
     typed_marks: Vec<NoteId>,
-    /// How many footnotes have ended.
+    /// How many footnotes with a number have ended.
     footnotes: u32,
     has_spaces: bool,
     first_page: Option<u32>,
@@ -333,9 +333,11 @@ impl Reader {
                 }
                 let mut blocks = self.end_story()?;
                 self.settle_mark(id, &mut blocks);
+                let is_typed = self.typed_marks.binary_search(&id).is_ok();
                 let note = &mut self.document.notes[id.0 as usize];
                 note.blocks = blocks;
-                self.footnotes += u32::from(note.kind == NoteKind::Footnote);
+                // Programs do not count one with a mark of its own.
+                self.footnotes += u32::from(note.kind == NoteKind::Footnote && !is_typed);
             }
             End::Band { is_footer, pages } => {
                 let blocks = self.end_story()?;
