@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use docmeleon_core::{Budget, Error, What};
+use docmeleon_core::{Budget, Error, Limit, What};
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_with_limit};
 
@@ -75,6 +75,29 @@ fn find(data: &[u8], mark: &[u8]) -> Option<usize> {
 /// Whether bytes start as a ZIP file with something in it does.
 pub fn is_zip(data: &[u8]) -> bool {
     data.starts_with(LOCAL)
+}
+
+/// What is in a file that `gzip` packed, as far as it can be read; none if it is no such file.
+pub fn gunzip(data: &[u8], budget: &mut Budget) -> Result<Option<Vec<u8>>, Error> {
+    let [0x1f, 0x8b, 8, flags, _, _, _, _, _, _, rest @ ..] = data else { return Ok(None) };
+    // Behind the head may stand more, the name of the file, a remark, and a sum of the head.
+    let mut at =
+        if flags & 4 != 0 { word(rest, 0).map_or(rest.len(), |len| usize::from(len) + 2) } else { 0 };
+    for _ in 0..(flags >> 3 & 1) + (flags >> 4 & 1) {
+        let name = rest.get(at..).unwrap_or_default();
+        at += name.iter().position(|&byte| byte == 0).map_or(name.len(), |end| end + 1);
+    }
+    at += if flags & 2 != 0 { 2 } else { 0 };
+    let packed = rest.get(at..).unwrap_or_default();
+    let (data, is_too_large) = match decompress_to_vec_with_limit(packed, budget.memory_left()) {
+        Ok(data) => (data, false),
+        Err(error) => (error.output, error.status == TINFLStatus::HasMoreOutput),
+    };
+    if is_too_large {
+        return Err(Error::Limit(Limit::Memory));
+    }
+    budget.memory(data.len())?;
+    Ok(Some(data))
 }
 
 /// The name of a part as other parts are compared with it: from the file's root, and capitals make no difference.
@@ -146,7 +169,7 @@ impl<'a> Zip<'a> {
                 Err(error) if error.status == TINFLStatus::HasMoreOutput => {
                     // It was as much as there may be.
                     budget.memory(error.output.len().saturating_add(1))?;
-                    return Err(Error::Limit(docmeleon_core::Limit::Memory));
+                    return Err(Error::Limit(Limit::Memory));
                 }
                 // What there is of it.
                 Err(error) => (Cow::Owned(error.output), false),
@@ -296,7 +319,7 @@ impl Writer {
 
 #[cfg(test)]
 mod tests {
-    use docmeleon_core::{Limit, Limits};
+    use docmeleon_core::Limits;
 
     use super::*;
 
@@ -378,6 +401,20 @@ mod tests {
         let mut budget = Budget::new(&limits);
         let zip = Zip::open(&file, &mut budget).unwrap();
         assert_eq!(zip.part("a", &mut budget), Err(Error::Limit(Limit::Memory)));
+    }
+
+    #[test]
+    fn a_file_packed_by_itself() {
+        let mut file = vec![0x1f, 0x8b, 8, 0b1000, 0, 0, 0, 0, 0, 3];
+        file.extend(b"a.wmf\0");
+        file.extend(compress_to_vec(&b"alpha ".repeat(100), 6));
+        file.extend([0; 8]);
+        assert_eq!(gunzip(&file, &mut budget()).unwrap().unwrap(), b"alpha ".repeat(100));
+        assert_eq!(gunzip(b"PK", &mut budget()), Ok(None));
+        for end in 0..file.len() {
+            gunzip(&file[..end], &mut budget()).unwrap();
+        }
+        assert!(gunzip(&file, &mut Budget::new(&Limits { memory: 100, ..Limits::default() })).is_err());
     }
 
     #[test]
