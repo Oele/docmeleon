@@ -87,6 +87,12 @@ const PIECES: &[&[u8]] = &[
     b"\\hyphcaps0\\hyphconsec2 ",
     b"\\hyphpar0 ",
     b"{\\mm{\\mmr{\\me ",
+    b"{\\*\\generator LibreOffice;}",
+    b"{\\stylesheet{\\s1\\box\\brdrs\\sbauto1\\hyphpar0 a;}{\\s2\\sbasedon1 b;}{\\s3\\sbasedon2\\brdrt\\hyphpar1 c;}}",
+    b"\\pard\\s2 ",
+    b"\\pard\\s3 ",
+    b"{\\super 1, 1{\\footnote {\\super 1} ",
+    b"{\\super *{\\footnote ",
     b"\\box ",
     b"\\brdrs ",
     b"\\brdrcf1 ",
@@ -145,6 +151,21 @@ fn compare(one: &Document, other: &Document, about: &str) {
         let part = |s: &str| s.bytes().skip(at).take(360).map(char::from).collect::<String>();
         panic!("{about}, line {i}:\n  was: …{}\n  now: …{}", part(&one), part(&other));
     }
+}
+
+/// What only RTF has of the document, its styles, its sections and the paragraphs that are in no table.
+fn own(document: &Document) -> Vec<Vec<&Own>> {
+    let mut all = vec![&document.own];
+    all.extend(document.styles.iter().map(|style| &style.own));
+    for section in &document.sections {
+        all.push(&section.own);
+        all.extend(section.blocks.iter().filter_map(|block| match block {
+            Block::Paragraph(p) => Some(&p.own),
+            Block::Table(_) => None,
+        }));
+    }
+    // No options are something if the text has double spaces, and those may have been in what is lost.
+    all.into_iter().map(|own| own.iter().filter(|own| !own.data.is_empty()).collect()).collect()
 }
 
 /// Tries seeds on some threads, and tells which one failed first.
@@ -211,6 +232,10 @@ fn damaged_files_do_no_harm() {
         let (now, _) = open(&bytes, &Limits::default()).unwrap();
         if lost.is_empty() {
             compare(&was, &now, &format!("seed {seed}"));
+            assert_eq!(own(&was), own(&now), "seed {seed}");
         }
+        // From then on nothing changes, and that goes for what only RTF has too.
+        let (again, _) = open(&save(&now, &Limits::default()).unwrap().0, &Limits::default()).unwrap();
+        assert!(now == again, "seed {seed}: changes when it is saved again");
     });
 }
