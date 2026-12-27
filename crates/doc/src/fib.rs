@@ -1,0 +1,131 @@
+//! The head of the main stream, which says where everything is ([MS-DOC] 2.5).
+
+use docmeleon_core::Error;
+
+use crate::bytes::{long, word};
+
+/// Places in the list of a file's tables ([MS-DOC] 2.5.6), counted from 0.
+pub(crate) mod table {
+    pub(crate) const STYLES: usize = 1;
+    pub(crate) const FOOTNOTES: usize = 2;
+    pub(crate) const FOOTNOTE_TEXTS: usize = 3;
+    pub(crate) const SECTIONS: usize = 6;
+    pub(crate) const BANDS: usize = 11;
+    pub(crate) const CHARS: usize = 12;
+    pub(crate) const PARAS: usize = 13;
+    pub(crate) const FONTS: usize = 15;
+    pub(crate) const FIELDS: usize = 16;
+    pub(crate) const FIELDS_IN_BANDS: usize = 17;
+    pub(crate) const FIELDS_IN_FOOTNOTES: usize = 18;
+    pub(crate) const PLACE_NAMES: usize = 21;
+    pub(crate) const PLACE_STARTS: usize = 22;
+    pub(crate) const PLACE_ENDS: usize = 23;
+    pub(crate) const SETTINGS: usize = 31;
+    pub(crate) const PIECES: usize = 33;
+    pub(crate) const SHAPES: usize = 40;
+    pub(crate) const SHAPES_IN_BANDS: usize = 41;
+    pub(crate) const ENDNOTES: usize = 46;
+    pub(crate) const ENDNOTE_TEXTS: usize = 47;
+    pub(crate) const FIELDS_IN_ENDNOTES: usize = 48;
+    pub(crate) const FIELDS_IN_BOXES: usize = 57;
+    pub(crate) const FIELDS_IN_BOXES_IN_BANDS: usize = 59;
+    pub(crate) const DRAWINGS: usize = 50;
+    pub(crate) const BOXES: usize = 56;
+    pub(crate) const BOXES_IN_BANDS: usize = 58;
+    pub(crate) const LISTS: usize = 73;
+    pub(crate) const OVERRIDES: usize = 74;
+}
+
+/// The parts of the text, in the order in which they come after each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    Main = 0,
+    Footnotes = 1,
+    Bands = 2,
+    // Macros are 3, and comments 4.
+    Endnotes = 5,
+    Boxes = 6,
+    BoxesInBands = 7,
+}
+
+/// The first two bytes of a file of Word 97 and later.
+pub(crate) const MARK: u16 = 0xa5ec;
+/// The version that Word 97 has, and that later ones keep here.
+pub(crate) const WORD_97: u16 = 0xc1;
+/// Of this version on sections say themselves how notes are numbered, and rows have another word for being kept together.
+pub(crate) const WORD_2002: u16 = 0x101;
+
+/// The head of the main stream.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fib {
+    /// The version: 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
+    pub version: u16,
+    /// Sixteen things that are so or not, such as whether the file was saved fast.
+    pub flags: u16,
+    /// How many characters the parts of the text have: the main text, footnotes, headers and footers, macros, comments, endnotes,
+    /// text boxes, and text boxes in headers and footers.
+    pub lengths: [u32; 8],
+    /// Where the tables are in the table stream, and how long they are.
+    pub tables: Vec<(u32, u32)>,
+}
+
+impl Fib {
+    /// Reads the head.
+    pub fn read(main: &[u8]) -> Result<Fib, Error> {
+        match word(main, 0) {
+            Some(MARK) => {}
+            // Word 6 and 95 for Windows, 98 for the East, and older ones.
+            Some(0xa5dc | 0xa5db | 0xa59b | 0xa59c | 0xa697 | 0xa699) => {
+                return Err(Error::UnsupportedVersion);
+            }
+            _ => return Err(Error::NotThisFormat),
+        }
+        let first = word(main, 2).unwrap_or(0);
+        if first < 0xae {
+            return Err(Error::UnsupportedVersion);
+        }
+        let flags = word(main, 10).ok_or(Error::NotThisFormat)?;
+        if flags & 0x0100 != 0 {
+            return Err(Error::Protected);
+        }
+        // Three lists of numbers, each with its length before it.
+        let words = usize::from(word(main, 32).unwrap_or(14));
+        let longs_at = 34 + 2 * words;
+        let longs = usize::from(word(main, longs_at).unwrap_or(22));
+        let length = |k: usize| long(main, longs_at + 2 + 4 * k).filter(|&n| n < 0x8000_0000).unwrap_or(0);
+        let tables_at = longs_at + 2 + 4 * longs;
+        let count = usize::from(word(main, tables_at).unwrap_or(0));
+        let pair = |k: usize| Some((long(main, tables_at + 2 + 8 * k)?, long(main, tables_at + 6 + 8 * k)?));
+        let tables: Vec<(u32, u32)> = (0..count.min(1000)).map_while(pair).collect();
+        let after = tables_at + 2 + 8 * count;
+        let later = word(main, after).filter(|&n| n > 0).and_then(|_| word(main, after + 2));
+        Ok(Fib {
+            version: later.unwrap_or(first),
+            flags,
+            lengths: [3, 4, 5, 6, 7, 8, 9, 10].map(length),
+            tables,
+        })
+    }
+
+    /// Whether the tables are in the stream "1Table" and not in "0Table".
+    pub fn is_in_first(&self) -> bool {
+        self.flags & 0x0200 != 0
+    }
+
+    /// Whether it was saved fast: changes were put behind the text that was there.
+    pub fn is_fast(&self) -> bool {
+        self.flags & 0x0004 != 0
+    }
+
+    /// Where a table is, and how long.
+    pub(crate) fn table(&self, which: usize) -> (usize, usize) {
+        self.tables.get(which).map_or((0, 0), |&(at, len)| (at as usize, len as usize))
+    }
+
+    /// Where a part of the text starts, and where it ends.
+    pub(crate) fn part(&self, part: Part) -> (u32, u32) {
+        let at = part as usize;
+        let start = self.lengths[..at].iter().fold(0_u32, |sum, &n| sum.saturating_add(n));
+        (start, start.saturating_add(self.lengths[at]))
+    }
+}

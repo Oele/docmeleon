@@ -46,6 +46,17 @@ name = "docmeleon-core"
 version = "0.0.0"
 
 [[package]]
+name = "docmeleon-doc"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+ "miniz_oxide",
+]
+
+[[package]]
 name = "docmeleon-docx"
 version = "0.0.0"
 dependencies = [
