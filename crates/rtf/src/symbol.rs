@@ -46,14 +46,16 @@ impl Symbol {
     }
 
     /// Whether a text with these looks is what a field with those of `around` shows, in a file with the character set of
-    /// Western Windows.
-    pub(crate) fn is(&self, text: &str, looks: &CharProps, around: &CharProps) -> bool {
+    /// Western Windows. The font of the text may have signs in the place of letters.
+    pub(crate) fn is(&self, text: &str, looks: &CharProps, around: &CharProps, has_signs: bool) -> bool {
         let mut chars = text.chars();
         let (Some(c), None) = (chars.next(), chars.next()) else { return false };
         let is_code = if self.is_unicode {
             u32::from(c) == self.code
+        } else if has_signs {
+            self.code > 0x20 && u32::from(c) == 0xf000 + self.code
         } else {
-            u32::from(c) == 0xf000 + self.code || charset::windows_west(c).map(u32::from) == Some(self.code)
+            charset::windows_west(c).map(u32::from) == Some(self.code)
         };
         let is_font = match &self.font {
             Some(name) => looks.font.as_deref().is_some_and(|font| font.eq_ignore_ascii_case(name)),

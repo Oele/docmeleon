@@ -781,8 +781,12 @@ impl Writer<'_> {
         self.out.word("fldrslt");
         // LibreOffice shows the character twice if it is in the result as well.
         let is_said = match &field.result[..] {
-            [Inline { kind: InlineKind::Text(text), props, style, .. }] => Symbol::of(&instruction)
-                .is_some_and(|symbol| symbol.is(text, &self.chars_at(props, *style, paragraph), around)),
+            [Inline { kind: InlineKind::Text(text), props, style, .. }] => {
+                let looks = self.chars_at(props, *style, paragraph);
+                let has_signs =
+                    looks.font.clone().is_some_and(|name| self.font_numbers.contains_key(&(name, true)));
+                Symbol::of(&instruction).is_some_and(|symbol| symbol.is(text, &looks, around, has_signs))
+            }
             _ => false,
         };
         if !is_said {

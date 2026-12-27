@@ -115,6 +115,10 @@ fn symbols_have_a_result() {
     assert_eq!(result(r#"167 \\f "Arial""#, ""), is("§", Some("Arial"), 15, Some(true)));
     assert_eq!(result("8364", ""), is("€", None, 15, Some(true)));
     assert_eq!(result(degree, " x"), is("x", None, 15, None));
+    // The font is there with letters and with signs, and the field was read with the first.
+    let fonts = r"{\fonttbl{\f1\fcharset0 Symbol;}}";
+    let field = r#"{\field{\*\fldinst SYMBOL 176 \\f "Symbol"}{\fldrslt}}"#;
+    assert!(again(&format!(r"{{\rtf1{fonts}\f1\u-3999?{field}\par}}")).contains(r"\'b0}}"));
     // A field in text that was taken out goes with it.
     for (instruction, shown) in [("PAGE", "3"), (r#"SYMBOL 65 \\f "Arial""#, "")] {
         let rtf = format!(
