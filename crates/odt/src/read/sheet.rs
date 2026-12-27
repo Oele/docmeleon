@@ -316,7 +316,7 @@ impl<'a> Reader<'a> {
                 Some("") => None,
                 Some(list) => self.list(list)?,
                 None if node.get("default-outline-level").is_some() && heading > 0 => {
-                    self.outline_list()?.filter(|id| self.has_label(*id, heading as usize - 1))
+                    self.outline_list(heading as usize)?
                 }
                 None => None,
             };

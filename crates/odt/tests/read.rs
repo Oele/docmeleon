@@ -221,6 +221,9 @@ fn styles_say_only_what_differs() {
     );
     assert_eq!((heading.paras.above, heading.paras.outline_level), (Some(Length::points(12)), Some(1)));
 
+    let empty = r#"<text:p><text:span text:style-name="Emphasis"/></text:p>"#;
+    assert_eq!(paragraphs(&read(&styles(common, ""), empty))[0].mark.italic, Some(true));
+
     let [one, two] = paragraphs(&document)[..] else { panic!() };
     // What an automatic style says belongs to the text itself, as far as the style with a name does not say so too.
     assert_eq!(one.style, Some(StyleId(1)));

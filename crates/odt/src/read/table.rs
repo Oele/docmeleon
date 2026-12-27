@@ -78,6 +78,12 @@ impl<'a> Reader<'a> {
         self.rows(xml, name, &mut grid, flow)?;
         flow.go_out(kept);
         let mut rows = grid.rows;
+        for cell in rows.last_mut().iter_mut().flat_map(|row| &mut row.cells) {
+            // There is nothing below that it could be one with.
+            if cell.join == CellJoin::First {
+                cell.join = CellJoin::None;
+            }
+        }
         if is_break == Some(true)
             && let Some(Block::Paragraph(first)) =
                 rows.first_mut().and_then(|row| row.cells.first_mut()?.blocks.first_mut())

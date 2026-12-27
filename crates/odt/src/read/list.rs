@@ -137,12 +137,16 @@ impl<'a> Reader<'a> {
         self.list_of(&node).map(Some)
     }
 
-    /// That of the numbers of headings.
-    pub(super) fn outline_list(&mut self) -> Result<Option<ListId>, Error> {
-        match self.sheet.outline.clone() {
-            Some(node) => self.list_of(&node).map(Some),
-            None => Ok(None),
-        }
+    /// That of the numbers of headings, if those of this level show one. They have mostly none.
+    pub(super) fn outline_list(&mut self, level: usize) -> Result<Option<ListId>, Error> {
+        let Some(node) = self.sheet.outline.clone() else { return Ok(None) };
+        self.budget.work(node.children.len())?;
+        let is_it = |said: &&Node<Of>| said.get("level").and_then(units::whole) == Some(level as u32);
+        let shows = node.children.iter().rfind(is_it).is_some_and(|said| {
+            let kind = said.get_in(Of::Style, "num-format").and_then(number_kind).unwrap_or_default();
+            !number_label(said, level, &node, kind).is_empty()
+        });
+        if shows { self.list_of(&node).map(Some) } else { Ok(None) }
     }
 
     fn list_of(&mut self, node: &Rc<Node<'a, Of>>) -> Result<ListId, Error> {
@@ -223,12 +227,6 @@ impl<'a> Reader<'a> {
         Ok(level)
     }
 
-    /// Whether a level shows anything.
-    pub(super) fn has_label(&self, list: ListId, level: usize) -> bool {
-        let list = self.document.lists.get(list.0 as usize);
-        list.and_then(|list| list.levels.get(level)).is_some_and(|level| !level.label.is_empty())
-    }
-
     /// The label of a heading that stands in no list, but that all headings of its level have.
     pub(super) fn heading_label(
         &mut self,
@@ -240,7 +238,7 @@ impl<'a> Reader<'a> {
         if said.get("is-list-header").is_some_and(units::is_true) || resolved.list.as_deref() == Some("") {
             return Ok(None);
         }
-        let Some(id) = self.outline_list()?.filter(|id| self.has_label(*id, level)) else { return Ok(None) };
+        let Some(id) = self.outline_list(level + 1)? else { return Ok(None) };
         let begins_again = said.get("restart-numbering").is_some_and(units::is_true);
         let start = said.get("start-value").and_then(units::whole).filter(|_| begins_again);
         let at = lists.heading(level);
@@ -304,8 +302,9 @@ impl<'a> Reader<'a> {
 fn number_label(said: &Node<Of>, at: usize, list: &Node<Of>, kind: NumberKind) -> Vec<LabelPart> {
     let as_text = |text: &str| LabelPart::Text(text.chars().filter(|c| !c.is_control()).collect());
     if let Some(format) = said.get_in(Of::LibreOffice, "num-list-format")
-        && let Some(parts) = label_by_format(format, at)
+        && let Some(mut parts) = label_by_format(format, at)
     {
+        parts.retain(|part| kind != NumberKind::None || *part != LabelPart::Number(at as u8 - 1));
         return parts;
     }
     let mut parts = Vec::new();

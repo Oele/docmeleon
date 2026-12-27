@@ -98,12 +98,21 @@ pub(super) struct Line {
     /// The last space was one in the file only: a line that ends there.
     has_line_end: bool,
     script: Script,
+    /// What letters would look like in the last span that has none.
+    nothing: Option<Rc<Look>>,
 }
 
 impl Line {
     fn new() -> Line {
         let (inlines, boxes) = (Vec::new(), Vec::new());
-        Line { inlines, boxes, space: Space::IsThere, has_line_end: false, script: Script::Western }
+        Line {
+            inlines,
+            boxes,
+            space: Space::IsThere,
+            has_line_end: false,
+            script: Script::Western,
+            nothing: None,
+        }
     }
 
     pub(super) fn put(&mut self, kind: InlineKind, looks: &Looks) {
@@ -384,11 +393,18 @@ impl<'a> Reader<'a> {
             paragraph.props.page_break_before = None;
         }
         let mut line = Line::new();
-        if stand.before == Some(Break::Column) || turned == Some(Break::Column) {
+        if flow.is_on_pages() && (stand.before == Some(Break::Column) || turned == Some(Break::Column)) {
             line.put(InlineKind::Break(Break::Column), &looks);
             line.space = Space::IsThere;
         }
         self.inlines(xml, &mut line, &looks, flow)?;
+        // A paragraph without letters is as high as those would be that LibreOffice has none of in a span.
+        let is_empty = line.inlines.iter().all(|inline| matches!(inline.kind, InlineKind::Bookmark(_)));
+        if let Some(look) =
+            line.nothing.take().filter(|_| is_empty && marker.is_none() && paragraph.label.is_none())
+        {
+            paragraph.mark = look.chars.without(&resolved.chars_below);
+        }
         self.end_line(line, std::mem::take(&mut paragraph), out)?;
         flow.turn = stand.after;
         Ok(())
@@ -531,7 +547,11 @@ impl<'a> Reader<'a> {
             }
             "span" => {
                 let looks = self.looks_in(looks, element.get("style-name"))?;
+                let count = line.inlines.len();
                 self.inlines(xml, line, &looks, flow)?;
+                if line.inlines.len() == count {
+                    line.nothing = Some(looks.look);
+                }
             }
             "a" => self.link(xml, element, line, looks, flow)?,
             "note" => self.note(xml, element, line, looks, flow)?,
@@ -727,6 +747,9 @@ impl<'a> Reader<'a> {
                 Event::End => break,
                 Event::Text(_) => {}
             }
+        }
+        if blocks.is_empty() {
+            blocks.push(Block::Paragraph(Paragraph::default()));
         }
         // The number is before the text without a word.
         if let Some(Block::Paragraph(first)) = blocks.first_mut() {
