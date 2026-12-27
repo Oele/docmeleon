@@ -1,6 +1,6 @@
 //! What elements and attributes mean, one thing at a time.
 
-use docmeleon_core::{Color, Error, How, Length, Limits, What};
+use docmeleon_core::{Color, Error, How, Length, Limits, Unit, What};
 use docmeleon_odt::{File, Form, Part, is_odt, open, save};
 use docmeleon_text::*;
 
@@ -342,6 +342,16 @@ fn lists() {
     ] {
         assert_eq!(body(&read(&styles("", NUMBERS), &xml)), expected, "{xml}");
     }
+    // LibreOffice does not show what else is said of a sign.
+    let affix = NUMBERS.replace("text:bullet-char", "style:num-suffix=\".\" text:bullet-char");
+    let deep = list(
+        "",
+        &format!(
+            "<text:list-item><text:list><text:list-item><text:list>{a}</text:list></text:list-item></text:list></text:list-item>"
+        ),
+    );
+    assert_eq!(body(&read(&styles("", &affix), &deep)), body(&read(&styles("", NUMBERS), &deep)));
+
     let document = read(&styles("", NUMBERS), &list("", &a));
     let one = paragraphs(&document)[0];
     assert_eq!((one.props.left, one.props.first_line), (Some(Length::points(36)), Some(Length::points(-18))));
@@ -530,6 +540,42 @@ fn pages() {
 }
 
 #[test]
+fn headings_with_numbers() {
+    let level = |level: u8, more: &str| {
+        format!(
+            "<text:outline-level-style text:level=\"{level}\" style:num-suffix=\".\" style:num-format=\"1\" {more}><style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment text:label-followed-by=\"space\"/></style:list-level-properties></text:outline-level-style>"
+        )
+    };
+    let both = level(1, "") + &level(2, "text:display-levels=\"2\"");
+    let common = format!("<text:outline-style style:name=\"Outline\">{both}</text:outline-style>");
+    let heading = |level: u8| format!("<text:h text:outline-level=\"{level}\">a</text:h>");
+    let document = read(&styles(&common, ""), &[1, 2, 2, 1, 2, 3].map(heading).concat());
+    let labels: Vec<_> = paragraphs(&document)
+        .iter()
+        .map(|one| one.label.as_ref().map(|label| label.item.unwrap().level))
+        .collect();
+    assert_eq!(labels, [Some(0), Some(1), Some(1), Some(0), Some(1), None]);
+    assert_eq!(body(&document), "1. ·a¶1.1. ·a¶1.2. ·a¶2. ·a¶2.1. ·a¶a¶");
+}
+
+#[test]
+fn a_page_without_margins_and_line_numbers() {
+    let two = Length::from_smallest(720_000);
+    let page = "<style:page-layout style:name=\"p\"><style:page-layout-properties fo:margin-left=\"9pt\"/></style:page-layout>";
+    let master = "</office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"p\"/></office:master-styles><office:automatic-styles>";
+    for (before, left) in [(String::new(), two), (styles("", &format!("{page}{master}")), Length::points(9))]
+    {
+        let margins = read(&before, "<text:p>a</text:p>").sections[0].page.margins;
+        assert_eq!((margins.left, margins.top, margins.right), (left, two, two));
+    }
+    let numbers = |more: &str| {
+        lost(&styles(&format!("<text:linenumbering-configuration {more}/>"), ""), "<text:p>a</text:p>").0
+    };
+    assert_eq!(numbers("text:number-lines=\"false\""), []);
+    assert_eq!(numbers("text:increment=\"5\""), [(What::Section, How::Dropped)]);
+}
+
+#[test]
 fn other_columns_below_the_text() {
     let section = "<style:style style:name=\"S\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"3\" fo:column-gap=\"9pt\"/></style:section-properties></style:style>";
     let xml = "<text:p>a</text:p><text:section text:style-name=\"S\" text:name=\"x\"><text:p>b</text:p></text:section><text:p>c</text:p>";
@@ -546,6 +592,7 @@ fn other_columns_below_the_text() {
             "<style:column style:rel-width=\"1*\" fo:start-indent=\"{start}pt\" fo:end-indent=\"{end}pt\"/>"
         )
     };
+    let points = Length::points;
     let widths = |start: u8, end: u8| {
         let columns = column(start, 4) + &column(4, end);
         let section = format!(
@@ -555,10 +602,12 @@ fn other_columns_below_the_text() {
         let page = document.sections[1].page;
         let half = (page.width - page.margins.left - page.margins.right).scaled(1, 2);
         let all = &document.sections[1].columns.uneven;
-        let less: Vec<_> = all.iter().map(|column| (half - column.width, column.gap)).collect();
+        let less: Vec<_> = all
+            .iter()
+            .map(|column| (points((half - column.width).in_units(Unit::POINT)), column.gap))
+            .collect();
         (less, what)
     };
-    let points = Length::points;
     assert_eq!(widths(0, 0), (vec![], vec![]));
     assert_eq!(widths(0, 4), (vec![(points(4), points(8)), (points(8), points(0))], vec![]));
     assert_eq!(

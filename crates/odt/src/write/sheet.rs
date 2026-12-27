@@ -277,6 +277,12 @@ impl Writer<'_> {
                 paras.tabs = at.tabs.clone().filter(|tabs| !tabs.is_empty());
             }
         }
+        if paras.above.is_some() || paras.below.is_some() || paras.none_between_same.is_some() {
+            // These are one property to LibreOffice: what is not said here is nothing there, whatever the style has.
+            paras.above = at.above;
+            paras.below = at.below;
+            paras.none_between_same = at.none_between_same;
+        }
         let said = Said {
             paras,
             tabs_from,

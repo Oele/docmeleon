@@ -24,21 +24,56 @@ const FROM_INDENT: &str = "TabsRelativeToIndent";
 /// A setting that goes with the way in which this library writes labels, whatever a document has of its own.
 const FOLLOW: &str = "NoNumberingShowFollowBy";
 
-/// The others, for documents that come from elsewhere. So other word processors do it: there is no more room between two paragraphs than
-/// they both ask for, a tab stop beyond the margin counts, and so on. Programs other than LibreOffice do not look at these.
-const USUAL: [(&str, bool); 12] = [
+/// The others, for documents that come from elsewhere, as LibreOffice has them itself for documents of other word processors. There is no more
+/// room between two paragraphs than they both ask for, a tab stop beyond the margin counts, and so on. Without a word of them it takes a file
+/// for one of OpenOffice 1, and lays it out as that did. Other programs do not look at these.
+const USUAL: [(&str, bool); 46] = [
+    ("AddExternalLeading", true),
+    ("AddFrameOffsets", true),
+    ("AddParaLineSpacingToTableCells", true),
+    ("AddParaSpacingToTableCells", true),
     ("AddParaTableSpacing", true),
     ("AddParaTableSpacingAtStart", true),
-    ("AddParaSpacingToTableCells", true),
-    ("AddParaLineSpacingToTableCells", true),
+    ("AddVerticalFrameOffsets", true),
+    ("AdjustTableLineHeightsToGridHeight", false),
+    ("ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph", true),
+    ("ApplyParagraphMarkFormatToNumbering", true),
+    ("AutoFirstLineIndentDisregardLineSpace", true),
+    ("ClipAsCharacterAnchoredWriterFlyFrames", false),
+    ("CollapseEmptyCellPara", true),
+    ("DoNotBreakWrappedTables", true),
+    ("DoNotJustifyLinesWithManualBreak", false),
+    ("DoNotResetParaAttrsForNumFont", false),
+    ("DropCapPunctuation", true),
+    ("EmptyDbFieldHidesPara", true),
+    ("FootnoteInColumnToPageEnd", true),
+    ("FrameAutowidthWithMorePara", true),
+    ("HeaderSpacingBelowLastPara", true),
+    ("HiddenParagraphMarkPerLineProperties", true),
+    ("HyphenateURLs", false),
+    ("IgnoreFirstLineIndentInNumbering", false),
+    ("IgnoreHiddenCharsForLineCalculation", true),
+    ("IgnoreTabsAndBlanksForLineCalculation", true),
+    ("MathBaselineAlignment", true),
+    ("MinRowHeightInclBorder", true),
+    ("MsWordCompGridMetrics", true),
+    ("MsWordCompMinLineHeightByFly", true),
+    ("MsWordCompTrailingBlanks", true),
+    ("NoClippingWithWrapPolygon", true),
+    ("NoGapAfterNoteNumber", true),
+    ("PaintHellOverHeaderFooter", true),
     ("PropLineSpacingShrinksFirstLine", true),
+    ("SubtractFlysAnchoredAtFlys", false),
+    ("SurroundTextWrapSmall", true),
+    ("TabAtLeftIndentForParagraphsInList", true),
     ("TabOverMargin", true),
     ("TabOverflow", true),
-    ("TabAtLeftIndentForParagraphsInList", true),
-    ("ApplyParagraphMarkFormatToNumbering", true),
-    ("ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph", true),
-    ("DoNotBreakWrappedTables", true),
-    ("MinRowHeightInclBorder", true),
+    ("TableRowKeep", true),
+    ("UnxForceZeroExtLeading", false),
+    ("UseFormerLineSpacing", false),
+    ("UseFormerObjectPositioning", false),
+    ("UseFormerTextWrapping", false),
+    ("UseOldNumbering", false),
 ];
 
 /// What a file says of it.

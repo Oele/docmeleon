@@ -179,17 +179,12 @@ impl<'a> Reader<'a> {
             kind: NumberKind::None,
             ..Level::default()
         };
-        let affix = |name: &str| said.get_in(Of::Style, name).filter(|text| !text.is_empty());
-        let (before, behind) = (affix("num-prefix"), affix("num-suffix"));
         let as_text = |text: &str| LabelPart::Text(text.chars().filter(|c| !c.is_control()).collect());
         match said.name {
             "list-level-style-bullet" => {
                 level.kind = NumberKind::Decimal;
-                let sign = said.get("bullet-char").unwrap_or("•");
-                // LibreOffice says the sign once more in front of it or behind it.
-                let around =
-                    |affix: Option<&str>| affix.filter(|text| *text != sign).unwrap_or_default().to_owned();
-                level.label = vec![as_text(&(around(before) + sign + &around(behind)))];
+                // There may be a prefix and a suffix, as for numbers. LibreOffice writes them and does not show them.
+                level.label = vec![as_text(said.get("bullet-char").unwrap_or("•"))];
             }
             "list-level-style-image" => {
                 level.kind = NumberKind::Decimal;

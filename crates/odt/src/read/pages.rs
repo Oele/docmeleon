@@ -65,8 +65,11 @@ enum Usage {
     Mirrored,
 }
 
+/// The margins of a page that says none, for which the standard has no word: 2 cm, as in LibreOffice.
+const USUAL_MARGIN: Length = Length::from_smallest(720_000);
+
 /// What pages are like, but for what is on them.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Layout {
     page: Page,
     columns: Columns,
@@ -76,6 +79,22 @@ struct Layout {
     usage: Usage,
     header: Area,
     footer: Area,
+}
+
+impl Default for Layout {
+    fn default() -> Layout {
+        let usual = USUAL_MARGIN;
+        let margins = Sides { top: usual, right: usual, bottom: usual, left: usual };
+        Layout {
+            page: Page { margins, ..Page::default() },
+            columns: Columns::default(),
+            is_shifted: false,
+            numbers: NumberKind::default(),
+            usage: Usage::default(),
+            header: Area::default(),
+            footer: Area::default(),
+        }
+    }
 }
 
 /// How high a header or footer is at least, and the room between it and the text.
@@ -367,8 +386,13 @@ impl<'a> Reader<'a> {
         if is_shifted {
             self.lose(What::Section, How::Approximated);
         }
-        let mut section =
-            Section { columns, first_page: number, page_numbers: layout.numbers, ..Section::default() };
+        let mut section = Section {
+            columns,
+            page: layout.page,
+            first_page: number,
+            page_numbers: layout.numbers,
+            ..Section::default()
+        };
         self.pages.is_between = false;
         let Some(master) = master else {
             let none = Bands::default;
@@ -572,7 +596,7 @@ fn layout(node: &Node<Of>) -> Layout {
     page.width = length("page-width").filter(|width| *width > Length::ZERO).unwrap_or(page.width);
     page.height = length("page-height").filter(|height| *height > Length::ZERO).unwrap_or(page.height);
     let margin = |name: &str, padding: &str| {
-        let margin = length(name).or(length("margin")).unwrap_or_default();
+        let margin = length(name).or(length("margin")).unwrap_or(USUAL_MARGIN);
         margin + length(padding).or(length("padding")).unwrap_or_default()
     };
     page.margins = Sides {

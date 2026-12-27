@@ -192,6 +192,9 @@ impl<'a> Reader<'a> {
                 }
                 (Of::Text, "outline-style") => self.sheet.outline = Some(Rc::new(node)),
                 (Of::Text, "notes-configuration") => self.notes_configuration(&node),
+                (Of::Text, "linenumbering-configuration") if node.get("number-lines") != Some("false") => {
+                    self.lose(What::Section, How::Dropped);
+                }
                 _ => {}
             }
         }

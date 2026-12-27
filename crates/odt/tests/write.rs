@@ -440,6 +440,25 @@ fn how_a_file_is_laid_out_goes_back_into_it() {
 }
 
 #[test]
+fn room_above_and_below_goes_together() {
+    let room = |above, below: Option<i64>| ParaProps {
+        above: Some(Length::points(above)),
+        below: below.map(Length::points),
+        ..ParaProps::default()
+    };
+    let style = Style { kind: StyleKind::Paragraph, name: "One".into(), ..Style::default() };
+    let one = Style { paras: room(7, Some(8)), ..style.clone() };
+    let two = Style { name: "Two".into(), based_on: Some(StyleId(0)), paras: room(9, None), ..style };
+    let paragraph = Paragraph { style: Some(StyleId(0)), props: room(5, None), ..Paragraph::default() };
+    let mut document = document(vec![Block::Paragraph(paragraph)]);
+    document.styles.extend([one, two]);
+    let written = written(&document);
+    // LibreOffice takes what is not said here for nothing at all, and not for what the style has.
+    assert!(written.styles.contains("fo:margin-top=\"9pt\" fo:margin-bottom=\"8pt\""));
+    assert!(written.looks.contains("fo:margin-top=\"5pt\" fo:margin-bottom=\"8pt\""));
+}
+
+#[test]
 fn tab_stops_count_from_where_they_did() {
     let tabs = vec![TabStop { position: Length::points(50), ..TabStop::default() }];
     let style = Style { kind: StyleKind::Paragraph, name: "Tabbed".into(), ..Style::default() };

@@ -354,7 +354,8 @@ impl<'a> Reader<'a> {
                 }
             }
         } else if is_heading
-            && let Some((of, at)) = self.heading_label(&mut flow.lists, element, level.into(), &resolved)?
+            && let Some((of, at)) =
+                self.heading_label(&mut flow.lists, element, usize::from(level) - 1, &resolved)?
         {
             let id = of.item.map(|item| item.list);
             if let Some(paras) = id.and_then(|id| self.level_paras(&at, id)).cloned() {
