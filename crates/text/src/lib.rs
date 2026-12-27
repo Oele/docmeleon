@@ -6,6 +6,7 @@
 
 mod absent;
 mod document;
+mod formula;
 mod list;
 mod properties;
 mod style;
@@ -18,6 +19,7 @@ pub use document::{
     Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Row, RowHeight, Section, SectionStart, Sides,
     Table, VerticalAlign,
 };
+pub use formula::Formula;
 pub use list::{Counter, Item, Label, LabelEnd, LabelPart, Level, List, ListId, NumberKind};
 pub use properties::{
     Alignment, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position, Strike, TabKind, TabLeader,

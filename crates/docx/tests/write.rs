@@ -1,0 +1,166 @@
+//! What a .docx has no place for, or has in another way.
+
+use docmeleon_core::{How, Length, Limits, Losses, What};
+use docmeleon_docx::{File, open, save};
+use docmeleon_text::*;
+
+fn paragraph(inlines: Vec<Inline>) -> Block {
+    Block::Paragraph(Paragraph { inlines, ..Paragraph::default() })
+}
+
+fn with(blocks: Vec<Block>) -> Document {
+    Document { sections: vec![Section { blocks, ..Section::default() }], ..Document::default() }
+}
+
+/// A part of what is written, with what was lost.
+fn part(document: &Document, name: &str) -> (String, Losses) {
+    let limits = Limits::default();
+    let (bytes, losses) = save(document, &limits).unwrap();
+    let part = File::parse(&bytes, &limits).unwrap().part(name, &limits).unwrap();
+    (String::from_utf8(part.unwrap_or_default()).unwrap(), losses)
+}
+
+fn again(document: &Document) -> Document {
+    let limits = Limits::default();
+    open(&save(document, &limits).unwrap().0, &limits).unwrap().0
+}
+
+#[test]
+fn a_document_with_nothing() {
+    let (body, losses) = part(&Document::default(), "word/document.xml");
+    assert!(body.contains("<w:body><w:p/></w:body>"), "{body}");
+    assert!(losses.is_empty());
+    assert_eq!(again(&Document::default()).sections.len(), 1);
+}
+
+#[test]
+fn letters_that_xml_has_not() {
+    let document = with(vec![paragraph(vec![Inline::text("a\u{1}<&>\u{fffe}\u{2011} ")])]);
+    let (body, losses) = part(&document, "word/document.xml");
+    assert!(
+        body.contains("<w:t>a&lt;&amp;&gt;</w:t><w:noBreakHyphen/><w:t xml:space=\"preserve\"> </w:t>"),
+        "{body}"
+    );
+    assert_eq!(losses.count(What::Character), 2);
+}
+
+#[test]
+fn letters_in_a_font_of_signs() {
+    let font = |font: &str| CharProps { font: Some(font.into()), ..CharProps::default() };
+    let inline = |font_: &str, letters: &str| Inline { props: font(font_), ..Inline::text(letters) };
+    let document = with(vec![paragraph(vec![inline("Symbol", "a\u{f061}"), inline("Mine", "\u{f041}")])]);
+    let (body, losses) = part(&document, "word/document.xml");
+    // Word would show an alpha for the first.
+    assert!(body.contains("w:ascii=\"Times New Roman\""), "{body}");
+    assert!(body.contains("<w:sym w:font=\"Symbol\" w:char=\"F061\"/>"), "{body}");
+    assert_eq!(
+        losses.iter().map(|loss| (loss.what, loss.how)).collect::<Vec<_>>(),
+        [(What::Font, How::Replaced)]
+    );
+    let fonts = part(&document, "word/fontTable.xml").0;
+    assert!(fonts.contains("<w:font w:name=\"Mine\"><w:charset w:val=\"02\"/></w:font>"), "{fonts}");
+}
+
+#[test]
+fn text_without_a_style() {
+    let mut document =
+        with(vec![paragraph(vec![Inline::text("none")]), paragraph(vec![Inline::text("some")])]);
+    let paras = ParaProps { left: Some(Length::points(30)), ..ParaProps::default() };
+    document.styles.push(Style { name: "Normal".into(), paras, ..Style::default() });
+    let Block::Paragraph(p) = &mut document.sections[0].blocks[1] else { panic!() };
+    p.style = Some(StyleId(0));
+    let now = again(&document);
+    let styles: Vec<_> = now.sections[0]
+        .blocks
+        .iter()
+        .map(|block| if let Block::Paragraph(p) = block { p.style } else { panic!() })
+        .collect();
+    assert_eq!(styles, [None, Some(StyleId(0))]);
+    assert_eq!(now.styles.len(), 1);
+}
+
+#[test]
+fn styles_of_one_name() {
+    let style = |name: &str| Style { name: name.into(), ..Style::default() };
+    let document = Document {
+        styles: ["Heading 1", "HEADING 1", "Mine", "mine", "Mine", ""].map(style).into(),
+        ..Document::default()
+    };
+    let (styles, losses) = part(&document, "word/styles.xml");
+    let names: Vec<&str> =
+        styles.split("<w:name w:val=\"").skip(1).map(|rest| rest.split('"').next().unwrap()).collect();
+    assert_eq!(names, ["Normal", "heading 1", "HEADING 1 2", "Mine", "mine", "Mine 2", "Style 6"]);
+    assert!(losses.count(What::Style) >= 3);
+}
+
+#[test]
+fn text_in_joined_cells_comes_together() {
+    let cell = |letters: &str, join| Cell {
+        width: Length::points(100),
+        blocks: vec![paragraph(if letters.is_empty() { vec![] } else { vec![Inline::text(letters)] })],
+        join,
+        ..Cell::default()
+    };
+    let row = |cells| Row { cells, ..Row::default() };
+    let rows = vec![
+        row(vec![cell("a", CellJoin::First), cell("b", CellJoin::None)]),
+        row(vec![cell("c", CellJoin::WithAbove), cell("d", CellJoin::None)]),
+        row(vec![]),
+        row(vec![Cell { width: Length::points(150), ..cell("e", CellJoin::WithAbove) }]),
+    ];
+    let document = with(vec![Block::Table(Table { rows })]);
+    let (body, losses) = part(&document, "word/document.xml");
+    // What stands in a cell that goes on from above shows nowhere in Word.
+    let a = body.find("<w:t>a</w:t>").unwrap();
+    assert!(body[a..].find("<w:t>c</w:t>") < body[a..].find("</w:tc>"), "{body}");
+    assert_eq!(losses.count(What::Table), 2);
+    // A text ends with a paragraph.
+    assert!(body.contains("</w:tbl><w:p/>"), "{body}");
+}
+
+#[test]
+fn a_number_that_word_would_not_count_to() {
+    let level = Level {
+        label: vec![LabelPart::Number(0), LabelPart::Text(".".into())],
+        kind: NumberKind::Decimal,
+        start: 1,
+        ..Level::default()
+    };
+    let item = |start, shows: &str| {
+        let item = Item { list: ListId(0), level: 0, start };
+        let tab = Inline::new(InlineKind::Tab);
+        let label = Label { item: Some(item), inlines: vec![Inline::text(shows), tab] };
+        Block::Paragraph(Paragraph {
+            label: Some(label),
+            inlines: vec![Inline::text("x")],
+            ..Paragraph::default()
+        })
+    };
+    let mut document =
+        with(vec![item(None, "1."), item(Some(7), "7."), item(None, "8."), item(None, "9 bis")]);
+    document.lists.push(List { levels: vec![level], ..List::default() });
+    let (body, losses) = part(&document, "word/document.xml");
+    let numbers = part(&document, "word/numbering.xml").0;
+    assert!(numbers.contains("<w:startOverride w:val=\"7\"/>"), "{numbers}");
+    // The last one shows something that no list of Word's shows, so it is text.
+    assert!(body.contains("<w:t>9 bis</w:t>"), "{body}");
+    assert_eq!(body.matches("<w:numPr>").count(), 3);
+    assert_eq!(losses.count(What::List), 1, "{losses:?}");
+}
+
+#[test]
+fn a_note_in_a_note_and_one_in_a_header() {
+    let note = |n| Inline::new(InlineKind::Note(NoteId(n)));
+    let mut document = with(vec![paragraph(vec![Inline::text("a"), note(0)])]);
+    document.notes = vec![
+        Note { blocks: vec![paragraph(vec![Inline::text("one"), note(1)])], ..Note::default() },
+        Note { blocks: vec![paragraph(vec![Inline::text("two")])], ..Note::default() },
+        Note { blocks: vec![paragraph(vec![Inline::text("three")])], ..Note::default() },
+    ];
+    document.sections[0].headers.other = Some(vec![paragraph(vec![Inline::text("top"), note(2)])]);
+    let (notes, losses) = part(&document, "word/footnotes.xml");
+    assert!(notes.contains("one") && notes.contains("two"), "{notes}");
+    assert_eq!(notes.matches("<w:footnote ").count(), 3);
+    assert!(part(&document, "word/header1.xml").0.contains("three"));
+    assert_eq!(losses.count(What::Note), 2);
+}
