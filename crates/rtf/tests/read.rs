@@ -281,6 +281,11 @@ fn pictures_and_drawings() {
     assert_eq!((placed.width, placed.height), (Some(Length::twips(100)), Some(Length::twips(100))));
     assert_eq!(what, [(What::Picture, How::Approximated)]);
 
+    // Some program writes these with a capital.
+    let document = read(br"{\rtf1{\pict\wmetafile1\picw366\pich47\picwGoal5490\pichGoal705 01}}");
+    let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };
+    assert_eq!((placed.width, placed.height), (Some(Length::twips(5490)), Some(Length::twips(705))));
+
     let binary = read(b"{\\rtf1{\\pict\\jpegblip\\bin4 }{\\\\}b}");
     assert_eq!((&binary.pictures[0].data[..], body(&binary).as_str()), (&b"}{\\\\"[..], "▣b¶"));
 
