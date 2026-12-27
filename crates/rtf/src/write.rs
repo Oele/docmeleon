@@ -410,10 +410,15 @@ impl Writer<'_> {
                 self.paras(&paras, Some(base_paras));
                 self.kept_of_paragraph(&style.own, &paras)?;
                 let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
-                // That a style has the default font is not said, just as Word does. If it is, LibreOffice takes the font
-                // for letters of East Asia, and with it the width of double spaces, from elsewhere.
+                // That a style has the default font is not said unless it was, just as Word does. If it is, LibreOffice takes
+                // the font for letters of East Asia, and with it the width of double spaces, from elsewhere.
                 let default = &document.default_chars.font;
-                if chars.font == *default && (base_chars.font.is_none() || base_chars.font == *default) {
+                let is_named = style.own.iter().any(|own| own.format == NAME && own.key == kept::NAMED);
+                let is_default = |font: &Option<Arc<str>>| font == default;
+                if !is_named
+                    && is_default(&chars.font)
+                    && (base_chars.font.is_none() || is_default(&base_chars.font))
+                {
                     chars.font = None;
                 }
                 self.chars(&chars, Some(base_chars));

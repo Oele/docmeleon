@@ -980,6 +980,10 @@ impl Reader {
             _ if word.starts_with("ftn") => footnotes,
             _ => true,
         });
+        if options.has(PLAIN) || !self.has_spaces {
+            let styles = self.document.styles.iter_mut();
+            styles.for_each(|style| style.own.retain(|own| own.key != kept::NAMED));
+        }
         if !options.has(PLAIN) {
             // One of the theme does not count for that in LibreOffice.
             let east = self.east_font.and_then(|n| self.fonts.get(&n)).filter(|font| !font.is_of_theme);

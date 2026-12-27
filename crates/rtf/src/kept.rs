@@ -128,6 +128,10 @@ pub(crate) const PLAIN: &str = "dntblnsbdb";
 /// The name of the font for letters of East Asia. LibreOffice takes the spaces that it makes wider from that font.
 pub(crate) const EAST: &str = "east";
 
+/// That a style names its font, also if it is the document's default one. LibreOffice takes the spaces that it makes wider
+/// from that font then, and else from one of its own.
+pub(crate) const NAMED: &str = "font";
+
 /// How a section numbers its pages and lines, and where its text stands between the margins.
 pub(crate) const SECTION: List = List {
     key: "section",

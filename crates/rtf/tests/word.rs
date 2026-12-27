@@ -68,6 +68,23 @@ fn the_default_font_for_east_asia() {
     has(&format!(r"{{\rtf1\deff0\stshfdbch0{fonts}a b}}"), &[], &[r"\stshfdbch"]);
 }
 
+/// LibreOffice takes the width of double spaces from the font that the style names.
+#[test]
+fn a_style_that_names_the_default_font() {
+    let file = |style: &str, text: &str| {
+        format!(
+            r"{{\rtf1\deff1{{\fonttbl{{\f0 Times;}}{{\f1 Arial;}}}}{{\stylesheet{{{style} Normal;}}{{\s1\f0 other;}}}}{text}}}"
+        )
+    };
+    let named = [r"{\s1\f0\fs24\snext1 Normal;}"];
+    has(&file(r"\s0\f1", r"\pard\plain\f1 a  b\par"), &named, &[r"\dntblnsbdb"]);
+    for (style, text) in
+        [(r"\s0", "a  b"), (r"\s0\f1", "a b"), (r"\s0\f1", r"\dntblnsbdb\pard\plain\f1 a  b\par")]
+    {
+        has(&file(style, text), &[r"{\s1\fs24\snext1 Normal;}"], &[]);
+    }
+}
+
 /// The capitals of a style stay in LibreOffice unless the text says otherwise.
 #[test]
 fn what_a_style_has_and_the_text_has_not() {

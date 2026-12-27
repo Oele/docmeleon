@@ -10,7 +10,7 @@ use docmeleon_text::{
     Underline,
 };
 
-use crate::kept;
+use crate::{NAME, kept};
 
 use super::Reader;
 
@@ -188,6 +188,9 @@ impl Reader {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
             entry.own = self.state.para.own(true);
+            if entry.chars.font.is_some() {
+                entry.own.push(Own { format: NAME, key: kept::NAMED, data: [].into() });
+            }
         }
         if self.entries.last().is_some_and(|entry| entry.is_other) {
             self.entries.pop();
@@ -257,8 +260,12 @@ impl Reader {
             self.lose(What::Style, How::Approximated);
         }
 
-        if !self.options.has_hyphens() {
-            entries.iter_mut().for_each(|entry| entry.own.retain(|own| own.key != kept::HYPHENS.key));
+        let (has_hyphens, default_font) = (self.options.has_hyphens(), &self.document.default_chars.font);
+        for Entry { own, chars, .. } in &mut entries {
+            own.retain(|own| {
+                (own.key != kept::HYPHENS.key || has_hyphens)
+                    && (own.key != kept::NAMED || chars.font == *default_font)
+            });
         }
         self.document.styles = entries
             .into_iter()
