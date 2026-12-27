@@ -269,6 +269,11 @@ impl Reader {
         self.budget.memory(size_of::<Piece>() + size_of::<Inline>())?;
         let looks = frame.looks.filter(|_| frame.result.is_empty());
         let chars = looks.unwrap_or_else(|| self.chars_of(""));
+        // It was taken out with the text around it.
+        if chars.is_deleted && frame.result.is_empty() {
+            self.lose(What::Revision, How::Dropped);
+            return Ok(());
+        }
         // Word gives these no result, and shows the character.
         if frame.result.is_empty()
             && let Some(symbol) = Symbol::of(&frame.instruction)

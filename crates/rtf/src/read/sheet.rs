@@ -186,7 +186,6 @@ impl Reader {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
             entry.own = self.state.para.own();
-            entry.name.truncate(entry.name.trim_end().len());
         }
         if self.entries.last().is_some_and(|entry| entry.is_other) {
             self.entries.pop();
@@ -262,7 +261,7 @@ impl Reader {
             .map(|(i, entry)| Style {
                 next: id(&entry, entry.next)
                     .filter(|next| entry.kind == StyleKind::Paragraph && next.0 as usize != i),
-                name: entry.name,
+                name: entry.name.trim_end().to_owned(),
                 kind: entry.kind,
                 based_on: based_on[i],
                 chars: entry.chars,

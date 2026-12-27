@@ -115,6 +115,19 @@ fn symbols_have_a_result() {
     assert_eq!(result(r#"167 \\f "Arial""#, ""), is("§", Some("Arial"), 15, Some(true)));
     assert_eq!(result("8364", ""), is("€", None, 15, Some(true)));
     assert_eq!(result(degree, " x"), is("x", None, 15, None));
+    // A field in text that was taken out goes with it.
+    for (instruction, shown) in [("PAGE", "3"), (r#"SYMBOL 65 \\f "Arial""#, "")] {
+        let rtf = format!(
+            r"{{\rtf1 a{{\deleted b{{\field{{\*\fldinst {instruction}}}{{\fldrslt {shown}}}}}}}\par}}"
+        );
+        let (document, losses) = open(rtf.as_bytes(), &Limits::default()).unwrap();
+        let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+        assert_eq!(p.inlines.len(), 1, "{rtf}");
+        assert!(
+            losses.iter().all(|loss| (loss.what, loss.how) == (What::Revision, How::Dropped)),
+            "{losses:?}"
+        );
+    }
 }
 
 /// Word 6 to 97 puts a star before the style of a piece of text. It is no reason to skip the text.
