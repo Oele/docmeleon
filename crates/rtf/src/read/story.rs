@@ -87,6 +87,8 @@ pub(super) struct RowProps {
     pub(super) keep_together: bool,
     /// It has lines of its own, which hold for cells without any.
     pub(super) has_borders: bool,
+    /// The table has a place of its own, with the text around it.
+    pub(super) has_place: bool,
 }
 
 /// What a file says of a cell.
@@ -471,6 +473,9 @@ impl Reader {
         }
         if props.has_borders && props.cells.iter().all(|cell| cell.borders == Sides::default()) {
             self.lose(What::Table, How::Approximated);
+        }
+        if props.has_place {
+            self.lose(What::Table, How::Dropped);
         }
         let mut cells: Vec<Cell> = Vec::with_capacity(count);
         let (mut left, mut texts) = (props.left, texts.into_iter());

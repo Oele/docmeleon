@@ -227,6 +227,10 @@ fn a_style_with_a_star() {
         }
     }
     assert_eq!(styled, ["one", "two", "link"]);
+    // Nor to skip where a link goes, or a part of a formula.
+    let rtf = r#"{\rtf1{\field{\*\fldinst {\*\cs15\ul HYPERLINK "http://example.org/x"}}{\fldrslt link}}}"#;
+    has(rtf, &[r#"HYPERLINK "http://example.org/x""#], &[]);
+    has(&format!(r"{{\rtf1{styles}{{\*\moMath{{\mr{{\*\cs1\b x}}}}}}}}"), &[r"\cs2\fs24\b x}"], &[]);
 }
 
 /// Rows of different widths. LibreOffice needs to be told.
@@ -237,6 +241,18 @@ fn rows_that_end_elsewhere() {
     let row = |n: usize| written.split(r"\trowd").nth(n).unwrap().split(r"\pard").next().unwrap();
     assert!(row(1).contains(r"\trftsWidthB3\trwWidthB100\trftsWidthA3\trwWidthA500\cellx1000"), "{written}");
     assert!(!row(2).contains("Width"), "{written}");
+}
+
+#[test]
+fn a_table_with_a_place_of_its_own() {
+    let row = |place: &str| format!(r"\trowd{place}\cellx1000\pard\intbl a\cell\row");
+    let lost = (What::Table, How::Dropped);
+    for place in
+        [r"\tphmrg\tpvpg\tposx500\tposy-20\tdfrmtxtLeft180", r"\tposxc", r"\tposnegy100", r"\tpvpara"]
+    {
+        let rtf = format!(r"{{\rtf1{}{}\pard b}}", row(place), row(""));
+        assert_eq!(told(&rtf), [lost], "{rtf}");
+    }
 }
 
 /// Footers of Word often have the page number in a frame of its own.

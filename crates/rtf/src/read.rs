@@ -797,7 +797,11 @@ impl Reader {
                 (Dest::Skip, End::Nothing)
             }
             // The star is for what a program may not know, and Word 6 to 97 puts it before these in the text as well.
-            "cs" | "ts" | "ds" if starred && (is_text || dest == Dest::Style) => return Ok(false),
+            "cs" | "ts" | "ds"
+                if starred && (is_text || matches!(dest, Dest::Style | Dest::Instruction | Dest::Math)) =>
+            {
+                return Ok(false);
+            }
             _ if starred => {
                 self.lose(What::Unknown, How::Dropped);
                 (Dest::Skip, End::Nothing)

@@ -515,6 +515,7 @@ impl Reader {
             "clvertalt" => row.cell.align = VerticalAlign::Top,
             "clvertalc" => row.cell.align = VerticalAlign::Middle,
             "clvertalb" => row.cell.align = VerticalAlign::Bottom,
+            _ if ["tpos", "tph", "tpv"].iter().any(|start| name.starts_with(start)) => row.has_place = true,
             _ => return Ok(name.starts_with("clbrdr") || name.starts_with("trbrdr")),
         }
         Ok(true)
