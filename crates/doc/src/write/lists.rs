@@ -10,7 +10,7 @@ use docmeleon_text::{
 };
 
 use super::Fonts;
-use super::said::{Lost, Said, chars, paras, to_say};
+use super::said::{Lost, Said, chars, paras, tabs_of_level, to_say};
 use crate::names::number_of_kind;
 use crate::read::BULLET;
 use crate::records::{LEVELS, NO_STYLE};
@@ -172,18 +172,17 @@ fn write_level(
     }
     let own = chars(&props, fonts, lost);
     let mut para = Said::default();
-    paras(&mut para, says, &[], says.right_to_left == Some(true), lost);
+    let without_tabs = ParaProps { tabs: None, ..says.clone() };
+    paras(&mut para, &without_tabs, &[], says.right_to_left == Some(true), lost);
+    if let Some(tabs) = &says.tabs {
+        tabs_of_level(&mut para, tabs, lost);
+    }
     if para.0.len() > 255 {
         // Tab stops and lines take the most room.
         lost.push((What::List, How::Approximated));
-        let says = ParaProps { tabs: None, borders: None, ..says.clone() };
+        let says = ParaProps { borders: None, ..without_tabs };
         para = Said::default();
         paras(&mut para, &says, &[], says.right_to_left == Some(true), lost);
-    } else if says.tabs.as_ref().is_some_and(|tabs| tabs.len() == 1)
-        && let Some(kind @ 0) = para.0.last_mut()
-    {
-        // A list has a kind of its own for the stop behind the number, and LibreOffice goes by it. Tabs are said last.
-        *kind = 6;
     }
 
     let alignment = match level.alignment {

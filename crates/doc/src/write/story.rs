@@ -490,7 +490,7 @@ impl<'a> Writer<'a> {
     fn field(&mut self, field: &'a Field, looks: &Looks, aside: &mut Vec<&'a Note>) -> Result<(), Error> {
         let instruction = match &field.kind {
             // What it is stands with the pictures, and is not kept.
-            FieldKind::Word(own) if is_of_form(own) => {
+            FieldKind::Word(own) if has_more(own, &field.result) => {
                 self.lose(What::Field, How::Approximated);
                 return self.inlines(&field.result, aside);
             }
@@ -522,10 +522,14 @@ impl<'a> Writer<'a> {
     }
 }
 
-/// Whether a field is one of a form, which has more than its instruction.
-fn is_of_form(instruction: &str) -> bool {
+/// Whether a field has more than its instruction: one of a form, or an object that shows a picture. LibreOffice shows nothing of
+/// these if the rest is not there.
+fn has_more(instruction: &str, result: &[Inline]) -> bool {
     let word = instruction.split_whitespace().next().unwrap_or_default();
-    ["FORMTEXT", "FORMCHECKBOX", "FORMDROPDOWN"].iter().any(|own| own.eq_ignore_ascii_case(word))
+    let is_one = |of: &[&str]| of.iter().any(|own| own.eq_ignore_ascii_case(word));
+    is_one(&["FORMTEXT", "FORMCHECKBOX", "FORMDROPDOWN"])
+        || is_one(&["EMBED", "LINK"])
+            && result.iter().any(|inline| matches!(inline.kind, InlineKind::Picture(_)))
 }
 
 /// Whether a block shows anything.

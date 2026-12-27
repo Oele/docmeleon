@@ -10,6 +10,7 @@ use docmeleon_text::{
 
 use super::Fonts;
 use crate::names::{byte_of_tab, number_of, number_of_border, number_of_underline};
+use crate::prls;
 
 /// What of a property is not in the file as it was.
 pub(super) type Lost = Vec<(What, How)>;
@@ -268,6 +269,20 @@ pub(super) fn paras(out: &mut Said, props: &ParaProps, tabs: &[TabStop], is_righ
     }
 }
 
+/// The tab stops of a level of a list. A list has its own code for them, and its own kind for the one behind the number;
+/// LibreOffice knows no other.
+pub(super) fn tabs_of_level(out: &mut Said, tabs: &[TabStop], lost: &mut Lost) {
+    let mut said = Said::default();
+    say_tabs(&mut said, tabs, &[], lost);
+    for prl in prls(&said.0) {
+        let mut all = prl.operand.to_vec();
+        if let ([_], Some(kind @ 0)) = (tabs, all.last_mut()) {
+            *kind = 6;
+        }
+        out.list(0xc615, &all);
+    }
+}
+
 /// All sides are said, as each that is not would be as the style has it.
 fn borders(out: &mut Said, borders: &Borders, is_right: bool, lost: &mut Lost) {
     let Borders { sides, between, room } = borders;
@@ -405,7 +420,6 @@ fn with_level(level: &ParaProps, there: &ParaProps) -> ParaProps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prls;
 
     #[test]
     fn tabs_that_differ() {

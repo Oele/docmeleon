@@ -8,7 +8,7 @@ use docmeleon_core::{Budget, Error, Length, Limit};
 use docmeleon_text::{Picture, PictureId, PictureKind, PlacedPicture, Sides};
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 
-use crate::bytes::{long, part, wide, word};
+use crate::bytes::{long, part, short, wide, word};
 use crate::fib::table;
 use crate::records::Records;
 
@@ -322,13 +322,27 @@ impl Pictures {
         let bytes = part(data, at, len);
         let (Some(head), Some(kind)) = (word(bytes, 4), word(bytes, 6)) else { return Ok(None) };
         let mut from = usize::from(head);
-        let measure = |goal: usize, by: usize| {
+        // Word 97 says here too what is cut off at the left, at the top, at the right and at the bottom, and then the scale is
+        // of what is left. In later versions this is nothing, and the scale is of all of it.
+        let cut = [36, 38, 40, 42].map(|at| i64::from(short(bytes, at).unwrap_or(0)));
+        let measure = |goal: usize, by: usize, cut: i64| {
             let of = i64::from(word(bytes, goal)?);
+            let of = if cut < of { of - cut } else { of };
             let parts = i64::from(word(bytes, by)?);
             let parts = if parts == 0 { 1000 } else { parts };
             Some(Length::twips(of).scaled(parts, 1000)).filter(|length| *length > Length::ZERO)
         };
-        let size = [measure(28, 32), measure(30, 34)];
+        let size = [measure(28, 32, cut[0] + cut[2]), measure(30, 34, cut[1] + cut[3])];
+        let all = [28, 30].map(|at| i64::from(word(bytes, at).unwrap_or(0)).max(1));
+        let old = Shape {
+            crop: [
+                cut[1] * WHOLE / all[1],
+                cut[2] * WHOLE / all[0],
+                cut[3] * WHOLE / all[1],
+                cut[0] * WHOLE / all[0],
+            ],
+            ..Shape::default()
+        };
         // One with the name of its file before it.
         if kind == 0x66 {
             from += 1 + usize::from(bytes.get(from).copied().unwrap_or(0));
@@ -339,8 +353,7 @@ impl Pictures {
             let known = picture_of(rest).map(|(kind, from)| (kind, &rest[from..]));
             let Some((kind, own)) = known else { return Ok(None) };
             let id = self.keep(kind, own, document, budget)?;
-            let shape = Shape::default();
-            let picture = Some(place_of(id, size, &shape));
+            let picture = Some(place_of(id, size, &old));
             return Ok(Some(Placed { id: 0, picture, has_picture: true, is_turned: false }));
         }
         let (mut own, mut id) = (Shape::default(), None);
@@ -365,6 +378,9 @@ impl Pictures {
                 }
                 _ => {}
             }
+        }
+        if own.crop == [0; 4] {
+            own.crop = old.crop;
         }
         let picture = id.map(|id| place_of(id, size, &own));
         Ok(Some(Placed { id: own.id, picture, has_picture, is_turned: own.is_turned }))

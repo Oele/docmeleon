@@ -86,10 +86,11 @@ impl Frame {
         (!instruction.is_empty()).then(|| FieldKind::of_word(instruction))
     }
 
-    /// Whether it is an object of another program, of which only the picture is read.
+    /// Whether it is an object of another program, of which only the picture is read. It may be in a file of its own.
     fn is_object(&self) -> bool {
         let name = self.instruction.split_whitespace().next().unwrap_or_default();
-        name.eq_ignore_ascii_case("EMBED")
+        let has_picture = || self.result.iter().any(|inline| matches!(inline.kind, InlineKind::Picture(_)));
+        name.eq_ignore_ascii_case("EMBED") || name.eq_ignore_ascii_case("LINK") && has_picture()
     }
 }
 
@@ -607,8 +608,9 @@ impl Reader<'_> {
             });
             return self.put_sign(code, font, size);
         }
+        let is_object = field.is_object();
         let result = std::mem::take(&mut field.result);
-        if field.is_object() {
+        if is_object {
             self.lose(What::Object, How::Approximated);
             return result.into_iter().try_for_each(|inline| self.put_inline(inline));
         }
