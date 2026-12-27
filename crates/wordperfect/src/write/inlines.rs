@@ -193,8 +193,11 @@ impl<'a> Writer<'a> {
                 return self.inlines(&field.result, paragraph, out);
             }
         };
+        // There is always room for a format of 29 characters, and a zero.
+        let mut data = date.to_vec();
+        data.resize(30, 0);
         let mut code = Vec::new();
-        put(&Code::Group(0xd8, 0, date), &mut code);
+        put(&Code::Group(0xd8, 0, &data), &mut code);
         self.add(&code, 12 * number, &dress, out)
     }
 
@@ -269,16 +272,22 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    /// The number of a next box or table, as the file has it: with that of a second level, which starts at 1.
+    pub(super) fn next_number(&mut self, kind: usize) -> u16 {
+        self.counts[kind] = self.counts[kind].saturating_add(1).min(0x7ff);
+        self.counts[kind] << 5 | 1
+    }
+
     /// The code of a box that stands in the line like a letter, with no lines around it, if it can have so much text.
     pub(super) fn a_box(&mut self, size: [i32; 2], kind: u8, picture: u16, text: &[u8]) -> Option<Vec<u8>> {
         const HEAD: usize = 117;
         if HEAD + text.len() > MOST_DATA {
             return None;
         }
-        self.counts[2] = self.counts[2].saturating_add(1).min(0x7ff);
+        let number = self.next_number(2);
         let mut data = vec![0; HEAD];
         let mut word = |at: usize, n: u16| data[at..at + 2].copy_from_slice(&n.to_le_bytes());
-        word(0, self.counts[2] << 5);
+        word(0, number);
         let [width, height] = size.map(held::word);
         // The size, as it is and as it was asked for.
         word(4, width);

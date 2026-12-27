@@ -144,7 +144,7 @@ impl<'a> Writer<'a> {
         let sides = held::word(padding);
         let words = [
             columns as u16,
-            self.counts[2],
+            self.next_number(3),
             held::word(left),
             sides,
             sides,
