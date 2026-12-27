@@ -55,6 +55,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         page: [0; 2],
         layout: None,
         later: None,
+        beyond: None,
         starts_section: true,
         drawn: HashMap::new(),
         out: Out::new(Kind::Main, Held::of_program(plain), Frame::default()),
@@ -117,8 +118,13 @@ struct Out {
     has_columns: bool,
     /// The paragraphs are kept on one page.
     is_held: bool,
-    /// That ends with the last paragraph.
+    /// The table that is being written is on one page with what comes after it.
+    goes_on: bool,
+    /// Nothing is in the last line.
+    is_empty_line: bool,
+    /// That ends with the last paragraph, or starts with the next table.
     ends_block: bool,
+    starts_block: bool,
     /// Nothing is on this page yet.
     is_fresh: bool,
     /// How high it is, about.
@@ -138,7 +144,10 @@ impl Out {
             in_cell: false,
             has_columns: false,
             is_held: false,
+            goes_on: false,
+            is_empty_line: false,
             ends_block: false,
+            starts_block: false,
             is_fresh: true,
             height: 0,
         }
@@ -159,10 +168,16 @@ impl Out {
         if end == Some(End::Line) {
             self.text.push(0x0a);
         }
-        if std::mem::take(&mut self.ends_block) {
-            // In columns this has another number.
-            let how = if self.has_columns { 3 } else { 1 };
-            self.put(&Code::Fixed(0xc5, &[how, 0, 0]));
+        let ends_block = std::mem::take(&mut self.ends_block);
+        let is_empty_line = std::mem::take(&mut self.is_empty_line);
+        if is_empty_line && end == Some(End::Page) && self.has_columns {
+            // Else it is not a line, but where the columns end.
+            self.text.push(0x0a);
+        }
+        // A line with nothing in it is the end of the page itself.
+        let is_after = is_empty_line && end == Some(End::Page) && !self.has_columns;
+        if ends_block && !is_after {
+            self.end_block();
         }
         match end {
             None | Some(End::Line) => {}
@@ -173,6 +188,9 @@ impl Out {
                 } else {
                     self.text.push(0x0c);
                 }
+                if ends_block && is_after {
+                    self.end_block();
+                }
                 self.is_fresh = true;
             }
             Some(End::Column) => {
@@ -180,6 +198,13 @@ impl Out {
                 self.is_fresh |= !self.has_columns;
             }
         }
+    }
+
+    /// What comes next need not be on the same page.
+    fn end_block(&mut self) {
+        // In columns this has another number.
+        let how = if self.has_columns { 3 } else { 1 };
+        self.put(&Code::Fixed(0xc5, &[how, 0, 0]));
     }
 
     /// The next text is on a new page or in a new column.
@@ -256,6 +281,8 @@ struct Writer<'a> {
     /// What codes said of the pages so far, and what they have to say from the second page of the section on.
     layout: Option<Layout>,
     later: Option<Layout>,
+    /// What comes after the last block of the section, if that is on the same page.
+    beyond: Option<&'a Block>,
     /// Nothing of the section is written yet.
     starts_section: bool,
     /// The texts of headers and footers.
@@ -295,9 +322,15 @@ impl<'a> Writer<'a> {
         self.out.now.put_face(&first.face, &mut self.out.text);
 
         self.sections(&document.sections)?;
-        if self.out.ends_block {
-            self.out.end = None;
-            self.out.flush();
+        // The last line has no hard return, but where columns end one without anything is no line.
+        self.out.end = None;
+        let ends_columns = self.out.has_columns && self.out.is_empty_line;
+        if ends_columns {
+            self.out.text.push(0x0a);
+        }
+        self.out.flush();
+        if ends_columns {
+            self.out.text.push(0x88);
         }
         if self.written_notes.contains(&false) {
             self.lose_all(What::Note, How::Dropped);

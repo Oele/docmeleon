@@ -1,7 +1,7 @@
 //! From a WordPerfect file to a document.
 
 mod fonts;
-mod pages;
+pub(crate) mod pages;
 mod state;
 mod story;
 mod table;
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use docmeleon_core::{Budget, Error, How, Limits, Losses, Place as Where, What};
+use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, What};
 use docmeleon_packing::wordperfect::{Version, combining, text_of};
 use docmeleon_text::*;
 
@@ -100,7 +100,8 @@ impl Reader<'_> {
             columns: story.columns,
             ..Story::new(Kind::Main, self.first.clone(), None)
         };
-        self.first = story.state.clone();
+        // What is on one page from the start on is so in the text, and not in headers or notes.
+        self.first = State { is_block: false, ..story.state.clone() };
         self.document.default_chars = self.first.chars();
         self.document.default_paras = self.first.paras();
         self.edges = self.most_margins();
@@ -111,7 +112,8 @@ impl Reader<'_> {
         let pages = std::mem::replace(&mut self.pages, Pages::new());
         let (losses, budget) = (&mut self.losses, &mut self.budget);
         let mut lose = |what, how| losses.add(what, how, Where::Document);
-        let (sections, even_pages_differ) = pages.end(story.blocks, edges, budget, &mut lose)?;
+        let document = &mut self.document;
+        let (sections, even_pages_differ) = pages.end(story.blocks, edges, document, budget, &mut lose)?;
         (self.document.sections, self.document.even_pages_differ) = (sections, even_pages_differ);
         self.info();
         Ok(())
@@ -156,6 +158,8 @@ impl Reader<'_> {
                         None => self.losses.add(What::Character, How::Dropped, Where::Document),
                     },
                     Code::Single(0x0a | 0x0d) => out.push('\n'),
+                    Code::Single(0xa0) => out.push('\u{a0}'),
+                    Code::Single(0xa9) => out.push('-'),
                     _ => {}
                 }
             }
@@ -191,6 +195,7 @@ impl Reader<'_> {
             self.end_frame(story)?;
         }
         if story.open.state.is_some() || story.is_new_line || story.blocks.is_empty() {
+            story.is_last = story.kind != Kind::Main;
             self.close(story)?;
         }
         Ok(())
@@ -318,7 +323,7 @@ impl Reader<'_> {
 
     /// Between what a paragraph stands here.
     fn room(&self, story: &Story, state: &State) -> Room {
-        let alone = |edges: Edges| Room { edges, margins: edges, columns: Vec::new() };
+        let alone = |edges: Edges| Room { edges, margins: edges, columns: Vec::new(), may_move: false };
         match story.frames.last() {
             Some(Frame::Table { table, .. }) => return alone(table.edges()),
             Some(Frame::Parallel { columns, cells, .. }) => {
@@ -333,9 +338,12 @@ impl Reader<'_> {
             && let Some(columns) = &self.pages.next.columns
         {
             let edges = columns.edges.clone();
-            return Room { edges: edges[0], margins: edges[0], columns: edges };
+            return Room { edges: edges[0], margins: edges[0], columns: edges, may_move: false };
         }
-        Room { edges: self.main_edges(), margins: self.pages.edges(state.margins), columns: Vec::new() }
+        // Headers and notes are between the edges of their pages, which are known at the end.
+        let may_move = story.kind != Kind::Main;
+        let margins = self.pages.edges(state.margins);
+        Room { edges: self.main_edges(), margins, columns: Vec::new(), may_move }
     }
 
     /// Ends the paragraph.
@@ -346,6 +354,9 @@ impl Reader<'_> {
         if open.is_box {
             if open.inlines.is_empty() && !story.after.is_empty() {
                 // The line has only a box, and its text is there already.
+                let Room { edges, margins, .. } =
+                    self.room(story, open.state.as_ref().unwrap_or(&story.state));
+                move_right(&mut story.after, length(margins[0] - edges[0]));
                 story.blocks.append(&mut story.after);
                 self.paragraph += 1;
                 return Ok(());
@@ -363,6 +374,14 @@ impl Reader<'_> {
         self.budget.memory(paragraph.props.tabs.iter().flatten().count() * size_of::<TabStop>())?;
         paragraph.mark = self.dress(story).clone();
         paragraph.props.keep_with_next = is_kept.then_some(true);
+        if std::mem::take(&mut story.is_last) {
+            // The room below is of a hard return, and there is none.
+            paragraph.props.below = Some(Length::ZERO).filter(|zero| default.below != Some(*zero));
+        }
+        if !story.frames.is_empty() {
+            // In a table that holds for its rows.
+            paragraph.props.keep_together = None;
+        }
         story.blocks.push(Block::Paragraph(paragraph));
         story.blocks.append(&mut story.after);
         self.paragraph += 1;
@@ -422,6 +441,7 @@ impl Reader<'_> {
             || story.is_new_line
             || !matches!(story.blocks.last(), Some(Block::Paragraph(_)))
         {
+            story.is_last = true;
             self.close(story)?;
         }
         self.budget.memory(size_of::<Cell>())?;
@@ -517,6 +537,7 @@ impl Reader<'_> {
         if story.open.state.is_some() || story.is_new_line || self.pages.is_fresh() {
             self.close(story)?;
         }
+        not_with_next(story.blocks.last_mut().map(std::slice::from_mut).unwrap_or_default());
         self.pages.break_page();
         story.is_new_line = true;
         Ok(())
@@ -598,11 +619,10 @@ impl Reader<'_> {
             }
             0xc5 => {
                 story.state.is_block = data[0] == 0;
-                if data[0] != 0
-                    && story.open.state.is_none()
-                    && let Some(Block::Paragraph(last)) = story.blocks.last_mut()
-                {
-                    last.props.keep_with_next = None;
+                if data[0] != 0 && story.open.state.is_none() {
+                    // What comes next is not with the last one.
+                    let last = story.blocks.last_mut().map(std::slice::from_mut).unwrap_or_default();
+                    not_with_next(last);
                 }
                 Ok(())
             }
@@ -831,7 +851,7 @@ impl Reader<'_> {
             Some(text) if pages != 0 => self.story(text, Kind::Other, None, depth)?,
             _ => Vec::new(),
         };
-        let band = (!blocks.is_empty()).then(|| Band::new(pages, number(data, 8), blocks));
+        let band = (!pages::is_blank(&blocks)).then(|| Band::new(pages, number(data, 8), blocks));
         self.pages.next.bands[usize::from(which)] = band;
         Ok(())
     }
@@ -990,6 +1010,32 @@ fn columns(data: &[u8]) -> Option<Defined> {
         is_parallel: kind & 0xc0 != 0,
         is_kept: kind & 0x80 != 0,
     })
+}
+
+/// Moves what is in a box to where the line with it starts.
+fn move_right(blocks: &mut [Block], by: Length) {
+    if by == Length::ZERO {
+        return;
+    }
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => p.props.left = Some(p.props.left.unwrap_or_default() + by),
+            Block::Table(table) => story::move_table(table, by),
+        }
+    }
+}
+
+/// Paragraphs, or the last row of a table, are not kept with what comes after them.
+fn not_with_next(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => p.props.keep_with_next = None,
+            Block::Table(table) => {
+                let cells = table.rows.last_mut().into_iter().flat_map(|row| &mut row.cells);
+                cells.for_each(|cell| not_with_next(&mut cell.blocks));
+            }
+        }
+    }
 }
 
 /// The character of a code for one that ASCII does not have: its number, and its set.

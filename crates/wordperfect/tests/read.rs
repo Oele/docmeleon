@@ -959,6 +959,18 @@ fn columns_of_a_newspaper() {
 }
 
 #[test]
+fn headers_above_columns() {
+    // The columns are further in than the text, and the header is not.
+    let two = columns(0, &[[2000, 4800], [5400, 8000]]);
+    let (document, _) = read(text![band(0, 1, 200, b"Head"), "a", HPG, two, COLUMNS_ON, "b"]);
+    let [first, second] = &document.sections[..] else { panic!("two sections") };
+    let edges_of = |section: &Section| edges(&paragraphs(section.headers.other.as_ref().unwrap())[0]);
+    assert_eq!((first.page.margins.left, edges_of(first)), (wpu(1200), [Length::ZERO; 3]));
+    assert_eq!((second.page.margins.left, second.page.margins.right), (wpu(2000), wpu(2200)));
+    assert_eq!(edges_of(second), [wpu(-800), Length::ZERO, wpu(-1000)]);
+}
+
+#[test]
 fn a_table_in_a_new_column() {
     // The column starts before the table, not in it.
     let two = columns(0, &[[1200, 4800], [5400, 9000]]);

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{How, Length, What};
 use docmeleon_text::*;
 
-use super::state::{HALF_INCH, State, length, tab_stop};
+use super::state::{State, length, tab_stop, without_usual};
 use super::table::Frame;
 
 /// What kind of text it is.
@@ -81,6 +81,8 @@ pub(super) struct Story {
     pub(super) is_new_column: bool,
     /// A line has started at the end of the last paragraph, and nothing is in it yet.
     pub(super) is_new_line: bool,
+    /// The paragraph ends with its text, a cell or a header.
+    pub(super) is_last: bool,
     /// Boxes whose text comes after the paragraph.
     pub(super) after: Vec<Block>,
     /// The next paragraph stays with the one after it.
@@ -101,6 +103,7 @@ impl Story {
             columns: None,
             is_new_column: false,
             is_new_line: false,
+            is_last: false,
             after: Vec::new(),
             is_held: false,
             dress: None,
@@ -136,6 +139,15 @@ pub(super) struct Room {
     pub(super) margins: Edges,
     /// The columns next to each other that it may be in. The document counts from those of the first.
     pub(super) columns: Vec<Edges>,
+    /// The edges may still become others, and until then the tab stops stay as they are in the file.
+    pub(super) may_move: bool,
+}
+
+/// Moves a table to the right, if it does not stand in the middle or at the right edge.
+pub(super) fn move_table(table: &mut Table, by: Length) {
+    for row in table.rows.iter_mut().filter(|row| row.alignment == Alignment::Left) {
+        row.left = row.left + by;
+    }
 }
 
 /// Makes a paragraph, and says what of it is lost.
@@ -148,7 +160,7 @@ pub(super) fn paragraph(
 ) -> Paragraph {
     let state = open.state.take();
     let state = state.as_ref().unwrap_or(end);
-    let Room { edges, margins, columns } = room;
+    let Room { edges, margins, columns, may_move } = room;
     let places =
         [open.start, open.left].into_iter().flatten().chain(open.jumps.iter().map(|jump| jump.target));
     // Places in another column than the first are as far from the edge of theirs.
@@ -180,7 +192,7 @@ pub(super) fn paragraph(
 
     let width = edges[1] - edges[0];
     // Tabs say themselves what they are and where they go to. Mostly that is as the tab stops say.
-    let of_ruler: Vec<TabStop> = state.ruler.stops(margins[0], edges[0], width);
+    let of_ruler: Vec<TabStop> = state.ruler.stops(margins[0], edges[0], (!may_move).then_some(width));
     let is_plain = open.jumps.iter().all(|jump| {
         let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.has_dots);
         jump.kind == TabKind::Left && !jump.has_dots
@@ -197,20 +209,21 @@ pub(super) fn paragraph(
             match tabs.binary_search_by_key(&stop.position, |tab| tab.position) {
                 Ok(at) if tabs[at] != stop => lose(What::ParagraphFormat, How::Approximated),
                 Ok(_) => {}
-                Err(_) if stop.position <= Length::ZERO => {}
+                Err(_) if stop.position <= Length::ZERO && !may_move => {}
                 Err(at) => tabs.insert(at, stop),
             }
         }
     }
     let hang = left - edges[0];
-    if start < left && hang > 0 && !(tabs.is_empty() && hang % HALF_INCH == 0) {
+    if start < left
+        && hang > 0
+        && let Err(at) = tabs.binary_search_by_key(&length(hang), |tab| tab.position)
+    {
         // The text goes on where the lines below it start, also in a program that has no tab stop there of itself.
-        if tabs.is_empty() {
-            tabs = (1..=hang / HALF_INCH).map(|n| tab_stop(n * HALF_INCH, TabKind::Left, false)).collect();
-        }
-        if let Err(at) = tabs.binary_search_by_key(&length(hang), |tab| tab.position) {
-            tabs.insert(at, tab_stop(hang, TabKind::Left, false));
-        }
+        tabs.insert(at, tab_stop(hang, TabKind::Left, false));
+    }
+    if !may_move {
+        without_usual(&mut tabs);
     }
     props.tabs = Some(tabs);
     Paragraph { props: props.without(default), inlines: open.inlines, ..Paragraph::default() }

@@ -53,13 +53,56 @@ impl<'a> Writer<'a> {
         self.enter()?;
         for (i, block) in blocks.iter().enumerate() {
             self.budget.work(1)?;
+            let next = blocks.get(i + 1).or(self.beyond.filter(|_| self.out.is_main()));
             match block {
-                Block::Paragraph(p) => self.paragraph(p, blocks.get(i + 1))?,
-                Block::Table(table) => self.table(table)?,
+                Block::Paragraph(p) => self.paragraph(p, next)?,
+                Block::Table(table) => self.kept_table(table, next)?,
             }
         }
         self.depth -= 1;
         Ok(())
+    }
+
+    /// Writes a table, on one page with what is before or after it if its paragraphs say so.
+    fn kept_table(&mut self, table: &'a Table, next: Option<&Block>) -> Result<(), Error> {
+        if !self.out.is_main() {
+            return self.table(table);
+        }
+        let is_kept =
+            |row: Option<&Row>| row.and_then(|row| row.cells.first()).is_some_and(|c| self.is_kept(c));
+        let goes_on = is_kept(table.rows.last()) && next.is_some_and(|next| !self.starts_page(next));
+        self.out.starts_block = is_kept(table.rows.first()) && !self.out.is_held;
+        self.out.goes_on = goes_on;
+        self.table(table)?;
+        self.out.starts_block = false;
+        if self.out.is_held && !goes_on {
+            self.out.is_held = false;
+            if self.out.end.is_some() {
+                self.out.ends_block = true;
+            } else {
+                self.out.put(&Code::Fixed(0xc5, &[1, 0, 0]));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a block is on another page than what is before it.
+    fn starts_page(&self, block: &Block) -> bool {
+        matches!(block, Block::Paragraph(p) if self.said(p, |props| props.page_break_before) == Some(true))
+    }
+
+    /// Whether a cell is on one page with what comes after it, as its first paragraph says.
+    pub(super) fn is_kept(&self, cell: &Cell) -> bool {
+        let first = cell.blocks.first();
+        matches!(first, Some(Block::Paragraph(p)) if self.said(p, |props| props.keep_with_next) == Some(true))
+    }
+
+    /// Starts what is on one page before a table.
+    pub(super) fn start_kept(&mut self) {
+        if std::mem::take(&mut self.out.starts_block) {
+            self.out.is_held = true;
+            self.out.put(&Code::Fixed(0xc5, &[0, 0, 0]));
+        }
     }
 
     /// A text that stands by itself, and how high it is.
@@ -171,6 +214,12 @@ impl<'a> Writer<'a> {
         {
             self.lose(What::ParagraphFormat, How::Dropped);
         }
+        let mut gap = self.gap(p, next);
+        if next.is_none() && !self.out.is_main() && gap > 0 {
+            // Only a hard return has room below it, and the last line of a cell or a header has none.
+            self.lose(What::ParagraphFormat, How::Dropped);
+            gap = 0;
+        }
         let mut pieces = Vec::new();
         self.inlines(&p.inlines, p.style, &mut pieces)?;
         let mark = self.mark(p);
@@ -178,19 +227,18 @@ impl<'a> Writer<'a> {
         let shape = self.shape(&props, letters.max().unwrap_or(0));
 
         let with_next = props.keep_with_next == Some(true) && is_main;
-        let goes_on = with_next && matches!(next, Some(Block::Paragraph(_)));
-        if with_next && matches!(next, Some(Block::Table(_))) {
-            self.lose(What::ParagraphFormat, How::Dropped);
-        }
+        let goes_on = with_next && next.is_some_and(|next| !self.starts_page(next));
         let is_kept = goes_on || props.keep_together == Some(true) && is_main;
         let part = Part {
             is_first: true,
-            gap: self.gap(p, next),
+            gap,
             starts_block: is_kept && !self.out.is_held,
-            ends_block: (is_kept || self.out.is_held) && !goes_on,
+            ends_block: is_main && (is_kept || self.out.is_held) && !goes_on,
         };
         self.parts(pieces, &shape, &mark, part)?;
-        self.out.is_held = goes_on;
+        if is_main {
+            self.out.is_held = goes_on;
+        }
         self.paragraph += 1;
         if self.out.kind == Kind::Main && !self.after.is_empty() {
             for blocks in std::mem::take(&mut self.after) {
@@ -277,8 +325,8 @@ impl<'a> Writer<'a> {
             if has_dots && tab.leader != TabLeader::Dots {
                 self.lose(What::ParagraphFormat, How::Approximated);
             }
-            // One outside the text is of no use here.
-            if place <= width {
+            // One outside the paper is of no use here.
+            if place <= width + most_right {
                 stops.push((place, kind | if has_dots { 4 } else { 0 }));
             }
         }
@@ -288,7 +336,8 @@ impl<'a> Writer<'a> {
         if apart > 0 {
             let last = stops.last().map_or(0, |stop| stop.0);
             let next = (last / apart + 1) * apart;
-            let count = held::MOST_STOPS.saturating_sub(stops.len());
+            // Two are at the left edge, or before it.
+            let count = (held::MOST_STOPS - 2).saturating_sub(stops.len());
             stops.extend((0..count as i32).map(|n| (next + n * apart, 0)).take_while(|stop| stop.0 <= width));
         }
         let is_stop = |stops: &[(i32, u8)], place: i32| stops.binary_search_by_key(&place, |stop| stop.0);
@@ -308,16 +357,12 @@ impl<'a> Writer<'a> {
         } else if is_indented {
             also.push(left);
         }
+        also.retain(|&place| place > 0 && is_stop(&stops, place).is_err());
+        stops.truncate(held::MOST_STOPS - also.len());
         for place in also {
-            if place > 0
-                && let Err(at) = is_stop(&stops, place)
-            {
+            if let Err(at) = is_stop(&stops, place) {
                 stops.insert(at, (place, 0));
             }
-        }
-        // Two are at the left edge, or before it.
-        if stops.len() > held::MOST_STOPS - 2 {
-            stops.truncate(held::MOST_STOPS - 2);
         }
         let (spacing, height) = self.spacing(props, letters);
         Shape {
@@ -344,7 +389,7 @@ impl<'a> Writer<'a> {
             }
             self.starts_section = false;
         }
-        self.out.is_fresh = false;
+        (self.out.is_fresh, self.out.is_empty_line) = (false, false);
     }
 
     /// Puts the codes for how a paragraph stands.
@@ -360,17 +405,21 @@ impl<'a> Writer<'a> {
         }
         let now = &self.out.now.ruler;
         let stops = shape.stops.iter().map(|&(place, kind)| (edges[0] + place, kind));
-        let is_so = now.within(left, edges[0] + 1, edges[1]).eq(stops.clone());
+        let to = stops.clone().next_back().map_or(edges[1], |stop| stop.0.max(edges[1]));
+        let is_so = now.within(left, edges[0] + 1, to).eq(stops.clone());
         // A line that hangs out starts at a stop as well.
         let start = edges[0] + shape.start;
         let is_so = is_so && (shape.start == shape.left || now.within(left, start, start).next().is_some());
         let ruler = if is_so {
             now.clone()
         } else {
-            let mut places = vec![(edges[0], 0)];
+            let mut places = Vec::with_capacity(held::MOST_STOPS);
             if shape.start < 0 {
-                places.insert(0, (start, 0));
+                places.push((start, 0));
             }
+            places.push((edges[0], 0));
+            // If all are taken, those of the text come first.
+            places.truncate(held::MOST_STOPS - shape.stops.len());
             places.extend(stops);
             // In a column or a cell they go along with its edge.
             Rc::new(Ruler { stops: places, margin: frame.is_fixed.then_some(edges[0]) })
@@ -389,7 +438,7 @@ impl<'a> Writer<'a> {
     }
 
     /// The margins of the pages, which hold around columns and tables.
-    fn first_margins(&self) -> [i32; 2] {
+    pub(super) fn first_margins(&self) -> [i32; 2] {
         if self.out.kind == Kind::Box {
             self.out.now.margins
         } else {
@@ -400,6 +449,7 @@ impl<'a> Writer<'a> {
     /// Writes a line of WordPerfect's, that ends with a hard return and looks like this at its end.
     fn line(&mut self, pieces: Vec<Piece>, shape: &Shape, mark: &Rc<Dress>, part: Part) -> Result<(), Error> {
         self.start_block();
+        self.out.is_empty_line = pieces.is_empty();
         self.budget.memory(1024 + 16 * pieces.len())?;
         if part.starts_block {
             self.out.put(&Code::Fixed(0xc5, &[0, 0, 0]));
@@ -415,9 +465,12 @@ impl<'a> Writer<'a> {
         let left = i64::from(shape.left) * 1000;
         let wrapped = |x: i64| if x > left + line { left + (x - left) % line } else { x };
         let mut x = i64::from(start) * 1000;
-        let (mut all, mut picture, mut letters) = (0, 0, mark.face.height());
+        let (mut picture, mut letters) = (0, mark.face.height());
+        let mut all = i64::from((start - shape.left).max(0)) * 1000;
         // What tab the text comes after, if it does not start there: it ends with a code.
         let mut tab = None;
+        // The room before the tab's stop that text can have which ends there, or has its middle there.
+        let mut room = 0;
         for piece in pieces {
             let Some(dress) = piece.dress().cloned() else { continue };
             self.out.wear(&dress);
@@ -426,8 +479,14 @@ impl<'a> Writer<'a> {
                 Piece::Text { bytes, wide, height, .. } => {
                     self.budget.work(bytes.len())?;
                     self.budget.memory(bytes.len())?;
-                    x += wide;
-                    all += wide;
+                    let before = match tab {
+                        None => 0,
+                        Some(1) => (wide / 2).min(room),
+                        Some(_) => wide.min(room),
+                    };
+                    room -= before;
+                    x += wide - before;
+                    all += wide - before;
                     picture = picture.max(height);
                     // The decimal point ends what is right of its place.
                     let point = if tab == Some(3) {
@@ -454,7 +513,7 @@ impl<'a> Writer<'a> {
                     self.tab(from, stop.map(|_| to), kind);
                     all = all.max(i64::from(to - shape.left) * 1000);
                     if stop.is_some() {
-                        x = i64::from(to) * 1000;
+                        (room, x) = (i64::from(to - from) * 1000, i64::from(to) * 1000);
                     }
                     if kind & 3 != 0 {
                         tab = Some(kind & 3);

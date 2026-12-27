@@ -243,7 +243,7 @@ impl Writer<'_> {
             color,
             language: language.and_then(|language| language.0),
             underlines: match underline {
-                Underline::None | Underline::Double => None,
+                Underline::None => None,
                 Underline::Words => Some(WORDS),
                 _ => Some(ALL),
             },

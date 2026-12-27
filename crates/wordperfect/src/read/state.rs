@@ -115,24 +115,28 @@ impl Ruler {
         self.at(left).map(|stop| stop.0).take_while(|&place| place < x).last().unwrap_or(0)
     }
 
-    /// The stops between the edges of a text, from its left edge, but for the last ones if they are where a document has some of
-    /// itself: at every half inch.
-    pub(super) fn stops(&self, left: i32, edge: i32, width: i32) -> Vec<TabStop> {
-        let mut stops: Vec<(i32, u8)> = self
-            .at(left)
+    /// The stops from the left edge of a text, and only those in it if it is known how wide it is.
+    pub(super) fn stops(&self, left: i32, edge: i32, width: Option<i32>) -> Vec<TabStop> {
+        self.at(left)
             .map(|(place, kind)| (place - edge, kind))
-            .filter(|stop| (1..=width).contains(&stop.0))
-            .collect();
-        let next = |place: i32| (place / HALF_INCH + 1) * HALF_INCH;
-        // After the last one there is no other, but for some room at the edge.
-        if next(stops.last().map_or(0, |stop| stop.0)) > width - HALF_INCH / 2 {
-            while let [before @ .., (place, 0)] = &stops[..]
-                && *place == next(before.last().map_or(0, |stop| stop.0))
-            {
-                stops.pop();
-            }
-        }
-        stops.into_iter().map(|(place, kind)| tab_stop(place, kind_of_tab(kind), kind & 4 != 0)).collect()
+            .filter(|stop| width.is_none_or(|width| (1..=width).contains(&stop.0)))
+            .map(|(place, kind)| tab_stop(place, kind_of_tab(kind), kind & 4 != 0))
+            .collect()
+    }
+}
+
+/// The place of the first stop after this one, or after the edge of the text, that a document has there of itself.
+fn usual(last: Option<&TabStop>) -> i32 {
+    let place = last.map_or(0, |tab| tab.position.in_units(UNIT) as i32);
+    (place.max(0) / HALF_INCH + 1) * HALF_INCH
+}
+
+/// Leaves out the last stops that are at every half inch: after the last one a document has such of itself.
+pub(super) fn without_usual(tabs: &mut Vec<TabStop>) {
+    while let [before @ .., last] = &tabs[..]
+        && *last == tab_stop(usual(before.last()), TabKind::Left, false)
+    {
+        tabs.pop();
     }
 }
 
@@ -356,11 +360,15 @@ mod tests {
     #[test]
     fn stops_from_the_edge() {
         let old = Ruler::plain(Version::V50);
-        assert_eq!(old.stops(1200, 1200, 7800), []);
-        // With another margin the stops of WordPerfect 5.0 stay where they are, and those of 5.1 go along.
-        let places = |ruler: &Ruler| {
-            ruler.stops(1560, 1560, 1000).iter().map(|stop| stop.position).collect::<Vec<_>>()
+        let usual = |ruler: &Ruler, left: i32, width: i32| {
+            let mut stops = ruler.stops(left, left, Some(width));
+            without_usual(&mut stops);
+            stops
         };
+        assert_eq!(usual(&old, 1200, 7800), []);
+        // With another margin the stops of WordPerfect 5.0 stay where they are, and those of 5.1 go along.
+        let places =
+            |ruler: &Ruler| usual(ruler, 1560, 1000).iter().map(|stop| stop.position).collect::<Vec<_>>();
         assert_eq!(places(&old), [length(240), length(840)]);
         assert_eq!(places(&Ruler::plain(Version::V51)), []);
         assert_eq!(

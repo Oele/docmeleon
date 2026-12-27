@@ -122,6 +122,16 @@ impl<'a> Iterator for Codes<'a> {
     }
 }
 
+/// Whether there is something to see in a text, or a line that ends: other codes only say how things look.
+pub(crate) fn shows(text: &[u8]) -> bool {
+    codes(text).any(|(_, code)| match code {
+        Code::Letters(_) | Code::Single(_) => true,
+        Code::Fixed(code, _) => code <= 0xc2,
+        Code::Group(group, ..) => (0xd8..=0xde).contains(&group) && !matches!(group, 0xd9 | 0xdb),
+        _ => false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

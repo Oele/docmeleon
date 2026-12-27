@@ -37,7 +37,8 @@ impl Ruler {
         if apart == HALF_INCH {
             return Ruler::plain(edges[0]);
         }
-        let places = (0..MOST_STOPS as i32).map(|n| edges[0].saturating_add(n.saturating_mul(apart)));
+        // As many as a paragraph with stops of its own has.
+        let places = (0..MOST_STOPS as i32 - 1).map(|n| edges[0].saturating_add(n.saturating_mul(apart)));
         let places = places.take_while(|&place| place <= edges[1]);
         let count = if apart > 0 { MOST_STOPS } else { 1 };
         Ruler { stops: places.take(count).map(|place| (place, 0)).collect(), margin: Some(edges[0]) }
@@ -115,6 +116,14 @@ impl Held {
             leading: 0,
             no_lone_lines: false,
             ruler: Rc::new(Ruler::plain(2 * HALF_INCH)),
+        }
+    }
+
+    /// How high a line of this is.
+    pub(super) fn line(&self) -> i32 {
+        match self.height {
+            0 => self.face.height() * i32::from(self.spacing) / 256,
+            height => height.into(),
         }
     }
 

@@ -5,8 +5,8 @@ use std::rc::Rc;
 use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::*;
 
-use super::state::{HALF_INCH, length};
-use super::story::{Columns as Defined, Edges};
+use super::state::{HALF_INCH, length, without_usual};
+use super::story::{self, Columns as Defined, Edges};
 
 /// Letter, in 1/1200 inch: the paper if a file says none.
 const LETTER: [i32; 2] = [10_200, 13_200];
@@ -174,9 +174,10 @@ impl Pages {
                 return Ok(Start::Here);
             }
             let text = |layout: &Layout| [layout.top + layout.room(false), layout.bottom + layout.room(true)];
-            let only_bands = next.columns == now.layout.columns
-                && (text(&next) == text(&now.layout)
-                    || (next.top, next.bottom) == (now.layout.top, now.layout.bottom));
+            let edge = |layout: &Layout| [layout.top, layout.bottom];
+            let is_same_side =
+                |i: usize| text(&next)[i] == text(&now.layout)[i] || edge(&next)[i] == edge(&now.layout)[i];
+            let only_bands = next.columns == now.layout.columns && is_same_side(0) && is_same_side(1);
             if self.is_first && only_bands {
                 // The number is that of this page. Headers and footers hold from the next page on.
                 now.first_page = number.or(now.first_page);
@@ -233,6 +234,7 @@ impl Pages {
         mut self,
         blocks: Vec<Block>,
         margins: [i32; 2],
+        document: &mut Document,
         budget: &mut Budget,
         lose: &mut dyn FnMut(What, How),
     ) -> Result<(Vec<Section>, bool), Error> {
@@ -254,8 +256,27 @@ impl Pages {
         let mut last = [const { Vec::new() }; 6];
         for (head, blocks) in self.done {
             let mut section = head.layout.section(margins);
+            // Headers, footers and notes are between the margins, and a page may have columns that reach further, or less far.
+            let edges = head.layout.edges(margins);
+            let right = length(head.layout.paper[0] - edges[1]).max(Length::ZERO);
+            let page = section.page.margins;
+            let moves = Moves {
+                left: length(edges[0]) - page.left,
+                right: right - page.right,
+                width: section.page.width - page.left - page.right,
+            };
             (section.start, section.first_page, section.blocks) = (head.start, head.first_page, blocks);
             section.first_page_differs = head.first.is_some();
+            if let Some((first, _)) = &head.first {
+                // Where there is a header only on the first page, that says how far it is from the edge.
+                let page = &mut section.page;
+                if head.layout.room(false) == 0 && first.room(false) > 0 {
+                    page.header = length(first.top);
+                }
+                if head.layout.room(true) == 0 && first.room(true) > 0 {
+                    page.footer = length(first.bottom);
+                }
+            }
             let mut all = [const { Vec::new() }; 6];
             for is_footer in [false, true] {
                 let at = 3 * usize::from(is_footer);
@@ -266,6 +287,16 @@ impl Pages {
                 if let Some((first, kept_away)) = &head.first {
                     // Most first pages have an odd number.
                     all[at + 2] = first.band(is_footer, false, *kept_away, budget)?;
+                }
+            }
+            for blocks in &mut all {
+                moves.blocks(blocks, &document.default_paras);
+            }
+            let mut ids = Vec::new();
+            all.iter().chain([&section.blocks]).for_each(|blocks| note_ids(blocks, &mut ids));
+            for id in ids {
+                if let Some(note) = document.notes.get_mut(id.0 as usize) {
+                    moves.blocks(&mut note.blocks, &document.default_paras);
                 }
             }
             for (i, blocks) in all.iter().enumerate() {
@@ -288,6 +319,11 @@ impl Pages {
             }
             sections.push(section);
         }
+        // Notes that nothing in the text belongs to stay where they are.
+        let nowhere = Moves { left: Length::ZERO, right: Length::ZERO, width: length(0xffff) };
+        for note in &mut document.notes {
+            nowhere.blocks(&mut note.blocks, &document.default_paras);
+        }
         Ok((sections, even_differs))
     }
 }
@@ -295,6 +331,57 @@ impl Pages {
 /// The number of the page.
 pub(super) fn number() -> Inline {
     Inline::new(InlineKind::Field(Field { kind: FieldKind::PageNumber, result: Vec::new() }))
+}
+
+/// How much further in, at the left and at the right, a text was that is now between other edges.
+struct Moves {
+    left: Length,
+    right: Length,
+    /// How wide the text is now.
+    width: Length,
+}
+
+impl Moves {
+    fn blocks(&self, blocks: &mut [Block], default: &ParaProps) {
+        for block in blocks {
+            let p = match block {
+                Block::Paragraph(p) => p,
+                Block::Table(table) => {
+                    story::move_table(table, self.left);
+                    continue;
+                }
+            };
+            for (side, by) in [(&mut p.props.left, self.left), (&mut p.props.right, self.right)] {
+                if by != Length::ZERO {
+                    *side = Some(side.unwrap_or_default() + by);
+                }
+            }
+            let Some(tabs) = &mut p.props.tabs else { continue };
+            tabs.iter_mut().for_each(|tab| tab.position = tab.position + self.left);
+            // Beyond the text only those that some text goes to.
+            let is_of_use = |tab: &TabStop| tab.kind != TabKind::Left || tab.leader != TabLeader::None;
+            tabs.retain(|tab| tab.position > Length::ZERO && (tab.position <= self.width || is_of_use(tab)));
+            without_usual(tabs);
+            if p.props.tabs == default.tabs {
+                p.props.tabs = None;
+            }
+        }
+    }
+}
+
+/// The notes in a text.
+fn note_ids(blocks: &[Block], out: &mut Vec<NoteId>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => out.extend(p.inlines.iter().filter_map(|inline| match inline.kind {
+                InlineKind::Note(id) => Some(id),
+                _ => None,
+            })),
+            Block::Table(table) => {
+                table.rows.iter().flat_map(|row| &row.cells).for_each(|cell| note_ids(&cell.blocks, out));
+            }
+        }
+    }
 }
 
 impl Layout {
@@ -393,5 +480,14 @@ impl Layout {
             columns,
             ..Section::default()
         }
+    }
+}
+
+/// Whether a header is only there to have none.
+pub(crate) fn is_blank(blocks: &[Block]) -> bool {
+    match blocks {
+        [] => true,
+        [Block::Paragraph(p)] => p.inlines.is_empty(),
+        _ => false,
     }
 }

@@ -1,11 +1,15 @@
 //! Pages: paper, margins, headers and footers, columns.
 
 use super::*;
+use crate::codes::shows;
+use crate::read::pages::is_blank;
 
 /// The room that WordPerfect leaves between a header or a footer and the text.
 const APART: i32 = 200;
-/// A header stands where it stood if the room below it is right but for so much.
+/// A header stands where it stood if the room below it is right but for so much, or if it seems too high by a line or by an
+/// eighth: how high lines are is an estimate.
 const NEARLY: i32 = 60;
+const LINE: i32 = 200;
 /// The paper has to be at least so wide and high.
 const LEAST_PAPER: i32 = 600;
 /// So many columns WordPerfect has at most.
@@ -42,11 +46,6 @@ pub(super) struct Layout {
 
 /// The headers and the footers that hold, each on all pages, on the first and on even ones.
 type Bands<'a> = [[&'a [Block]; 3]; 2];
-
-/// Whether a header is only there to have none.
-fn is_blank(blocks: &[Block]) -> bool {
-    blocks.iter().all(|block| matches!(block, Block::Paragraph(p) if p.inlines.is_empty()))
-}
 
 /// How high and how wide the paper of a section is.
 fn paper_of(section: &Section) -> [i32; 2] {
@@ -108,8 +107,11 @@ impl<'a> Writer<'a> {
             }
             self.later = None;
             let layout = self.layout_of(section, &bands, false)?;
-            if section.first_page_differs && (self.out.is_fresh || i == 0) {
-                let first = self.layout_of(section, &bands, true)?;
+            let starts_page = self.out.is_fresh || i == 0;
+            let first =
+                if section.first_page_differs { Some(self.layout_of(section, &bands, true)?) } else { None };
+            // On a page that goes on, headers are for the next one.
+            if let Some(first) = first.filter(|first| starts_page || self.layout.as_ref() == Some(first)) {
                 self.later = Some(layout).filter(|layout| *layout != first);
                 self.put_layout(first);
             } else {
@@ -131,6 +133,11 @@ impl<'a> Writer<'a> {
                 }
             }
             self.starts_section = true;
+            // What goes on in the next section has a next block there.
+            let next = sections
+                .get(i + 1)
+                .filter(|next| next.start == SectionStart::Continuous && paper_of(next) == paper);
+            self.beyond = next.and_then(|next| next.blocks.first());
             self.blocks(&section.blocks)?;
         }
         if self.later.is_some() {
@@ -154,7 +161,11 @@ impl<'a> Writer<'a> {
         // Each has a width that is more than nothing.
         let gap = units(gap).clamp(0, ((right - left) / count - 10).max(0));
         let width = (right - left - gap * (count - 1)) / count;
-        (0..count).map(|i| left + i * (width + gap)).map(|left| [left, left + width]).collect()
+        let mut all: Vec<[i32; 2]> =
+            (0..count).map(|i| left + i * (width + gap)).map(|left| [left, left + width]).collect();
+        // What does not go into all of them the last one has.
+        all.iter_mut().last().into_iter().for_each(|last| last[1] = right);
+        all
     }
 
     fn put_columns(&mut self, columns: &[[i32; 2]]) {
@@ -199,6 +210,9 @@ impl<'a> Writer<'a> {
                         drawn
                     }
                 };
+                if !shows(&text) {
+                    continue;
+                }
                 highest = highest.max(height);
                 layout.bands[2 * i + j] = Some(Band { pages, height, text });
             }
@@ -209,7 +223,7 @@ impl<'a> Writer<'a> {
             let margin = if highest == 0 {
                 text_at
             } else if highest >= room - NEARLY {
-                if highest <= room + NEARLY {
+                if highest <= room + LINE.max(highest / 8) {
                     highest = room.max(1);
                 }
                 band_at
@@ -217,8 +231,10 @@ impl<'a> Writer<'a> {
                 self.lose(What::Header, How::Approximated);
                 text_at - APART - highest
             };
+            // There has to be room for text, whatever is in them.
+            let height = highest.min((most - margin - APART).max(1));
             for band in layout.bands[2 * i..2 * i + 2].iter_mut().flatten() {
-                band.height = highest;
+                band.height = height;
             }
             *[&mut layout.top, &mut layout.bottom][i] = margin;
         }

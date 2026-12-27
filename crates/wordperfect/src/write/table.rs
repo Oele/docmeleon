@@ -58,6 +58,7 @@ impl<'a> Writer<'a> {
         }
         self.start_block();
         self.out.attributes_off(0);
+        self.start_kept();
         self.write_table(&rows)
     }
 
@@ -74,9 +75,13 @@ impl<'a> Writer<'a> {
 
     /// A table in a box that stands in a line of its own.
     fn in_box(&mut self, table: &'a Table, rows: &[&'a Row]) -> Result<(), Error> {
-        let width = self.out.frame.width();
-        let left = self.first.margins[0];
-        let frame = Frame { edges: [left, left + width], is_fixed: true };
+        let around = self.out.frame;
+        let (width, left) = (around.width(), self.first.margins[0]);
+        // Nothing is further left than the box, so a box with a table that hangs out does so itself.
+        let is_left = rows.iter().all(|row| row.alignment == Alignment::Left) && !around.is_fixed;
+        let out = rows.iter().map(|row| units(row.left)).min().filter(|_| is_left).unwrap_or(0);
+        let out = out.clamp(-around.edges[0], 0);
+        let frame = Frame { edges: [left - out, left - out + width], is_fixed: true };
         let written = self.written_notes.clone();
         let (text, height) = self.apart(Kind::Box, frame, |writer| writer.table(table))?;
         let Some(code) = self.a_box([width, height], 16, 0, &text) else {
@@ -85,6 +90,10 @@ impl<'a> Writer<'a> {
             return self.as_text(rows);
         };
         self.start_block();
+        self.start_kept();
+        let Frame { edges, is_fixed } = around;
+        let margins = if is_fixed { self.first_margins() } else { [edges[0] + out, self.paper - edges[1]] };
+        self.out.stand(Held { margins, spacing: 256, height: 0, leading: 0, ..self.out.now.clone() });
         self.budget.memory(code.len())?;
         self.out.text.extend(code);
         self.out.end = Some(End::Line);
@@ -175,9 +184,22 @@ impl<'a> Writer<'a> {
             let data = [&of_row(&before)[..], &of_row(&now), &[0; 2]].concat();
             self.out.put(&Code::Group(0xdc, 1, &data));
             before = now;
+            // A row is as high as the highest of its cells, and one with nothing in it has a line.
+            let start = self.out.height;
+            let mut highest = around.line();
             for place in places {
-                self.cell(place, frame.edges[0] + left - frame.edges[0], &edges, padding, &around)?;
+                self.out.height = start;
+                // The last row is with the one above it, whatever comes after it.
+                let is_kept = if r + 1 == rows.len() {
+                    self.out.goes_on || self.out.is_held
+                } else {
+                    place.cell.or(row.cells.first()).is_some_and(|cell| self.is_kept(cell))
+                };
+                self.cell(place, is_kept, left, &edges, padding, &around)?;
+                highest = highest.max(self.out.height - start);
             }
+            let own = if height > 0 { height.into() } else { highest + i32::from(ABOVE) };
+            self.out.height = start.saturating_add(own);
         }
         let mut data = of_row(&before);
         data.extend(((rows.len() - 1).min(0xffff) as u16).to_le_bytes());
@@ -195,6 +217,7 @@ impl<'a> Writer<'a> {
     fn cell(
         &mut self,
         place: &Place<'a>,
+        is_kept: bool,
         left: i32,
         edges: &[i32],
         padding: i32,
@@ -220,6 +243,10 @@ impl<'a> Writer<'a> {
             0,
             &[flags, place.from as u8, span, rows, 0, 0, 0, 0, 0, 0, alignment],
         ));
+        if self.out.kind == Kind::Main && is_kept != self.out.is_held {
+            self.out.put(&Code::Fixed(0xc5, &[u8::from(!is_kept), 0, 0]));
+            self.out.is_held = is_kept;
+        }
         let start = left + edges[place.from] - edges[0] + padding;
         let end = left + edges[place.from + place.span] - edges[0] - padding;
         self.out.frame = Frame { edges: [start, end.max(start + 1)], is_fixed: true };
@@ -285,6 +312,8 @@ impl<'a> Writer<'a> {
                 here.push(empty(0, next));
             }
             let most = all.len() - 1;
+            // Cells without a column, whose text comes before that of the next one that has one.
+            let mut waiting: Vec<&Cell> = Vec::new();
             for (i, cell) in row.cells.iter().enumerate() {
                 at = at + cell.width;
                 // Each has a column at least, and leaves one for each of those after it.
@@ -293,23 +322,32 @@ impl<'a> Writer<'a> {
                 if end <= next {
                     // There is no column left: its text goes on in the last one.
                     self.lose(What::Table, How::Approximated);
-                    if let Some(last) = here.last_mut() {
-                        last.more.push(cell);
+                    match here.last_mut().filter(|last| last.cell.is_some()) {
+                        Some(last) => last.more.push(cell),
+                        None if is_empty(cell) => {}
+                        None => waiting.push(cell),
                     }
                     continue;
                 }
-                let mut place = Place { cell: Some(cell), ..empty(next, end) };
+                waiting.push(cell);
+                let mut cells = std::mem::take(&mut waiting).into_iter();
+                let mut place = Place { cell: cells.next(), ..empty(next, end) };
+                place.more.extend(cells);
                 if cell.join == CellJoin::WithAbove
                     && let Some(top) = joined(&mut places, r, next, end)
                 {
                     top.rows += 1;
-                    if !is_empty(cell) {
-                        top.more.push(cell);
-                    }
+                    let cells = place.cell.into_iter().chain(place.more.drain(..));
+                    top.more.extend(cells.filter(|cell| !is_empty(cell)));
                     place.is_below = true;
                 }
                 here.push(place);
                 next = end;
+            }
+            if let Some(last) = here.last_mut().filter(|_| !waiting.is_empty()) {
+                let mut cells = waiting.into_iter();
+                last.cell = cells.next();
+                last.more.extend(cells);
             }
             if next < most {
                 here.push(empty(next, most));
