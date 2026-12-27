@@ -31,7 +31,7 @@ fn look() -> Look {
 }
 
 fn face(number: u16, name: &str) -> Face {
-    Face { number, name: name.as_bytes().to_vec() }
+    Face { number, name: name.to_owned() }
 }
 
 fn parts(main: Vec<Text>) -> Parts<'static> {
@@ -39,7 +39,7 @@ fn parts(main: Vec<Text>) -> Parts<'static> {
         main,
         bands: vec![text(vec![letters(b"\r")]), text(vec![letters(b"\r")])],
         fonts: vec![face(3, "Geneva"), face(20, "Times"), face(23, "Symbol")],
-        colors: vec![Named::default(), Named { rgb: Rgb::WHITE, name: Vec::new() }],
+        colors: vec![Named::default(), Named { rgb: Rgb::WHITE, name: String::new() }],
         ..Parts::default()
     }
 }
@@ -119,7 +119,7 @@ fn characters() {
         Item::Field(0),
         letters(b"\r"),
     ])]);
-    parts.colors.push(Named { rgb: Rgb { red: 0xffff, green: 0, blue: 0 }, name: b"Red".to_vec() });
+    parts.colors.push(Named { rgb: Rgb { red: 0xffff, green: 0, blue: 0 }, name: "Red".to_owned() });
     let (document, losses) = read(&parts);
     assert!(losses.is_empty(), "{losses:?}");
     let all = paragraphs(&document.sections[0].blocks);

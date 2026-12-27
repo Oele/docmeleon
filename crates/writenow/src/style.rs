@@ -45,7 +45,7 @@ pub(crate) fn of_new_document() -> Vec<Option<Style>> {
 pub(crate) fn from_body(look: Look, ruler: Ruler) -> Vec<Option<Style>> {
     let all = Says { chars: says::ALL_CHARS, paras: says::ALL_PARAS };
     let paragraph = |number: u8, sets: Says, look: Look, ruler: Ruler| Style {
-        name: (number == TABLE).then(|| STYLES[6].as_bytes().to_vec()),
+        name: (number == TABLE).then(|| STYLES[6].to_owned()),
         base: if number == BODY { 0 } else { BODY },
         next: number,
         sets,

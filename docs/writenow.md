@@ -35,6 +35,16 @@ as one that was saved once and closed.
 
 Documents of the ImageWriter's days can have 80 dots to an inch from left to right. Lengths are read as they were on paper.
 
+## What WriteNow does not know
+
+WriteThen, a word processor that has WriteNow's format for its own, leaves two things in a file that WriteNow has no place for: which characters the `?`s are, and the space between paragraphs. They are
+in blocks of kind 0x5754 ("WT") that nothing in the file points at. WriteNow does not mind them and leaves them there, so they are read and written here too, in version 1 of both.
+
+Such a record says of which block of the file it is by the place, the length and a checksum. If WriteNow has changed the text since, the record is of the text that was there before. Its paragraphs are
+then looked up in the new text: a character comes back where the same paragraph still asks for it, and a space where the paragraph is still there, or where its neighbours say which one it was.
+
+A table's space, which WriteThen has as well, has no place in the document. That is told.
+
 ## What is written
 
 WriteNow 4. What it has no place for is told as a loss, but its words stay:
@@ -46,8 +56,9 @@ WriteNow 4. What it has no place for is told as a loss, but its words stay:
 - a paragraph with a new line, a page break or a column break in it is parted there;
 - the text of cells that are joined comes together in the first of them.
 
-Left out are the room between paragraphs, capitals, backgrounds, languages, and pictures that are not QuickDraw's. Superscript and subscript become raised and lowered text. Text can be one point wider or
-tighter. One and a half lines become so many points. A character that Mac OS Roman has not becomes one that reads the same (ő becomes o, a minus an en dash), or else `?`; both are told.
+Left out are capitals, backgrounds, languages, and pictures that are not QuickDraw's. Superscript and subscript become raised and lowered text. Text can be one point wider or
+tighter. One and a half lines become so many points. A character that Mac OS Roman has not is a `?` in WriteNow, and WriteNow shows no space between paragraphs. Both are told, though they are
+in the file as above and come back when it is read here. The euro has the place of the sign for any currency, which the fonts of its time show.
 Lengths are rounded to points, which is not counted as a loss.
 
 Where WriteNow fails or loses text, the writer keeps away from it:
@@ -64,14 +75,15 @@ If the page is still as it was read, WriteNow's own page and print record are wr
 
 On 2026-12-27:
 
-- 47,000 random documents written, read, and written and read again: what WriteNow has a place for stays the same. 7,000 damaged files read without harm. By themselves the tests take fewer;
+- 71,000 random documents written, read, and written and read again: what the file has a place for stays the same, with every character and the space between paragraphs in the last 24,000. 7,000 damaged files read without harm. By themselves the tests take fewer;
   `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
 - 76 documents of versions 1 to 4 that others made, and 3,725 of WriteThen's experiments with WriteNow 4, most of them saved by it. Files made of their parts have the same parts.
-- WriteThen's reader makes the same of 71 of the 76, and of 3,703 of the 3,725. The others have 80 dots to an inch, empty headers or several at one place, signs that WriteThen keeps in a way of its own, a
+- WriteThen's reader makes the same of 71 of the 76, and of 3,704 of the 3,725. The others have 80 dots to an inch, empty headers or several at one place, signs that WriteThen keeps in a way of its own, a
   footnote's number outside the footnote, or a table on a ruler that spreads lines from margin to margin.
 - Written and read again, 3,689 of the 3,725 and 53 of the 76 are the same documents. The others have what is named above: label sheets with kept text higher than a page (22 of the 76), tables higher than a
   page, 80 dots to an inch, styles that are based on each other in a ring.
-- 1,922 of 2,000 random documents are the same to WriteThen, which was measured against WriteNow 4 itself. The others differ in which paragraph after a table is kept with it and in how a table starts a column.
+- 111 documents of WriteThen with characters or spaces that WriteNow does not know, most of them changed in WriteNow afterwards: the same in all to WriteThen and here, also written and read again.
+- 1,926 of 2,000 random documents are the same to WriteThen, which was measured against WriteNow 4 itself. The others differ in which paragraph after a table is kept with it and in how a table starts a column.
 - 399 RTF documents and 247 of MacWrite saved as WriteNow: WriteThen opens all of them, and all words are there.
 
 Not tested: WriteNow itself, and whether it opens what is written here.

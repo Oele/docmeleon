@@ -10,6 +10,7 @@ mod items;
 mod old;
 mod places;
 mod read;
+mod records;
 mod style;
 mod write;
 
@@ -17,7 +18,7 @@ use docmeleon_core::{Error, Limits, Losses};
 use docmeleon_text::Document;
 
 pub use file::{Color, File, Font, Pages, Parts, Says, Setup, Start, Style, Text, Version, says, version};
-pub use items::{Alignment, Cell, Item, Look, Placed, Ruler, Tab, TabKind};
+pub use items::{Alignment, Cell, Item, Look, Placed, Ruler, Space, Tab, TabKind};
 pub use read::read;
 pub use style::STYLES;
 pub use write::write;

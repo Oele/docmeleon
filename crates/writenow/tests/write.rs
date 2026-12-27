@@ -3,8 +3,8 @@
 use docmeleon_core::{Color, How, Length, Limits, Losses, Rgb, What};
 use docmeleon_text::*;
 use docmeleon_writenow::{
-    Alignment as Along, Item, Pages, Parts, Ruler, STYLES, Start, Tab, TabKind as Kind, Text, open, save,
-    write,
+    Alignment as Along, Item, Pages, Parts, Ruler, STYLES, Space, Start, Tab, TabKind as Kind, Text, open,
+    save, write,
 };
 
 fn paragraph(text: &str) -> Paragraph {
@@ -82,7 +82,7 @@ fn nothing_is_lost_of_what_writenow_has() {
             _ => None,
         });
         let looks: Vec<_> = looks.collect();
-        assert!(looks.contains(&(b"Times", 12, 1)), "{looks:?}");
+        assert!(looks.contains(&("Times", 12, 1)), "{looks:?}");
         assert_eq!(rulers(parts).last().unwrap().alignment, Along::Right);
         // Every document has these, and no other.
         assert_eq!(parts.styles.iter().flatten().count(), STYLES.len());
@@ -92,13 +92,66 @@ fn nothing_is_lost_of_what_writenow_has() {
 
 #[test]
 fn characters_that_the_macintosh_has_not() {
-    let losses = written(&document(vec![paragraph("a\u{200b}→\u{2010}ő")]), |parts| {
-        assert_eq!(all_words(&parts.main), ["a?-o\\r"]);
+    let mut p = paragraph("a\u{200b}→\u{2010}ő€");
+    p.inlines[0].props.font = Some("Żółw".into());
+    let document = document(vec![p]);
+    let losses = written(&document, |parts| {
+        // WriteNow shows these, and beside them the file says what they are.
+        let shown = parts.main[0].items.iter().filter_map(|item| match item {
+            Item::Other { shown, character } => Some((*shown, *character)),
+            _ => None,
+        });
+        let other = |c| (b'?', c);
+        assert_eq!(
+            shown.collect::<Vec<_>>(),
+            [other('\u{200b}'), other('→'), other('\u{2010}'), other('ő'), (0xdb, '€')]
+        );
+        assert_eq!(parts.fonts.last().unwrap().name, "Żółw");
     });
     let lost = |how, count| (What::Character, how, count);
     let mut kinds = kinds(&losses);
     kinds.sort_by_key(|kind| format!("{kind:?}"));
-    assert_eq!(kinds, [lost(How::Approximated, 2), lost(How::Dropped, 1), lost(How::Replaced, 1)]);
+    // Two of them are in the font's name.
+    assert_eq!(kinds, [lost(How::Approximated, 1), lost(How::Replaced, 6)]);
+    let limits = Limits::default();
+    let (again, losses) = open(&save(&document, &limits).unwrap().0, &limits).unwrap();
+    assert!(losses.is_empty(), "{losses:?}");
+    let Block::Paragraph(p) = &again.sections[0].blocks[0] else { panic!("a paragraph") };
+    assert_eq!(p.inlines[0].kind, InlineKind::Text("a\u{200b}→\u{2010}ő€".to_owned()));
+    assert_eq!(p.inlines[0].props.font.as_deref(), Some("Żółw"));
+}
+
+#[test]
+fn space_between_paragraphs() {
+    let props =
+        |above, below| ParaProps { above: points(above), below: points(below), ..ParaProps::default() };
+    let mut parted = with("b", props(6, 3));
+    parted.inlines.extend([Inline::new(InlineKind::LineBreak), Inline::text("c")]);
+    let same = ParaProps { none_between_same: Some(true), ..props(0, 12) };
+    let document = document(vec![with("a", props(0, 0)), parted, with("d", same)]);
+    let losses = written(&document, |parts| {
+        let spaces = parts.main[0].items.iter().filter_map(|item| match item {
+            Item::Space(Space { above, below, none_between }) => Some((*above, *below, *none_between)),
+            _ => None,
+        });
+        // In twentieths of a point; what is parted has it around all of it.
+        assert_eq!(spaces.collect::<Vec<_>>(), [(120, 0, false), (0, 60, false), (0, 240, true)]);
+    });
+    // WriteNow does not show it.
+    assert!(kinds(&losses).contains(&(What::ParagraphFormat, How::Dropped, 3)), "{losses:?}");
+    let limits = Limits::default();
+    let (again, _) = open(&save(&document, &limits).unwrap().0, &limits).unwrap();
+    let spaces = again.sections[0].blocks.iter().map(|block| match block {
+        Block::Paragraph(p) => (p.props.above, p.props.below, p.props.none_between_same),
+        Block::Table(_) => panic!("no table"),
+    });
+    let expected = [
+        (None, None, None),
+        (points(6), None, None),
+        (None, points(3), None),
+        (None, points(12), Some(true)),
+    ];
+    assert_eq!(spaces.collect::<Vec<_>>(), expected);
 }
 
 #[test]
@@ -113,7 +166,6 @@ fn what_writenow_has_not() {
         ..CharProps::default()
     };
     p.props = ParaProps {
-        above: points(6),
         outline_level: Some(1),
         line_spacing: Some(LineSpacing::Multiple(Lines::new(3, 2))),
         ..ParaProps::default()
@@ -130,7 +182,7 @@ fn what_writenow_has_not() {
         (What::CharacterFormat, How::Dropped, 3),
         (What::Language, How::Dropped, 1),
         (What::ParagraphFormat, How::Approximated, 1),
-        (What::ParagraphFormat, How::Dropped, 2),
+        (What::ParagraphFormat, How::Dropped, 1),
     ];
     assert_eq!(kinds, expected);
 }
@@ -183,7 +235,7 @@ fn own_styles() {
     let losses = written(&document, |parts| {
         assert_eq!(parts.styles.len(), 9);
         let names: Vec<_> = parts.styles[7..].iter().flatten().map(|style| style.name.as_deref()).collect();
-        assert_eq!(names, [Some(&b"Heading"[..]), Some(b"Large")]);
+        assert_eq!(names, [Some("Heading"), Some("Large")]);
         assert!(parts.styles[7].as_ref().unwrap().ruler.is_some());
         assert!(parts.styles[8].as_ref().unwrap().ruler.is_none());
         assert_eq!(rulers(parts)[0].style, 8);

@@ -2,6 +2,8 @@
 
 use docmeleon_core::{Budget, Error};
 
+use crate::records::{Coded, Other, Spaced, can_be};
+
 /// Bytes with a meaning of their own.
 pub(crate) mod code {
     /// The next byte has the low half of one from 0xf0 on.
@@ -27,6 +29,16 @@ pub(crate) mod code {
 pub enum Item {
     /// Letters in Mac OS Roman, with tabs, and a carriage return at the end of each paragraph.
     Letters(Vec<u8>),
+    /// A character that Mac OS Roman does not have. WriteNow shows the byte that is there for it, a `?` as a rule; what it is comes from
+    /// a record that WriteThen leaves in the file.
+    Other {
+        /// The byte.
+        shown: u8,
+        /// The character.
+        character: char,
+    },
+    /// The space around the paragraph that ends next, or the table that starts next. It is of WriteThen too: WriteNow has none.
+    Space(Space),
     /// Where a word may be parted.
     SoftHyphen,
     /// A footnote hangs here.
@@ -53,6 +65,22 @@ pub enum Item {
     EndTable,
     /// A mark or a record that is not known. A file that is made of parts is without it.
     Unknown(u8),
+}
+
+/// The space around a paragraph, in twentieths of a point, as WriteThen has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Space {
+    /// Above it.
+    pub above: u16,
+    /// Below it.
+    pub below: u16,
+    /// There is none between it and one of the same style.
+    pub none_between: bool,
+}
+
+impl Space {
+    /// The most that there can be.
+    pub const MOST: u16 = 31_680;
 }
 
 /// How letters look.
@@ -365,6 +393,19 @@ impl Bytes<'_> {
     }
 }
 
+/// What is known of a text beside its bytes, and how many paragraphs and tables there were.
+pub(crate) struct Known<'k> {
+    others: std::iter::Peekable<std::slice::Iter<'k, Other>>,
+    spaces: std::iter::Peekable<std::slice::Iter<'k, Spaced>>,
+    number: usize,
+}
+
+impl<'k> Known<'k> {
+    pub(crate) fn new((others, spaces): &'k (Vec<Other>, Vec<Spaced>)) -> Known<'k> {
+        Known { others: others.iter().peekable(), spaces: spaces.iter().peekable(), number: 0 }
+    }
+}
+
 /// Puts items one after the other: letters that follow each other are one.
 pub(crate) struct Items<'b> {
     pub out: Vec<Item>,
@@ -378,6 +419,29 @@ impl Items<'_> {
             return Ok(());
         }
         self.put(Item::Letters(vec![letter]))
+    }
+
+    /// A letter that starts at this place, of which more can be known.
+    pub(crate) fn known_letter(&mut self, letter: u8, at: usize, known: &mut Known<'_>) -> Result<(), Error> {
+        while known.others.next_if(|other| other.0 < at).is_some() {}
+        if let Some(&(_, character)) = known.others.next_if(|other| other.0 == at)
+            && can_be(letter, character)
+        {
+            return self.put(Item::Other { shown: letter, character });
+        }
+        if letter == b'\r' {
+            self.space(known)?;
+        }
+        self.letter(letter)
+    }
+
+    /// The space of the paragraph or the table that comes next in the count.
+    fn space(&mut self, known: &mut Known<'_>) -> Result<(), Error> {
+        known.number += 1;
+        match known.spaces.next_if(|space| space.0 + 1 == known.number) {
+            Some(&(_, space)) => self.put(Item::Space(space)),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn put(&mut self, item: Item) -> Result<(), Error> {
@@ -398,16 +462,22 @@ impl Items<'_> {
 }
 
 /// What is in the bytes of a text of WriteNow 3 and 4, and how much of it is damaged.
-pub(crate) fn parse(text: &[u8], budget: &mut Budget) -> Result<(Vec<Item>, usize), Error> {
+pub(crate) fn parse(
+    text: &[u8],
+    mut known: Known<'_>,
+    budget: &mut Budget,
+) -> Result<(Vec<Item>, usize), Error> {
     budget.memory(text.len())?;
     budget.work(text.len())?;
     let mut bytes = Bytes { text, at: 0 };
     let mut items = Items { out: Vec::new(), budget };
     let mut damaged = 0;
-    while let Some(next) = bytes.next(items.budget)? {
+    loop {
+        let at = bytes.at;
+        let Some(next) = bytes.next(items.budget)? else { break };
         let (code, r) = match next {
             Next::Letter(letter) => {
-                items.letter(letter)?;
+                items.known_letter(letter, at, &mut known)?;
                 continue;
             }
             Next::Mark(mark) => {
@@ -428,7 +498,13 @@ pub(crate) fn parse(text: &[u8], budget: &mut Budget) -> Result<(Vec<Item>, usiz
             code::PICTURE => Placed::parse(&r).map(Item::Picture),
             code::TABLE => match r.first() {
                 Some(0) => Some(Item::EndTable),
-                Some(1) => Cell::parse(&r).map(Item::Table),
+                Some(1) => {
+                    let table = Cell::parse(&r).map(Item::Table);
+                    if table.is_some() {
+                        items.space(&mut known)?;
+                    }
+                    table
+                }
                 Some(2) => Cell::parse(&r).map(Item::Cell),
                 _ => None,
             },
@@ -441,28 +517,52 @@ pub(crate) fn parse(text: &[u8], budget: &mut Budget) -> Result<(Vec<Item>, usiz
 }
 
 /// The bytes of a text, as WriteNow 4 has them.
-pub(crate) fn bytes(items: &[Item]) -> Vec<u8> {
-    let mut out = Vec::new();
+pub(crate) fn bytes(items: &[Item]) -> Coded {
+    let mut coded = Coded::default();
+    // The space that was said last, and how many paragraphs and tables there were.
+    let (mut space, mut number) = (Space::default(), 0);
     for item in items {
+        let ends = match item {
+            Item::Letters(letters) => letters.iter().filter(|&&letter| letter == b'\r').count(),
+            Item::Table(_) => 1,
+            Item::Space(said) => {
+                space = *said;
+                0
+            }
+            _ => 0,
+        };
+        if ends > 0 {
+            let space = std::mem::take(&mut space);
+            if space != Space::default() {
+                coded.spaces.push((number, space));
+            }
+            number += ends;
+        }
+        let out = &mut coded.bytes;
         match item {
-            Item::Letters(letters) => escaped(letters, &mut out),
+            Item::Space(_) => {}
+            Item::Other { shown, character } => {
+                coded.others.push((out.len(), *character));
+                escaped(&[*shown], out);
+            }
+            Item::Letters(letters) => escaped(letters, out),
             Item::SoftHyphen => out.push(code::SOFT_HYPHEN),
             Item::Note => out.push(code::NOTE),
             Item::Header => out.push(code::HEADER),
             Item::Footer => out.push(code::FOOTER),
-            Item::Look(look) => record(code::LOOK, &look.bytes(), &mut out),
-            Item::Ruler(ruler) => record(code::RULER, &ruler.bytes(), &mut out),
-            Item::Field(what) => record(code::FIELD, &[*what], &mut out),
-            Item::Leader(letter) => record(code::LEADER, &[*letter], &mut out),
-            Item::Picture(placed) => record(code::PICTURE, &placed.bytes(), &mut out),
-            Item::Table(cell) => record(code::TABLE, &cell.bytes(1), &mut out),
-            Item::Cell(cell) => record(code::TABLE, &cell.bytes(2), &mut out),
-            Item::EndTable => record(code::TABLE, &[0], &mut out),
+            Item::Look(look) => record(code::LOOK, &look.bytes(), out),
+            Item::Ruler(ruler) => record(code::RULER, &ruler.bytes(), out),
+            Item::Field(what) => record(code::FIELD, &[*what], out),
+            Item::Leader(letter) => record(code::LEADER, &[*letter], out),
+            Item::Picture(placed) => record(code::PICTURE, &placed.bytes(), out),
+            Item::Table(cell) => record(code::TABLE, &cell.bytes(1), out),
+            Item::Cell(cell) => record(code::TABLE, &cell.bytes(2), out),
+            Item::EndTable => record(code::TABLE, &[0], out),
             // What it was is not here.
             Item::Unknown(_) => {}
         }
     }
-    out
+    coded
 }
 
 fn escaped(bytes: &[u8], out: &mut Vec<u8>) {
@@ -508,8 +608,12 @@ mod tests {
             ..Ruler::default()
         };
         let cell = Cell { fill: 7, lines: [1, 0xf7, 3, 0xe1], place: [0, 233, 22, 467], state: 5 };
+        let space = |above| Item::Space(Space { above, below: 40, none_between: above > 99 });
         let all = [
-            Item::Letters(b"Alpha\t\xf0\xf7\xff\r".to_vec()),
+            Item::Letters(b"Alpha\t\xf0\xf7\xff\rA ".to_vec()),
+            Item::Other { shown: b'?', character: 'ł' },
+            space(120),
+            Item::Letters(b"\r".to_vec()),
             Item::Look(look),
             Item::SoftHyphen,
             Item::Ruler(ruler),
@@ -519,18 +623,26 @@ mod tests {
             Item::Field(3),
             Item::Leader(0xfa),
             Item::Picture(Placed { shown: [-50, 10, 0, 70], ..Placed::whole(3, [60, 100]) }),
+            space(20),
             Item::Table(cell),
             Item::Cell(cell),
+            space(0),
             Item::Letters(b"\r".to_vec()),
             Item::EndTable,
         ];
         let mut budget = Budget::new(&Limits::default());
-        assert_eq!(parse(&bytes(&all), &mut budget).unwrap(), (all.to_vec(), 0));
+        let Coded { bytes, others, spaces } = bytes(&all);
+        assert_eq!(others.len(), 1);
+        assert_eq!(spaces.iter().map(|space| space.0).collect::<Vec<_>>(), [1, 2, 3]);
+        let known = (others, spaces);
+        assert_eq!(parse(&bytes, Known::new(&known), &mut budget).unwrap(), (all.to_vec(), 0));
     }
 
     #[test]
     fn broken_records() {
-        let parse = |text: &[u8]| parse(text, &mut Budget::new(&Limits::default())).unwrap();
+        let nothing = Default::default();
+        let parse =
+            |text: &[u8]| parse(text, Known::new(&nothing), &mut Budget::new(&Limits::default())).unwrap();
         // One without an end, one that is too short, an end by itself, one that is not known.
         assert_eq!(parse(b"a\xff\0\0b"), (vec![Item::Letters(b"a".to_vec())], 1));
         assert_eq!(parse(b"a\xff\0\0\xf7b\xf7"), (vec![Item::Letters(b"ab".to_vec())], 2));

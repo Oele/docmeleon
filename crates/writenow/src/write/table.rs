@@ -232,7 +232,7 @@ impl<'a> Writer<'a> {
             let (look, _) = self.body.clone();
             let (ruler, _) = self.ruler_of(&ParaProps::default(), 0, look.size, self.frame);
             let look = Look { para_style: TABLE, ..look };
-            self.line(Vec::new(), &Ruler { style: TABLE, ..ruler }, &[], look)?;
+            self.line(Vec::new(), &Ruler { style: TABLE, ..ruler }, &[], look, Space::default())?;
         }
         self.after = after;
         self.frame = frame;
@@ -333,7 +333,7 @@ impl<'a> Writer<'a> {
                 }
             }
             ruler.tabs.truncate(60);
-            self.pieces(pieces, ruler, &[], mark)?;
+            self.pieces(pieces, ruler, &[], mark, Space::default())?;
             self.paragraph += 1;
         }
         Ok(())

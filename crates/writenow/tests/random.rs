@@ -1,6 +1,6 @@
 //! Random documents and damaged files. `DOCMELEON_SEEDS` says how many of each, `DOCMELEON_FROM` from which seed on.
 
-use docmeleon_core::{Error, How, Limits, Losses, What};
+use docmeleon_core::{Error, How, Limits, Loss, What};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 use docmeleon_writenow::{File, open, save};
@@ -11,11 +11,13 @@ fn seeds(count: u64) -> std::ops::Range<u64> {
     from..from + number("DOCMELEON_SEEDS").unwrap_or(count)
 }
 
-/// The letters of a document that WriteNow can have, without spaces and digits: those may come or go with a tab, a note or a
-/// field.
+/// The letters of a document, without spaces, digits and signs: those may come or go with a tab, a note or a field. A code that only
+/// a font can show is another without that font.
 fn letters(document: &Document) -> String {
     let mut out = String::new();
-    let mut add = |text: &str| out.extend(text.chars().filter(char::is_ascii_alphabetic));
+    let is_letter =
+        |c: char| c.is_ascii_alphabetic() || c > '\u{ff}' && !matches!(c, '\u{f000}'..='\u{f0ff}');
+    let mut add = |text: &str| out.extend(text.chars().filter(|&c| is_letter(c)));
     fn inlines(all: &[Inline], add: &mut dyn FnMut(&str)) {
         for inline in all {
             match &inline.kind {
@@ -65,8 +67,42 @@ fn is_high(line: &str) -> bool {
 }
 
 /// Headers can change within a page in WriteNow, and it is not known where a page ends. That is counted.
-fn only_marks(losses: &Losses) -> bool {
-    losses.iter().all(|loss| (loss.what, loss.how) == (What::Header, How::Approximated))
+fn is_mark(loss: &Loss) -> bool {
+    (loss.what, loss.how) == (What::Header, How::Approximated)
+}
+
+/// What the file has but WriteNow does not show is counted when it is written.
+fn is_shown_otherwise(loss: &Loss) -> bool {
+    loss.what == What::Character && loss.how != How::Dropped
+}
+
+/// A document without space between its paragraphs. It is counted, as WriteNow does not have it.
+fn without_space(document: &Document) -> Document {
+    fn plain(props: &mut ParaProps) {
+        (props.above, props.below, props.none_between_same) = (None, None, None);
+    }
+    fn blocks(all: &mut [Block]) {
+        for block in all {
+            match block {
+                Block::Paragraph(p) => plain(&mut p.props),
+                Block::Table(table) => {
+                    table.rows.iter_mut().flat_map(|row| &mut row.cells).for_each(|c| blocks(&mut c.blocks));
+                }
+            }
+        }
+    }
+    let mut out = document.clone();
+    out.styles.iter_mut().for_each(|style| plain(&mut style.paras));
+    for section in &mut out.sections {
+        blocks(&mut section.blocks);
+        for bands in [&mut section.headers, &mut section.footers] {
+            for band in [&mut bands.first, &mut bands.even, &mut bands.other].into_iter().flatten() {
+                blocks(band);
+            }
+        }
+    }
+    out.notes.iter_mut().for_each(|note| blocks(&mut note.blocks));
+    out
 }
 
 /// What WriteNow makes of a document comes back as it is, however often it is saved.
@@ -80,7 +116,7 @@ fn what_the_format_has_comes_back() {
         let first = document(&mut Random::new(seed), Has { nested_tables: true, notes });
         let (file, _) = save(&first, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
-        assert!(only_marks(&losses), "seed {seed}: {losses:?}");
+        assert!(losses.iter().all(is_mark), "seed {seed}: {losses:?}");
         if !notes {
             let (mut is, mut was) = (letters(&second), letters(&first));
             if has_joined(&first) {
@@ -89,10 +125,11 @@ fn what_the_format_has_comes_back() {
             }
             assert_eq!(is, was, "seed {seed}");
         }
-        let (again, losses) = save(&second, &limits).unwrap();
-        assert!(losses.is_empty(), "seed {seed}: {losses:?}");
+        let (_, losses) = save(&without_space(&second), &limits).unwrap();
+        assert!(losses.iter().all(|l| is_mark(l) || is_shown_otherwise(l)), "seed {seed}: {losses:?}");
+        let (again, _) = save(&second, &limits).unwrap();
         let (third, losses) = open(&again, &limits).unwrap();
-        assert!(only_marks(&losses), "seed {seed}: {losses:?}");
+        assert!(losses.iter().all(is_mark), "seed {seed}: {losses:?}");
         let (was, is) = (lines(&second), lines(&third));
         if was.iter().any(|line| is_high(line)) {
             continue;

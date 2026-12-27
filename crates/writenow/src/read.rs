@@ -15,7 +15,7 @@ use docmeleon_text::{
 };
 
 use crate::file::{File, Pages, Parts, Start, Style, Text, put_setup_bytes};
-use crate::items::{self, Item, Look, Placed, Ruler};
+use crate::items::{self, Item, Look, Placed, Ruler, Space};
 use crate::places::{self, Piece};
 use crate::style::{BODY, FOOTER, HEADER, NOTE};
 use shapes::Shapes;
@@ -119,6 +119,10 @@ impl Most {
                     looks.add(look, text.len());
                     letters += text.len();
                 }
+                Item::Other { .. } if !in_table => {
+                    looks.add(look, 1);
+                    letters += 1;
+                }
                 Item::Look(next) => look = Look { font: next.font, size: next.size, ..Look::default() },
                 Item::Ruler(next) => {
                     budget.memory(size_of::<Ruler>() + size_of_val(&next.tabs[..]))?;
@@ -202,6 +206,7 @@ struct Open {
     /// The number of its style, once there is something in it.
     style: Option<u8>,
     start: Start,
+    space: Space,
     /// What is between its tabs, for leaders.
     pieces: Vec<Piece>,
 }
@@ -486,6 +491,11 @@ impl Reader<'_> {
     fn item(&mut self, item: &Item, story: &mut Story, state: &mut State) -> Result<(), Error> {
         let kind = match item {
             Item::Letters(letters) => return self.letters(letters, story, state),
+            Item::Other { shown, character } => return self.other(*shown, *character, story, state),
+            Item::Space(space) => {
+                story.open.space = *space;
+                return Ok(());
+            }
             Item::SoftHyphen => return self.letter('\u{ad}', 0, story, state),
             Item::Look(look) => {
                 if usize::from(look.font) >= self.parts.fonts.len() {
@@ -559,6 +569,9 @@ impl Reader<'_> {
                     self.end_paragraph(story, state)?;
                 }
                 let start = std::mem::take(&mut story.open.start);
+                if std::mem::take(&mut story.open.space) != Space::default() {
+                    self.lose(What::Table, How::Approximated);
+                }
                 story.table = Some(OpenTable { ruler: state.ruler.clone(), start, cells: Vec::new() });
                 return Ok(());
             }
@@ -621,6 +634,18 @@ impl Reader<'_> {
         Ok(())
     }
 
+    /// A character that WriteNow does not have.
+    fn other(&mut self, shown: u8, c: char, story: &mut Story, state: &State) -> Result<(), Error> {
+        let number = self.shapes.font(state.look.font).number;
+        if c == '€' && mac_font::has_signs(number) {
+            // That byte is a sign of this font.
+            return self.letters(&[shown], story, state);
+        }
+        self.budget.memory(c.len_utf8())?;
+        let is_bold = state.look.style & 1 != 0;
+        self.letter(c, places::wide(shown, number, self.shapes.size(state.look.size), is_bold), story, state)
+    }
+
     /// Adds a letter so wide, in thousandths of a point.
     fn letter(&mut self, c: char, wide: i64, story: &mut Story, state: &State) -> Result<(), Error> {
         places::add(&mut story.open.pieces, wide);
@@ -665,7 +690,7 @@ impl Reader<'_> {
         let style = self.style_of(story, state);
         let open = std::mem::take(&mut story.open);
         let cell = story.table.as_ref().and_then(|table| table.cells.last()).map(|cell| cell.0);
-        let mut props = self.shapes.paras(&state.ruler, cell.is_some());
+        let mut props = self.shapes.paras(&state.ruler, &open.space, cell.is_some());
         if open.pieces.iter().any(|piece| piece.leader.is_some()) {
             self.budget.work(open.pieces.len().saturating_mul(state.ruler.tabs.len() + 1))?;
             let width = match &cell {

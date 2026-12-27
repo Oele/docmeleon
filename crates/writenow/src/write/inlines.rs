@@ -73,7 +73,7 @@ impl<'a> Writer<'a> {
                 InlineKind::Text(text) => {
                     self.budget.memory(text.len())?;
                     self.budget.work(text.len())?;
-                    self.text(text, look, out);
+                    self.text(text, look, out)?;
                 }
                 InlineKind::Tab => out.push(Piece::Tab(look)),
                 InlineKind::LineBreak => out.push(Piece::Line),
@@ -95,7 +95,7 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn text(&mut self, text: &str, look: Look, out: &mut Vec<Piece>) {
+    fn text(&mut self, text: &str, look: Look, out: &mut Vec<Piece>) -> Result<(), Error> {
         let font = self.font_number(look.font);
         if !mac_font::has_signs(font) {
             return self.letters(text, font, look, out);
@@ -105,36 +105,47 @@ impl<'a> Writer<'a> {
         for part in text.split_inclusive(is_sign) {
             let letters = part.trim_end_matches(is_sign);
             if letters.trim_matches(' ').is_empty() {
-                self.letters(part, font, look, out);
+                self.letters(part, font, look, out)?;
                 continue;
             }
             self.lose(What::Font, How::Replaced);
             let plain = Look { font: self.font(None), ..look };
-            self.letters(letters, mac_font::GENEVA, plain, out);
-            self.letters(&part[letters.len()..], font, look, out);
+            self.letters(letters, mac_font::GENEVA, plain, out)?;
+            self.letters(&part[letters.len()..], font, look, out)?;
         }
+        Ok(())
     }
 
-    fn letters(&mut self, text: &str, font: u16, look: Look, out: &mut Vec<Piece>) {
+    fn letters(&mut self, text: &str, font: u16, look: Look, out: &mut Vec<Piece>) -> Result<(), Error> {
         let mut bytes = Vec::with_capacity(text.len());
         for c in text.chars() {
-            if c == '\u{ad}' {
-                add(out, std::mem::take(&mut bytes), look);
-                out.push(Piece::Item(Item::SoftHyphen, look));
-                continue;
-            }
-            let (byte, how) = match mac_font::code(c, font) {
-                Code::Byte(byte) => (Some(byte), None),
-                Code::Nearly(byte) => (Some(byte), Some(How::Approximated)),
-                Code::Nothing => (None, Some(How::Dropped)),
-                Code::Unknown => (Some(b'?'), Some(How::Replaced)),
+            let item = match mac_font::code(c, font) {
+                _ if c == '\u{ad}' => Item::SoftHyphen,
+                Code::Byte(byte) => {
+                    bytes.push(byte);
+                    continue;
+                }
+                Code::Nothing if c.is_control() => {
+                    self.lose(What::Character, How::Dropped);
+                    continue;
+                }
+                Code::Nearly(EURO) => {
+                    self.lose(What::Character, How::Approximated);
+                    Item::Other { shown: EURO, character: c }
+                }
+                // It is known what it is, so WriteThen can show it. A letter that is nearly the same would hide that it is gone where
+                // the text was changed since.
+                _ => {
+                    self.lose(What::Character, How::Replaced);
+                    Item::Other { shown: b'?', character: c }
+                }
             };
-            bytes.extend(byte);
-            if let Some(how) = how {
-                self.lose(What::Character, how);
-            }
+            self.budget.memory(size_of::<Piece>())?;
+            add(out, std::mem::take(&mut bytes), look);
+            out.push(Piece::Item(item, look));
         }
         add(out, bytes, look);
+        Ok(())
     }
 
     fn note(&mut self, id: NoteId, look: Look, out: &mut Vec<Piece>) -> Result<(), Error> {

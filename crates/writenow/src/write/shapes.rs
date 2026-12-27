@@ -47,24 +47,20 @@ impl<'a> Writer<'a> {
         self.font_kinds.get(usize::from(at)).copied().unwrap_or(mac_font::GENEVA)
     }
 
-    /// A name in Mac OS Roman.
-    fn name(&mut self, name: &str) -> Vec<u8> {
-        let mut out = Vec::new();
-        for c in name.chars() {
-            match mac_font::code(c, mac_font::GENEVA) {
-                Code::Byte(byte) | Code::Nearly(byte) => out.push(byte),
-                Code::Nothing => {}
-                Code::Unknown => {
-                    out.push(b'?');
-                    self.lose_all(What::Character, How::Replaced);
-                }
-            }
-        }
-        if out.len() > 255 {
-            out.truncate(255);
+    /// A name that is not too long, and counts what WriteNow does not show of it.
+    fn name(&mut self, name: &str) -> String {
+        if name.chars().nth(255).is_some() {
             self.lose_all(What::Character, How::Dropped);
         }
-        out
+        let name: String = name.chars().take(255).collect();
+        for c in name.chars().filter(|&c| !c.is_ascii()) {
+            match mac_font::code(c, mac_font::GENEVA) {
+                Code::Byte(_) => {}
+                Code::Nearly(EURO) => self.lose_all(What::Character, How::Approximated),
+                _ => self.lose_all(What::Character, How::Replaced),
+            }
+        }
+        name
     }
 
     /// The place of a colour in the file's list, and whether it is there.
@@ -73,7 +69,7 @@ impl<'a> Writer<'a> {
         match at.or_else(|| (self.colors.len() < 256).then_some(self.colors.len())) {
             Some(at) => {
                 if at == self.colors.len() {
-                    self.colors.push(Color { rgb, name: Vec::new() });
+                    self.colors.push(Color { rgb, name: String::new() });
                 }
                 (at as u8, true)
             }
@@ -377,7 +373,7 @@ impl<'a> Writer<'a> {
         let mut defines = says_chars(&full.0);
         let mut takes = [0; 3];
         let mut paras = 0;
-        let mut ruler = None;
+        let (mut ruler, mut space) = (None, Space::default());
         if style.kind == StyleKind::Paragraph {
             let chain = std::iter::successors(Some(at), |&at| self.base(at)).take(256);
             let in_cell = chain.into_iter().any(|at| self.numbers[at] == TABLE);
@@ -385,6 +381,7 @@ impl<'a> Writer<'a> {
                 if in_cell { Frame { left: Length::ZERO, right: LINE, width: 0 } } else { self.frame };
             let props = full.1.over(&self.document.default_paras);
             ruler = Some(self.ruler_of(&props, 0, look.size, frame).0);
+            space = space_of(&props);
             takes = TAKES_ALL;
             defines = says::ALL_CHARS;
             (sets, paras) = match base {
@@ -414,8 +411,21 @@ impl<'a> Writer<'a> {
             look,
             takes,
             ruler,
+            space,
         }
     }
+}
+
+/// The space around a paragraph, as WriteThen has it.
+pub(super) fn space_of(props: &ParaProps) -> Space {
+    let twips = |length: Option<Length>| {
+        let twips = length.unwrap_or_default().in_units(Unit::TWIP);
+        twips.clamp(0, Space::MOST.into()) as u16
+    };
+    let [above, below] = [props.above, props.below].map(twips);
+    // Without any there is none to leave out.
+    let none_between = props.none_between_same == Some(true) && (above, below) != (0, 0);
+    Space { above, below, none_between }
 }
 
 /// Which of WriteNow's bits stand for what is said.

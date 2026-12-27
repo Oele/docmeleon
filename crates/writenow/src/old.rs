@@ -10,8 +10,9 @@ use docmeleon_packing::mac_font;
 
 use crate::file::{Color, Font, Pages, Parts, Setup, Start, Text, long, word};
 use crate::items::{
-    self, Alignment, Bytes, FIXED, Item, Items, Look, Next, Placed, Ruler, Tab, TabKind, code,
+    self, Alignment, Bytes, FIXED, Item, Items, Known, Look, Next, Placed, Ruler, Tab, TabKind, code,
 };
+use crate::records::{Block, Records};
 
 /// The two copies of the head, and how long each is. The blocks come after them.
 const HEADS: [usize; 2] = [0x008, 0x104];
@@ -87,6 +88,12 @@ fn block(data: &[u8], at: usize) -> Option<&[u8]> {
     data.get(at + 2..at + 2 + len)
 }
 
+/// All blocks of a file, one after the other. They do not say what they are.
+fn chain(data: &[u8]) -> impl Iterator<Item = Block<'_>> + Clone {
+    let read = |at: usize| Some((at, 0, block(data, at)?));
+    std::iter::successors(read(BLOCKS), move |&(at, _, content): &Block<'_>| read(at + 2 + content.len()))
+}
+
 fn pointed<'d>(data: &'d [u8], head: &[u8], at: usize) -> Option<&'d [u8]> {
     block(data, long(head, at)? as usize & 0xff_ffff)
 }
@@ -98,6 +105,7 @@ struct Reader<'d, 'b> {
     fonts: Vec<Font>,
     pictures: Vec<Cow<'d, [u8]>>,
     damaged: usize,
+    known: Records<'d>,
     /// How many more bytes of text there can be: texts do not overlap.
     left: usize,
 }
@@ -106,11 +114,13 @@ pub(crate) fn parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>
     let head = head(data).unwrap_or(&[]);
     let setup = setup(head);
     let list = |at: usize| pointed(data, head, at).unwrap_or(&[]).as_chunks::<6>().0;
+    let known = Records::find(chain(data), 0, budget)?;
     let mut reader = Reader {
         data,
         budget,
+        known,
         setup,
-        fonts: vec![Font { number: mac_font::GENEVA, name: b"Geneva".to_vec() }],
+        fonts: vec![Font { number: mac_font::GENEVA, name: "Geneva".to_owned() }],
         pictures: Vec::new(),
         damaged: 0,
         left: data.len(),
@@ -135,7 +145,7 @@ pub(crate) fn parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>
         bands,
         band_pages: band_pages.collect(),
         notes,
-        colors: vec![Color { rgb: Rgb::BLACK, name: Vec::new() }],
+        colors: vec![Color { rgb: Rgb::BLACK, name: String::new() }],
         styles: Vec::new(),
         record: Cow::Borrowed(
             pointed(data, head, at::PRINT_RECORD).map_or(&[], |record| &record[..record.len().min(120)]),
@@ -198,15 +208,19 @@ impl<'d> Reader<'d, '_> {
             }
             items.budget.memory(text.len() + size_of::<Text>())?;
             items.budget.work(text.len())?;
+            let beside = self.known.text(at, text, items.budget)?;
+            let mut known = Known::new(&beside);
             let mut bytes = Bytes { text, at: 0 };
-            while let Some(next) = bytes.next(items.budget)? {
+            loop {
+                let place = bytes.at;
+                let Some(next) = bytes.next(items.budget)? else { break };
                 match &next {
                     Next::Record(code::LOOK, r) => {
                         if let [high, low, size, style, ..] = r[..] {
                             let number = u16::from_be_bytes([high, low]);
                             let of = |fonts: &[Font]| fonts.iter().position(|font| font.number == number);
                             let font = of(&self.fonts).unwrap_or_else(|| {
-                                let name = mac_font::name(number).unwrap_or_default().as_bytes().to_vec();
+                                let name = mac_font::name(number).unwrap_or_default().to_owned();
                                 self.fonts.push(Font { number, name });
                                 self.fonts.len() - 1
                             });
@@ -239,7 +253,7 @@ impl<'d> Reader<'d, '_> {
                     items.put(Item::Look(look))?;
                 }
                 match next {
-                    Next::Letter(letter) => items.letter(letter)?,
+                    Next::Letter(letter) => items.known_letter(letter, place, &mut known)?,
                     Next::Mark(mark) => items.mark(mark)?,
                     Next::Record(LEADER, r) if !r.is_empty() => items.put(Item::Leader(r[0]))?,
                     Next::Record(code::FIELD, r) if !r.is_empty() => items.put(Item::Field(r[0]))?,

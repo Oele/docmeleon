@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Color, Error, Length, Rgb, Unit};
-use docmeleon_packing::{charset, mac_font};
+use docmeleon_packing::mac_font;
 use docmeleon_text::{
     CharProps, Document, LineSpacing, Own, ParaProps, Position, Strike, Style, StyleId, StyleKind, TabKind,
     TabStop, Underline,
@@ -11,7 +11,7 @@ use docmeleon_text::{
 
 use super::{KEY, Most, color};
 use crate::file::{self, Parts, says};
-use crate::items::{self, Alignment, Look, Ruler};
+use crate::items::{self, Alignment, Look, Ruler, Space};
 use crate::style::{STYLES, TABLE};
 
 /// The room between a cell's edge and its text, and how much less the text of a cell has than from line to line.
@@ -66,6 +66,16 @@ fn unsaid_paras() -> ParaProps {
         first_line: Some(Length::ZERO),
         line_spacing: Some(LineSpacing::default()),
         tabs: Some(Vec::new()),
+        ..said_space(&Space::default())
+    }
+}
+
+/// The space around a paragraph.
+pub(super) fn said_space(space: &Space) -> ParaProps {
+    ParaProps {
+        above: Some(Length::twips(space.above.into())),
+        below: Some(Length::twips(space.below.into())),
+        none_between_same: Some(space.none_between),
         ..ParaProps::default()
     }
 }
@@ -79,8 +89,10 @@ impl Shapes {
         budget: &mut Budget,
     ) -> Result<Shapes, Error> {
         let font = |font: &file::Font| {
-            let name = charset::mac_roman_text(&font.name);
-            let name = if name.is_empty() { mac_font::name(font.number).unwrap_or("Geneva") } else { &name };
+            let name = match &font.name[..] {
+                "" => mac_font::name(font.number).unwrap_or("Geneva"),
+                name => name,
+            };
             // One that Apple gave no number has letters.
             Font {
                 name: name.into(),
@@ -105,7 +117,7 @@ impl Shapes {
         };
         if parts.styles.iter().all(Option::is_none) {
             let CharProps { font, size, .. } = shapes.chars(&most.look);
-            let paras = shapes.paras(&most.ruler, false);
+            let paras = shapes.paras(&most.ruler, &Space::default(), false);
             document.default_chars = CharProps { font, size, ..CharProps::default() };
             document.default_paras = ParaProps { line_spacing: paras.line_spacing, ..ParaProps::default() };
             shapes.plain = (document.default_chars.clone(), document.default_paras.clone());
@@ -177,8 +189,8 @@ impl Shapes {
         }
     }
 
-    /// All that a ruler says, of text on the page or in a cell.
-    pub(super) fn paras(&self, ruler: &Ruler, in_cell: bool) -> ParaProps {
+    /// All that a ruler says, of text on the page or in a cell, and the space around it.
+    pub(super) fn paras(&self, ruler: &Ruler, space: &Space, in_cell: bool) -> ParaProps {
         use docmeleon_text::Alignment as Is;
         let across = |n: i64| Length::new(n, self.across);
         let origin = if in_cell { [Length::ZERO, Length::points(LINE)] } else { self.origin };
@@ -216,7 +228,7 @@ impl Shapes {
                 false => LineSpacing::AtLeast(spacing),
             }),
             tabs: Some(tabs),
-            ..ParaProps::default()
+            ..said_space(space)
         }
     }
 
@@ -261,19 +273,19 @@ impl Shapes {
         }
         if let Some(ruler) = &style.ruler {
             let in_cell = is_in_cells(number, all);
-            let full = self.paras(ruler, in_cell);
+            let full = self.paras(ruler, &style.space, in_cell);
             let base_is_in_cell = is_in_cells(style.base.into(), all);
-            paras = match base.and_then(|base| base.ruler.as_ref()) {
+            paras = match base.and_then(|base| Some((base.ruler.as_ref()?, &base.space))) {
                 None => full.beyond(&ParaProps::default(), &unsaid_paras()),
-                Some(base) => {
+                Some((base, space)) => {
                     let set = |bits: u16| style.sets.paras & bits == bits;
-                    let others = full.without(&self.paras(base, base_is_in_cell));
+                    let others = full.without(&self.paras(base, space, base_is_in_cell));
                     full.where_said(&said_paras(&full, set), &others)
                 }
             };
         }
         let name = match &style.name {
-            Some(name) => charset::mac_roman_text(name),
+            Some(name) => name.clone(),
             None => STYLES.get(number - 1).map(|&name| name.to_owned()).unwrap_or_default(),
         };
         Style {

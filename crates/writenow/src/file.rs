@@ -5,11 +5,14 @@
 //! WriteNow 4 has them. Nothing here fails on damage: it is left out and counted.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 use docmeleon_core::{Budget, Error, Limits, Rgb, What};
+use docmeleon_packing::charset;
 
-use crate::items::{self, Item, Look, Ruler};
+use crate::items::{self, Item, Known, Look, Ruler, Space};
 use crate::old;
+use crate::records::{Block, Coded, Records, Written};
 
 const SIGNATURE: &[u8] = b"WriteNow";
 /// Where the blocks start, and where the place of the root is.
@@ -51,6 +54,8 @@ mod kind {
     pub(super) const NOT_KNOWN_SETTINGS: u16 = 13;
     pub(super) const PICTURE: u16 = 14;
     pub(super) const PRINT_RECORD: u16 = 15;
+    /// "WT": what WriteThen leaves there.
+    pub(super) const WRITETHEN: u16 = 0x5754;
 }
 
 pub(crate) fn word(data: &[u8], at: usize) -> Option<u16> {
@@ -147,8 +152,8 @@ pub enum Pages {
 pub struct Font {
     /// Apple's number for it.
     pub number: u16,
-    /// Its name in Mac OS Roman.
-    pub name: Vec<u8>,
+    /// Its name, of at most 255 characters.
+    pub name: String,
 }
 
 /// A colour.
@@ -156,15 +161,15 @@ pub struct Font {
 pub struct Color {
     /// The colour itself.
     pub rgb: Rgb,
-    /// Its name in Mac OS Roman; the eight that every document has are without.
-    pub name: Vec<u8>,
+    /// Its name; the eight that every document has are without. Characters that Mac OS Roman does not have are lost here.
+    pub name: String,
 }
 
 /// A style.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Style {
-    /// Its name in Mac OS Roman, if the file has it: those of [`crate::STYLES`] go by their numbers, but for the last.
-    pub name: Option<Vec<u8>>,
+    /// Its name, if the file has it: those of [`crate::STYLES`] go by their numbers, but for the last.
+    pub name: Option<String>,
     /// The key that gives it: a digit or a capital letter, or 0xe0 and more for a function key. 0 for none.
     pub key: u8,
     /// The number of the style that it is based on; 0 for none.
@@ -181,6 +186,8 @@ pub struct Style {
     pub takes: [u8; 3],
     /// How its paragraphs stand; none for a style of characters.
     pub ruler: Option<Ruler>,
+    /// The space around its paragraphs, which WriteNow does not have.
+    pub space: Space,
 }
 
 /// What a style says something of.
@@ -350,42 +357,75 @@ fn root(data: &[u8]) -> Option<&[u8]> {
     block(data, long(data, ROOT_POINTER)?, kind::ROOT).filter(|root| root.len() >= SLOTS + 12)
 }
 
-/// The records of a table: the flags of each, and all bytes from where it starts.
-fn records(table: &[u8]) -> impl Iterator<Item = (u32, Option<&[u8]>)> {
+/// All blocks of a file, one after the other.
+fn chain(data: &[u8]) -> impl Iterator<Item = Block<'_>> + Clone {
+    let next = |&(at, _, content): &Block<'_>| read_block(data, at + HEAD + content.len());
+    std::iter::successors(read_block(data, CHAIN), next)
+}
+
+fn read_block(data: &[u8], at: usize) -> Option<Block<'_>> {
+    let len = long(data, at)? as usize;
+    Some((at, word(data, at + 12)?, data.get(at + HEAD..at.checked_add(len)?)?))
+}
+
+/// The records of a table: the flags of each, and where it starts.
+fn records(table: &[u8]) -> impl Iterator<Item = (u32, Option<usize>)> {
     let count = long(table, 0).unwrap_or(0) as usize;
     let entries = table.get(8..).unwrap_or(&[]).as_chunks::<8>().0;
     entries.iter().take(count).enumerate().map(|(i, entry)| {
         let [flags, offset] = [0, 4].map(|at| long(entry, at).unwrap_or(0));
         let at = (8 + 8 * i).checked_add(offset as usize);
-        (flags, at.and_then(|at| table.get(at..)).filter(|record| !record.is_empty()))
+        (flags, at.filter(|&at| at < table.len()))
     })
 }
 
-/// A Pascal string: a byte that says how long it is, and its letters.
-fn pascal(data: &[u8], at: usize) -> Option<Vec<u8>> {
-    let len = usize::from(*data.get(at)?);
-    Some(data.get(at + 1..at + 1 + len)?.to_vec())
+/// Where the letters of a name are, after a byte that says how many there are.
+fn pascal(data: &[u8], at: usize) -> Option<Range<usize>> {
+    let letters = at + 1..at + 1 + usize::from(*data.get(at)?);
+    data.get(letters.clone()).map(|_| letters)
+}
+
+/// Where the names in a table of fonts are.
+fn font_names(table: &[u8]) -> Vec<Option<Range<usize>>> {
+    records(table).map(|(_, at)| pascal(table, at? + 12)).collect()
+}
+
+/// The same for a table of styles.
+fn style_names(table: &[u8]) -> Vec<Option<Range<usize>>> {
+    let place = |(_, at): (u32, Option<usize>)| {
+        let at = at?;
+        let name = word(table, at + 0x1c).filter(|&name| name > 0)?;
+        pascal(table, at + usize::from(name))
+    };
+    // A style's number is a byte.
+    records(table).take(256).map(place).collect()
 }
 
 fn new_parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>, Error> {
     let root = root(data).unwrap_or(&[]);
     let mut damaged = 0;
-    let mut slot = |number: usize, kind: u16| -> &'d [u8] {
+    let mut slot = |number: usize, kind: u16| -> Block<'d> {
+        const NONE: Block<'_> = (0, 0, &[]);
         let entry = SLOTS + 12 * number;
         if long(root, entry).is_none_or(|flags| flags & flag::UNUSED != 0) {
-            return &[];
+            return NONE;
         }
-        let found = long(root, entry + 4).and_then(|at| block(data, at, kind));
+        let at = long(root, entry + 4);
+        let found = at.and_then(|at| Some((at as usize, kind, block(data, at, kind)?)));
         damaged += usize::from(found.is_none());
-        found.unwrap_or(&[])
+        found.unwrap_or(NONE)
     };
-    let main = slot(0, kind::INDEX);
-    let bands = slot(1, kind::INDEX);
-    let notes = slot(2, kind::INDEX);
-    let settings = slot(4, kind::SETTINGS);
+    let main = slot(0, kind::INDEX).2;
+    let bands = slot(1, kind::INDEX).2;
+    let notes = slot(2, kind::INDEX).2;
+    let settings = slot(4, kind::SETTINGS).2;
     let [colors, styles, fonts] =
         [(5, kind::COLORS), (6, kind::STYLES), (7, kind::FONTS)].map(|(number, kind)| slot(number, kind));
 
+    let mut known = Records::find(chain(data), kind::TEXT, budget)?;
+    let names_of_fonts = known.names(fonts, font_names);
+    let names_of_styles = known.names(styles, style_names);
+    let spaces_of_styles = known.styles(styles, style_names);
     // Texts do not overlap: together they are no longer than the file.
     let mut left = data.len();
     let mut texts = |index: &[u8]| -> Result<Vec<Text>, Error> {
@@ -400,7 +440,8 @@ fn new_parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>, Error
                 continue;
             };
             left -= bytes.len();
-            let (items, lost) = items::parse(bytes, budget)?;
+            let beside = known.text(at as usize, bytes, budget)?;
+            let (items, lost) = items::parse(bytes, Known::new(&beside), budget)?;
             damaged += lost;
             let start = match (flags & flag::PAGE != 0, flags & flag::COLUMN != 0) {
                 (_, true) => Start::Column,
@@ -426,28 +467,36 @@ fn new_parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>, Error
     let band_pages = attached.collect();
 
     let mut out_fonts = Vec::new();
-    for (_, record) in records(fonts) {
-        let font = record.and_then(|r| Some(Font { number: word(r, 0)?, name: pascal(r, 12)? }));
+    let fonts = fonts.2;
+    for ((_, at), name) in records(fonts).zip(names_of_fonts) {
+        let font = at.and_then(|at| Some(Font { number: word(fonts, at)?, name: name? }));
         damaged += usize::from(font.is_none());
         budget.memory(size_of::<Font>() + 256)?;
         // The numbers of the others stay.
         out_fonts.push(font.unwrap_or_default());
     }
     let mut out_colors = Vec::new();
-    for (_, record) in records(colors) {
-        let color = record.and_then(|r| {
-            let [red, green, blue] = [word(r, 0)?, word(r, 2)?, word(r, 4)?];
-            Some(Color { rgb: Rgb { red, green, blue }, name: pascal(r, 8).unwrap_or_default() })
+    let colors = colors.2;
+    for (_, at) in records(colors) {
+        let color = at.and_then(|at| {
+            let [red, green, blue] = [word(colors, at)?, word(colors, at + 2)?, word(colors, at + 4)?];
+            let name = pascal(colors, at + 8).and_then(|name| colors.get(name)).unwrap_or(&[]);
+            Some(Color { rgb: Rgb { red, green, blue }, name: charset::mac_roman_text(name) })
         });
         damaged += usize::from(color.is_none());
         budget.memory(size_of::<Color>() + 256)?;
         out_colors.push(color.unwrap_or_default());
     }
     let mut out_styles = Vec::new();
+    let styles = styles.2;
+    let mut spaces = spaces_of_styles.into_iter().peekable();
     // The first two entries are the same style; a style's number is a byte.
-    for (flags, record) in records(styles).skip(1).take(255) {
+    for (number, ((flags, at), name)) in records(styles).zip(names_of_styles).enumerate().skip(1) {
         let is_used = flags & flag::UNUSED == 0;
-        let style = record.filter(|_| is_used).and_then(style);
+        while spaces.next_if(|space| space.0 < number).is_some() {}
+        let space = spaces.next_if(|space| space.0 == number).map_or(Space::default(), |space| space.1);
+        let record = at.filter(|_| is_used).and_then(|at| styles.get(at..));
+        let style = record.and_then(|record| style(record, name, space));
         damaged += usize::from(is_used && style.is_none());
         budget.memory(size_of::<Option<Style>>() + 256)?;
         out_styles.push(style);
@@ -480,9 +529,12 @@ fn new_parts<'d>(data: &'d [u8], budget: &mut Budget) -> Result<Parts<'d>, Error
     })
 }
 
-fn style(record: &[u8]) -> Option<Style> {
-    let [name, chars, paras] =
+fn style(record: &[u8], name: Option<String>, space: Space) -> Option<Style> {
+    let [name_at, chars, paras] =
         [word(record, 0x1c)?, word(record, 0x1e)?, word(record, 0x20)?].map(usize::from);
+    if name_at > 0 && name.is_none() {
+        return None;
+    }
     let fields = record.get(chars..chars.checked_add(16)?)?;
     let look = Look::parse(&[&fields[..10], &[0; 4]].concat())?;
     let ruler = match paras {
@@ -495,7 +547,7 @@ fn style(record: &[u8]) -> Option<Style> {
     let says =
         |chars: usize, paras: usize| Some(Says { chars: long(record, chars)?, paras: word(record, paras)? });
     Some(Style {
-        name: if name == 0 { None } else { Some(pascal(record, name)?) },
+        name,
         key: record[1],
         base: record[2],
         next: record[3],
@@ -504,6 +556,7 @@ fn style(record: &[u8]) -> Option<Style> {
         look,
         takes: [fields[10], fields[11], fields[12]],
         ruler,
+        space,
     })
 }
 
@@ -561,9 +614,16 @@ fn setup(root: &[u8]) -> Setup {
 /// The place and the length of a block.
 type At = [u32; 2];
 
-struct Out(Vec<u8>);
+struct Out(Vec<u8>, Written);
 
 impl Out {
+    /// A block of which the bytes do not tell all.
+    fn coded(&mut self, kind: u16, coded: Coded) -> Result<At, Error> {
+        let at = self.block(kind, &coded.bytes)?;
+        self.1.note(at[0], coded);
+        Ok(at)
+    }
+
     fn block(&mut self, kind: u16, content: &[u8]) -> Result<At, Error> {
         let too_long = Error::DoesNotFit(What::Unknown);
         let at = u32::try_from(self.0.len()).map_err(|_| too_long)?;
@@ -582,11 +642,11 @@ fn entry(flags: u32, [at, len]: At) -> Vec<u8> {
 }
 
 fn put_parts(parts: &Parts<'_>) -> Result<Vec<u8>, Error> {
-    let mut out = Out([SIGNATURE, &[0, 2, 0, 1], &[0; CHAIN - 12]].concat());
+    let mut out = Out([SIGNATURE, &[0, 2, 0, 1], &[0; CHAIN - 12]].concat(), Written::default());
     let mut put = |texts: &[Text]| -> Result<Vec<(Vec<u8>, At)>, Error> {
         let mut entries = Vec::new();
         for text in texts {
-            let at = out.block(kind::TEXT, &items::bytes(&text.items))?;
+            let at = out.coded(kind::TEXT, items::bytes(&text.items))?;
             let has = |is: fn(&Item) -> bool, bit: u32| if text.items.iter().any(is) { bit } else { 0 };
             let flags = flag::USED
                 | has(|item| matches!(item, Item::Look(_)), flag::CHAR_RECORDS)
@@ -661,9 +721,9 @@ fn put_parts(parts: &Parts<'_>) -> Result<Vec<u8>, Error> {
     let settings = out.block(kind::SETTINGS, &settings)?;
     let colors = parts.colors.iter().map(|Color { rgb, name }| {
         let rgb = [rgb.red, rgb.green, rgb.blue, 0].map(u16::to_be_bytes).concat();
-        (0x0300_0000, [rgb, put_name(name)].concat())
+        (0x0300_0000, Coded::from([rgb, Coded::name(name).bytes].concat()))
     });
-    let colors = out.block(kind::COLORS, &table(colors.collect()))?;
+    let colors = out.block(kind::COLORS, &table(colors.collect()).bytes)?;
     let new;
     let styles = if parts.styles.is_empty() {
         new = crate::style::of_new_document();
@@ -671,17 +731,25 @@ fn put_parts(parts: &Parts<'_>) -> Result<Vec<u8>, Error> {
     } else {
         &parts.styles
     };
+    let spaces = styles.iter().enumerate().flat_map(|(i, style)| Some((i + 1, style.as_ref()?.space)));
     let mut styles: Vec<_> =
         styles.iter().enumerate().map(|(i, style)| put_style(i + 1, style.as_ref())).collect();
     // The number 0 is the first style too.
     styles.insert(0, styles[0].clone());
-    let styles = out.block(kind::STYLES, &table(styles))?;
-    let fonts = parts
-        .fonts
-        .iter()
-        .map(|Font { number, name }| (0, [&number.to_be_bytes()[..], &[0; 10], &put_name(name)].concat()));
-    let fonts = out.block(kind::FONTS, &table(fonts.collect()))?;
+    let mut sheet = table(styles);
+    let spaces = spaces.filter(|space| space.1 != Space::default());
+    sheet.spaces = spaces.collect();
+    let styles = out.coded(kind::STYLES, sheet)?;
+    let fonts = parts.fonts.iter().map(|Font { number, name }| {
+        let mut record = Coded::from([&number.to_be_bytes()[..], &[0; 10]].concat());
+        record.append(Coded::name(name));
+        (0, record)
+    });
+    let fonts = out.coded(kind::FONTS, table(fonts.collect()))?;
     let not_known = out.block(kind::NOT_KNOWN, &[0; 8])?;
+    for record in out.1.records(usize::MAX) {
+        out.block(kind::WRITETHEN, &record)?;
+    }
 
     let mut root = entry(flag::USED, [0; 2]);
     root.extend([0; 8]);
@@ -776,14 +844,9 @@ fn put_setup(setup: &Setup, first_text: u32, end: u32, root: &mut [u8]) {
     put(0x1d6, &long((end / 0x8000).saturating_add(1).saturating_mul(0x8000)));
 }
 
-fn put_name(name: &[u8]) -> Vec<u8> {
-    let name = &name[..name.len().min(255)];
-    [&[name.len() as u8], name].concat()
-}
-
 /// The flags and the record of a style.
-fn put_style(number: usize, style: Option<&Style>) -> (u32, Vec<u8>) {
-    let Some(style) = style else { return (flag::UNUSED, Vec::new()) };
+fn put_style(number: usize, style: Option<&Style>) -> (u32, Coded) {
+    let Some(style) = style else { return (flag::UNUSED, Coded::default()) };
     let is_own = number <= crate::STYLES.len();
     let is_table = number == crate::STYLES.len();
     let (flags, not_known) = match (is_table, is_own) {
@@ -796,19 +859,22 @@ fn put_style(number: usize, style: Option<&Style>) -> (u32, Vec<u8>) {
         (None, true) => 0x10,
         (None, false) => 0x20,
     };
-    let mut out = vec![what, style.key, style.base, style.next, not_known, 0, 0, 0, 0, 0, 0, 0];
+    let mut coded = Coded::default();
+    let out = &mut coded.bytes;
+    out.extend([what, style.key, style.base, style.next, not_known, 0, 0, 0, 0, 0, 0, 0]);
     out.extend([style.sets.chars, style.defines.chars].map(u32::to_be_bytes).concat());
     out.extend([style.sets.paras, style.defines.paras, 0, 0].map(u16::to_be_bytes).concat());
-    let name = style.name.as_deref().map(put_name).unwrap_or_default();
+    let name = style.name.as_deref().map(Coded::name).unwrap_or_default();
     let mut chars = style.look.bytes()[..10].to_vec();
     chars.extend(style.takes);
     chars.extend([0; 3]);
     const NAME: usize = 0x24;
-    let chars_at = NAME + name.len().next_multiple_of(4);
+    let chars_at = NAME + name.bytes.len().next_multiple_of(4);
     let paras_at = if style.ruler.is_some() { chars_at + chars.len() } else { 0 };
-    let name_at = if name.is_empty() { 0 } else { NAME };
+    let name_at = if name.bytes.is_empty() { 0 } else { NAME };
     out.extend([name_at, chars_at, paras_at, 0].map(|at| (at as u16).to_be_bytes()).concat());
-    out.extend(name);
+    coded.append(name);
+    let out = &mut coded.bytes;
     out.resize(chars_at, 0);
     out.extend(chars);
     if let Some(ruler) = &style.ruler {
@@ -816,24 +882,24 @@ fn put_style(number: usize, style: Option<&Style>) -> (u32, Vec<u8>) {
         out.extend(((2 + fields.len()) as u16).to_be_bytes());
         out.extend(fields);
     }
-    (flags, out)
+    (flags, coded)
 }
 
 /// A table of records: how many there are, for each its flags and how far its record is from there, and the records, from a multiple of
 /// four on. One without a record leads to the end.
-fn table(records: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
+fn table(records: Vec<(u32, Coded)>) -> Coded {
     let index = 8 + 8 * records.len();
-    let mut out = [records.len() as u32, 0].map(u32::to_be_bytes).concat();
-    let end = records.iter().map(|record| record.1.len().next_multiple_of(4)).sum::<usize>();
+    let mut out = Coded::from([records.len() as u32, 0].map(u32::to_be_bytes).concat());
+    let end = records.iter().map(|record| record.1.bytes.len().next_multiple_of(4)).sum::<usize>();
     let mut at = index;
     for (i, (flags, record)) in records.iter().enumerate() {
-        let to = if record.is_empty() { index + end } else { at };
-        out.extend([*flags, (to - (8 + 8 * i)) as u32].map(u32::to_be_bytes).concat());
-        at += record.len().next_multiple_of(4);
+        let to = if record.bytes.is_empty() { index + end } else { at };
+        out.bytes.extend([*flags, (to - (8 + 8 * i)) as u32].map(u32::to_be_bytes).concat());
+        at += record.bytes.len().next_multiple_of(4);
     }
     for (_, record) in records {
-        out.extend(&record);
-        out.resize(out.len().next_multiple_of(4), 0);
+        out.append(record);
+        out.bytes.resize(out.bytes.len().next_multiple_of(4), 0);
     }
     out
 }

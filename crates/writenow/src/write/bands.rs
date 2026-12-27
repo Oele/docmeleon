@@ -132,7 +132,7 @@ impl<'a> Writer<'a> {
             Some(blocks) => self.blocks(blocks)?,
             None => {
                 for _ in 0..lines {
-                    self.line(Vec::new(), &ruler, &[], look)?;
+                    self.line(Vec::new(), &ruler, &[], look, Space::default())?;
                 }
             }
         }

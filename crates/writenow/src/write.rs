@@ -18,9 +18,10 @@ use docmeleon_text::{
 };
 
 use crate::file::{self, Color, File, Font, Pages, Parts, Setup, Start, Text};
-use crate::items::{Item, Look, Ruler};
+use crate::items::{Item, Look, Ruler, Space};
 use crate::places;
 use crate::read::starts_table;
+use crate::records::EURO;
 use crate::style::{BODY, FOOTER, HEADER, NOTE, TABLE};
 use bands::Bands;
 use inlines::Piece;
@@ -42,7 +43,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         fonts: Vec::new(),
         font_places: HashMap::new(),
         font_kinds: Vec::new(),
-        colors: CLASSIC.map(|rgb| Color { rgb, name: Vec::new() }).into(),
+        colors: CLASSIC.map(|rgb| Color { rgb, name: String::new() }).into(),
         pictures: Vec::new(),
         picture_places: HashMap::new(),
         body: (Look::default(), Ruler::default()),
@@ -553,7 +554,7 @@ impl<'a> Writer<'a> {
 
     fn empty(&mut self) -> Result<(), Error> {
         let (look, ruler) = self.body.clone();
-        self.line(Vec::new(), &ruler, &[], look)
+        self.line(Vec::new(), &ruler, &[], look, Space::default())
     }
 
     fn paragraph(&mut self, p: &'a Paragraph) -> Result<(), Error> {
@@ -584,7 +585,7 @@ impl<'a> Writer<'a> {
         let size = pieces.iter().filter_map(Piece::size).chain([mark.size]).max().unwrap_or(12);
         let (mut ruler, leaders) = self.ruler_of(&props, tabs, size, self.frame);
         ruler.style = style;
-        self.pieces(pieces, ruler, &leaders, mark)?;
+        self.pieces(pieces, ruler, &leaders, mark, shapes::space_of(&props))?;
         self.paragraph += 1;
         for blocks in std::mem::take(&mut self.after) {
             self.blocks(blocks)?;
@@ -599,7 +600,10 @@ impl<'a> Writer<'a> {
         mut ruler: Ruler,
         leaders: &[Option<u8>],
         mark: Look,
+        space: Space,
     ) -> Result<(), Error> {
+        // What is parted has its space around all of it.
+        let mut left = space;
         let is_part = |piece: &Piece| matches!(piece, Piece::Line | Piece::Break(_));
         let mut line = Vec::new();
         let count = pieces.len();
@@ -614,7 +618,9 @@ impl<'a> Writer<'a> {
             if i > 0 || !is_break || is_after_break {
                 let after = line.iter().rev().find_map(Piece::look).unwrap_or(mark);
                 if !line.is_empty() || !is_break || is_after_break {
-                    self.line(std::mem::take(&mut line), &ruler, leaders, after)?;
+                    let space = Space { below: 0, ..left };
+                    left.above = 0;
+                    self.line(std::mem::take(&mut line), &ruler, leaders, after, space)?;
                 }
                 if i + 1 < count || !is_break {
                     self.lose(What::ParagraphFormat, How::Approximated);
@@ -625,7 +631,7 @@ impl<'a> Writer<'a> {
                 self.out.start = self.start_of(kind);
             }
         }
-        self.line(line, &ruler, leaders, mark)
+        self.line(line, &ruler, leaders, mark, left)
     }
 
     /// Writes a paragraph of WriteNow, whose end looks like this.
@@ -635,6 +641,7 @@ impl<'a> Writer<'a> {
         ruler: &Ruler,
         leaders: &[Option<u8>],
         mark: Look,
+        space: Space,
     ) -> Result<(), Error> {
         self.begin()?;
         let mut size = mark.size;
@@ -649,6 +656,11 @@ impl<'a> Writer<'a> {
                     let widths =
                         letters.iter().map(|&byte| places::wide(byte, font, look.size, look.style & 1 != 0));
                     places::add(&mut parts, widths.sum());
+                }
+                Piece::Item(Item::Other { shown, .. }, look) => {
+                    let font = self.font_number(look.font);
+                    let wide = places::wide(*shown, font, look.size, look.style & 1 != 0);
+                    places::add(&mut parts, wide);
                 }
                 Piece::Tab(_) => places::add_tab(&mut parts, None),
                 Piece::Picture { placed, .. } => {
@@ -713,6 +725,10 @@ impl<'a> Writer<'a> {
                 }
                 Piece::Item(item, look) => {
                     self.out.look(look);
+                    if let Item::Other { shown, .. } = item {
+                        let font = self.font_number(look.font);
+                        at += places::wide(shown, font, look.size, look.style & 1 != 0);
+                    }
                     self.out.item(item);
                 }
                 Piece::Picture { placed, look } => {
@@ -725,6 +741,9 @@ impl<'a> Writer<'a> {
             }
         }
         self.out.look(mark);
+        if (space.above, space.below) != (0, 0) {
+            self.out.item(Item::Space(space));
+        }
         self.out.letter(b'\r');
         self.out.higher(high * (at / wide + i64::from(at % wide > 0 || at == 0)));
         self.out.after_table = false;
