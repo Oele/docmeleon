@@ -113,8 +113,7 @@ impl<'a> Writer<'a> {
                 0
             }
         };
-        // Here only kinds below 16 have a place.
-        let kind = number_of_kind(own.kind).filter(|&kind| kind < 16);
+        let kind = number_of_kind(own.kind);
         if kind.is_none() || own.start > 0x3fff {
             lose(self);
         }
@@ -140,7 +139,9 @@ impl<'a> Writer<'a> {
         put(14, &360_u16.to_le_bytes());
         put(52, &end.to_le_bytes());
         // Endnotes stand at the end of the document.
-        put(54, &(3 | foot_kind << 2 | end_kind << 6).to_le_bytes());
+        put(54, &[3]);
+        put(492, &foot_kind.to_le_bytes());
+        put(494, &end_kind.to_le_bytes());
         out
     }
 }

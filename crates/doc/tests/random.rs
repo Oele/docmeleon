@@ -106,13 +106,6 @@ fn fit(document: &mut Document) {
         document.endnotes.again = NumbersAgain::Never;
     }
     for numbers in [&mut document.footnotes, &mut document.endnotes] {
-        // These have numbers above 15, for which a file of Word 2000 has no place.
-        if matches!(
-            numbers.kind,
-            NumberKind::TwoDigits | NumberKind::Circled | NumberKind::Dashes | NumberKind::None
-        ) {
-            numbers.kind = NumberKind::Decimal;
-        }
         numbers.start = numbers.start.clamp(1, 1000);
     }
     // Numbers in words are in English, as the file does not say in which language it counts.

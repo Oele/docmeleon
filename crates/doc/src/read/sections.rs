@@ -51,15 +51,14 @@ impl Reader<'_> {
         // Words are parted where the document says so, but for paragraphs that do not want it.
         document.default_paras.hyphenation = Some(bits & 1 << 12 != 0);
         if records.fib.version < WORD_2002 {
-            let kinds = word(bytes, 54).unwrap_or(0);
-            let numbers = |bits: u16, kind: u16, usual: NoteNumbers| NoteNumbers {
-                kind: number_kind(kind).unwrap_or(usual.kind),
+            let numbers = |bits: u16, kind: usize, usual: NoteNumbers| NoteNumbers {
+                kind: word(bytes, kind).and_then(number_kind).unwrap_or(usual.kind),
                 start: u32::from(bits >> 2).max(1),
                 again: again(bits & 3),
             };
             if let (Some(foot), Some(end)) = (word(bytes, 2), word(bytes, 52)) {
-                document.footnotes = numbers(foot, kinds >> 2 & 15, document.footnotes);
-                document.endnotes = numbers(end, kinds >> 6 & 15, document.endnotes);
+                document.footnotes = numbers(foot, 492, document.footnotes);
+                document.endnotes = numbers(end, 494, document.endnotes);
             }
         }
     }

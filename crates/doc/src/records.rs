@@ -382,11 +382,14 @@ impl<'a> Records<'a> {
             // One that is not there says nothing.
             let len = usize::from(word(&self.main, at).filter(|&len| len < 0x8000).unwrap_or(0));
             let said = if len == 0 { 0..0 } else { at + 2..(at + 2 + len).min(self.main.len()) };
-            if chars.start >= chars.end {
+            if chars.start > chars.end {
                 self.is_damaged = true;
                 break;
             }
-            self.sections.push(SectionOf { chars, said });
+            // One without a text is of no use, and there are files that have it.
+            if chars.start < chars.end {
+                self.sections.push(SectionOf { chars, said });
+            }
         }
         Ok(())
     }
