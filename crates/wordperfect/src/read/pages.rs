@@ -20,6 +20,33 @@ pub(super) struct Band {
     pub(super) pages: u8,
     pub(super) height: i32,
     pub(super) blocks: Rc<Vec<Block>>,
+    /// About how much memory a copy takes.
+    pub(super) weight: usize,
+}
+
+impl Band {
+    pub(super) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
+        Band { pages, height, weight: weight(&blocks), blocks: Rc::new(blocks) }
+    }
+}
+
+/// About how much memory blocks take.
+fn weight(blocks: &[Block]) -> usize {
+    let of_inline = |inline: &Inline| match &inline.kind {
+        InlineKind::Text(text) => size_of::<Inline>() + text.len(),
+        _ => size_of::<Inline>(),
+    };
+    let of_cell = |cell: &Cell| size_of::<Cell>() + weight(&cell.blocks);
+    let of_block = |block: &Block| match block {
+        Block::Paragraph(p) => {
+            let tabs = p.props.tabs.as_ref().map_or(0, |tabs| tabs.len() * size_of::<TabStop>());
+            tabs + p.inlines.iter().map(of_inline).sum::<usize>()
+        }
+        Block::Table(table) => {
+            table.rows.iter().map(|row| size_of::<Row>() + row.cells.iter().map(of_cell).sum::<usize>()).sum()
+        }
+    };
+    blocks.iter().map(|block| size_of::<Block>() + of_block(block)).sum()
 }
 
 impl PartialEq for Band {
@@ -187,7 +214,7 @@ impl Pages {
         blocks: &mut Vec<Block>,
         budget: &mut Budget,
     ) -> Result<(), Error> {
-        budget.memory(size_of::<(Head, Vec<Block>)>())?;
+        budget.memory(size_of::<(Head, Section)>())?;
         let is_new = !blocks.is_empty();
         let start = if is_new || start != SectionStart::Continuous { start } else { self.now.start };
         let head = Head { start, layout, first: None, first_page: None };
@@ -243,7 +270,7 @@ impl Pages {
                 if i % 3 == 2 && !section.first_page_differs || *blocks == last[i] {
                     continue;
                 }
-                budget.memory(blocks.len() * size_of::<Block>())?;
+                budget.memory(blocks.len().max(1) * size_of::<Block>())?;
                 let bands = if i < 3 { &mut section.headers } else { &mut section.footers };
                 let place = [&mut bands.other, &mut bands.even, &mut bands.first];
                 let mut blocks = blocks.clone();
@@ -295,12 +322,7 @@ impl Layout {
     ) -> Result<Vec<Block>, Error> {
         let mut all = Vec::new();
         for band in self.shown(is_footer, is_even, kept_away) {
-            let inlines = |block: &Block| match block {
-                Block::Paragraph(p) => 1 + p.inlines.len(),
-                Block::Table(table) => 1 + 8 * table.rows.len(),
-            };
-            let count: usize = band.blocks.iter().map(inlines).sum();
-            budget.memory(count.saturating_mul(size_of::<Inline>()))?;
+            budget.memory(band.weight)?;
             all.extend(band.blocks.iter().cloned());
         }
         let number = match self.number {

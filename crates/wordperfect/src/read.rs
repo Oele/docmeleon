@@ -337,6 +337,7 @@ impl Reader<'_> {
         let mut lose = |what, how| losses.add(what, how, at);
         let default = &self.document.default_paras;
         let mut paragraph = story::paragraph(open, &story.state, &room, default, &mut lose);
+        self.budget.memory(paragraph.props.tabs.iter().flatten().count() * size_of::<TabStop>())?;
         paragraph.mark = self.dress(story).clone();
         paragraph.props.keep_with_next = is_kept.then_some(true);
         story.blocks.push(Block::Paragraph(paragraph));
@@ -370,6 +371,8 @@ impl Reader<'_> {
                 story.blocks = before;
                 let left = length(columns.edges[0][0] - self.main_edges()[0]);
                 let mut row = Row { cells, left, keep_together: columns.is_kept, ..Row::default() };
+                let missing = columns.edges.len().saturating_sub(row.cells.len());
+                self.budget.memory(size_of::<Row>() + missing * size_of::<(Cell, Block)>())?;
                 let widths = table::cell_widths(&columns.edges);
                 row.cells.extend(widths.skip(row.cells.len()).map(|width| Cell {
                     width: length(width),
@@ -786,8 +789,7 @@ impl Reader<'_> {
             Some(text) if pages != 0 => self.story(text, Kind::Other, None, depth)?,
             _ => Vec::new(),
         };
-        let band =
-            (!blocks.is_empty()).then(|| Band { pages, height: number(data, 8), blocks: Rc::new(blocks) });
+        let band = (!blocks.is_empty()).then(|| Band::new(pages, number(data, 8), blocks));
         self.pages.next.bands[usize::from(which)] = band;
         Ok(())
     }
@@ -872,7 +874,7 @@ impl Reader<'_> {
             return Ok(Some(known));
         }
         let Some(data) = self.parts.pictures.get(usize::from(number)) else { return Ok(None) };
-        self.budget.memory(crate::WPG_HEAD.len() + data.len())?;
+        self.budget.memory(size_of::<Picture>() + crate::WPG_HEAD.len() + data.len())?;
         // The file has it without the head that a file of its own has.
         let data: Arc<[u8]> = [&crate::WPG_HEAD[..], data].concat().into();
         let id = PictureId(u32::try_from(self.document.pictures.len()).unwrap_or(u32::MAX));
