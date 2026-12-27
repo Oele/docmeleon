@@ -341,11 +341,23 @@ impl Reader {
             End::Band { is_footer, pages } => {
                 let blocks = self.end_story()?;
                 let bands = if is_footer { &mut self.footers } else { &mut self.headers };
-                *match pages {
+                let band = match pages {
                     Pages::Other => &mut bands.other,
                     Pages::First => &mut bands.first,
                     Pages::Even => &mut bands.even,
-                } = Some(blocks);
+                };
+                // Some files have two of a kind. LibreOffice shows the first; here it is the first that has text.
+                let has_text = |blocks: &Vec<Block>| {
+                    blocks.iter().any(|block| match block {
+                        Block::Paragraph(p) => !p.inlines.is_empty(),
+                        Block::Table(_) => true,
+                    })
+                };
+                if !band.as_ref().is_some_and(has_text) {
+                    *band = Some(blocks);
+                } else if has_text(&blocks) {
+                    self.lose(What::Section, How::Dropped);
+                }
             }
             End::TextBox => {
                 let blocks = self.end_story()?;
@@ -389,7 +401,7 @@ impl Reader {
         let skipped = self.skip.min(text.len());
         self.skip -= skipped;
         let mut text = &text[skipped..];
-        // Some program has written `\\tab` here as a tab and the letters `ab`.
+        // Some program has written `\tab` here as a tab and the letters `ab`.
         if self.state.end == End::ListNumber && text.ends_with(b"\tab") {
             text = &text[..text.len() - 2];
         }
@@ -659,8 +671,11 @@ impl Reader {
         let is_text = matches!(dest, Dest::Text);
         // In a damaged file a group may begin as one thing and go on as another. It ends as what it began as.
         if matches!(self.state.end, End::Note(_) | End::Band { .. } | End::TextBox | End::Result) {
-            let is_story = name.starts_with("header") || name.starts_with("footer");
-            if is_story || matches!(name, "footnote" | "shptxt" | "dptxbxtext" | "moMath") {
+            let is_band = matches!(
+                name.strip_prefix("header").or_else(|| name.strip_prefix("footer")),
+                Some("" | "l" | "r" | "f")
+            );
+            if is_band || matches!(name, "footnote" | "shptxt" | "dptxbxtext" | "moMath") {
                 self.lose(What::Damage, How::Approximated);
                 return Ok(true);
             }

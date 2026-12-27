@@ -313,6 +313,19 @@ fn what_has_no_place_is_told() {
     assert_eq!(what, expected);
 }
 
+/// The specification does not say which counts: here the first that has text.
+#[test]
+fn two_headers_of_a_kind() {
+    for (first, second, is, lost_) in
+        [("", r"\pard b\par", "b¶", false), (r"\pard a\par", r"\par", "a¶", false), ("a", "b", "a¶", true)]
+    {
+        let rtf = format!(r"{{\rtf1{{\header {first}}}{{\header {second}}}c}}");
+        let (losses, document) = lost(rtf.as_bytes());
+        assert_eq!(document.sections[0].headers.other.as_deref().map(text).as_deref(), Some(is), "{rtf}");
+        assert_eq!(losses.contains(&(What::Section, How::Dropped)), lost_, "{rtf}");
+    }
+}
+
 /// A group that begins as one thing and goes on as another ends as what it began as.
 #[test]
 fn damaged_groups() {
@@ -332,6 +345,11 @@ fn damaged_groups() {
         assert_eq!((body(&document).as_str(), document.notes.len()), ("a†d¶e¶", 1), "{inside}");
         assert_eq!(text(&document.notes[0].blocks), note, "{inside}");
     }
+    // This is a word like others, in the result of a field that goes over sections.
+    let field = r"{\rtf1{\field{\*\fldinst TOC}{\fldrslt a\par\sect\headery500 b\par}}c}";
+    let (losses, document) = lost(field.as_bytes());
+    assert_eq!(losses, [(What::Field, How::Replaced)]);
+    assert_eq!(document.sections[1].page.header, Length::twips(500));
 }
 
 #[test]
