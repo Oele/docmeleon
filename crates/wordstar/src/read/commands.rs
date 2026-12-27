@@ -41,7 +41,8 @@ impl Reader {
         if byte(0) != b'.' {
             return None;
         }
-        if byte(1) == b'.' {
+        // Two dots are for a remark. With three a line of text goes on, whatever WordStar makes of it when it prints.
+        if byte(1) == b'.' && byte(2) != b'.' {
             return Some(*b"..");
         }
         let name = dots::name(byte(1), byte(2)).filter(|name| {
@@ -56,7 +57,10 @@ impl Reader {
                     | [b'T', b'B']
                     | [b'O', b'P']
             );
-            !(has_number && byte(3).is_ascii_alphabetic() && !matches!(byte(4), b'0'..=b'9' | b'.' | b' '))
+            name != b".."
+                && !(has_number
+                    && byte(3).is_ascii_alphabetic()
+                    && !matches!(byte(4), b'0'..=b'9' | b'.' | b' '))
         });
         if name.is_none() {
             // WordStar would not print it, but whoever wrote it may have meant text.

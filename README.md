@@ -15,6 +15,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | Word 2007 and later (.docx) | yes | yes | [about it](docs/docx.md) |
 | WordPerfect 5.0 and 5.1 | yes | version 5.1 | [about it](docs/wordperfect.md) |
+| WordStar 3 to 7 | yes | version 5.5 | [about it](docs/wordstar.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
 
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.

@@ -134,6 +134,7 @@ fn what_is_told() {
     assert_eq!(count(b"\x01narrow\x0e\x05\r\n", What::CharacterFormat, Dropped), 2);
     assert_eq!(count(b"\x0bword\x0b\r\n", What::Field, Dropped), 2);
     assert_eq!(count(b".zz what is this\r\n", What::Unknown, Approximated), 1);
+    assert_eq!(count(b"...and so on\r\n", What::Unknown, Approximated), 1);
     assert_eq!(count(b"over\rthis\r\n", What::ParagraphFormat, Approximated), 1);
     assert_eq!(count(b"a\x08b\r\n", What::Character, Approximated), 1);
     assert_eq!(count(&[&b"a"[..], &sequence(0x10, b"A.PIX")].concat(), What::Picture, Dropped), 1);

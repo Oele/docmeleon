@@ -169,9 +169,8 @@ fn looks_old(data: &[u8]) -> bool {
         at += 1;
     }
     // After the end there is at most the rest of a sector of the disk.
-    let rest = &data[text.len()..];
-    let has_more = rest.len() > SECTOR && rest.iter().any(|&byte| byte != END);
-    if has_more || soft + lines == 0 {
+    let rest = data[text.len()..].iter().filter(|&&byte| byte != END).count();
+    if rest > SECTOR || soft + lines == 0 {
         return false;
     }
     // Text in another set of characters has its strange letters in the middle of words, and other systems end lines in their way.

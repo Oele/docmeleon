@@ -548,6 +548,12 @@ impl Reader {
         };
         let (left, first) = match (alignment, open.has_more) {
             (Some(_), _) => (settings.left, Length::ZERO),
+            // Where no command says anything, the lines do.
+            (None, true) if !flow.is_main => {
+                let left = open.next.unwrap_or(Length::ZERO);
+                (left, open.first.unwrap_or(Length::ZERO) - left)
+            }
+            (None, false) if !flow.is_main => (open.first.unwrap_or(Length::ZERO), Length::ZERO),
             (None, has_more) => {
                 let next = open.next.filter(|_| has_more);
                 edges(settings.left, settings.first, open.first, next)

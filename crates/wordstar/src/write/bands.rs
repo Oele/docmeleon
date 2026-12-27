@@ -200,7 +200,8 @@ impl<'a> Writer<'a> {
         let mut all: Vec<Vec<u8>> = Vec::new();
         for block in blocks {
             self.budget.memory(size_of::<Out>())?;
-            let mut lines: Vec<(Vec<Piece>, Lay)> = Vec::new();
+            // The pieces of each line, and how its end looks if that is said.
+            let mut lines: Vec<(Vec<Piece>, Lay, Option<Look>)> = Vec::new();
             match block {
                 Block::Paragraph(p) => {
                     let props = self.paras(p);
@@ -223,12 +224,13 @@ impl<'a> Writer<'a> {
                     let mut line = Vec::new();
                     for piece in pieces {
                         if matches!(piece, Piece::Line) {
-                            lines.push((std::mem::take(&mut line), lay.clone()));
+                            lines.push((std::mem::take(&mut line), lay.clone(), None));
                         } else {
                             line.push(piece);
                         }
                     }
-                    lines.push((line, lay));
+                    let mark = self.look(&p.mark, None, p.style, false);
+                    lines.push((line, lay, Some(mark)));
                 }
                 Block::Table(table) => {
                     self.lose(What::Table, How::Approximated);
@@ -238,11 +240,11 @@ impl<'a> Writer<'a> {
                         let tabs = ends.iter().map(|&position| TabStop { position, ..TabStop::default() });
                         let props = ParaProps { tabs: Some(tabs.collect()), ..ParaProps::default() };
                         let lay = self.lay(&props, right, &pieces, Kind::Band);
-                        lines.push((pieces, lay));
+                        lines.push((pieces, lay, None));
                     }
                 }
             }
-            for (pieces, lay) in lines {
+            for (pieces, lay, mark) in lines {
                 if all.len() == MOST_LINES {
                     self.lose(What::Header, How::Dropped);
                     break;
@@ -250,7 +252,8 @@ impl<'a> Writer<'a> {
                 let mut inside = Out::new(Kind::Band);
                 inside.look = out.look.with(Look::first());
                 inside.has_set = out.has_set;
-                let mark = pieces.iter().rev().find_map(Piece::look).unwrap_or(inside.look);
+                let last = pieces.iter().rev().find_map(Piece::look).unwrap_or(inside.look);
+                let mark = mark.map_or(last, |mark| last.with(mark));
                 self.pieces(pieces, lay, mark, &mut inside)?;
                 all.push(inside.bytes);
             }
