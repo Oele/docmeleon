@@ -13,7 +13,7 @@ use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, R
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
     Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind, Own,
-    ParaProps, Paragraph, PictureKind, PlacedPicture, Section, SectionStart, Sides, Style, StyleId,
+    ParaProps, Paragraph, PictureKind, PlacedPicture, Position, Section, SectionStart, Sides, Style, StyleId,
     StyleKind,
 };
 
@@ -664,10 +664,21 @@ impl Writer<'_> {
         let props = self.paras_at(&p.props, style);
         self.paras(&props, Some(paras));
         self.kept_of_paragraph(&p.own, &props)?;
-        self.chars(&self.chars_at(&p.mark, None, style), Some(chars));
+        // If the mark is raised, that is said in a group around it, as Word does. Otherwise LibreOffice 26.2 forgets the
+        // indents of the next paragraph, if that begins with a raised character.
+        let mut mark = self.chars_at(&p.mark, None, style);
+        let is_raised = mark.position == Some(Position::Super) && end != EndWith::Note;
+        if is_raised {
+            mark.position = Some(Position::Normal);
+        }
+        self.chars(&mark, Some(chars));
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != NAME) {
             self.lose(What::Own, How::Dropped);
+        }
+        if is_raised {
+            self.out.open();
+            self.out.word("super");
         }
         match (end, tables) {
             (EndWith::Paragraph, _) => self.out.word("par"),
@@ -675,6 +686,9 @@ impl Writer<'_> {
             (EndWith::Cell, 1) => self.out.word("cell"),
             (EndWith::Cell, _) => self.out.word("nestcell"),
             (EndWith::Note, _) => return self.paid(),
+        }
+        if is_raised {
+            self.out.close();
         }
         self.out.line();
         self.paid()

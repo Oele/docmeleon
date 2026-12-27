@@ -68,6 +68,14 @@ fn the_default_font_for_east_asia() {
     has(&format!(r"{{\rtf1\deff0\stshfdbch0{fonts}a b}}"), &[], &[r"\stshfdbch"]);
 }
 
+/// LibreOffice forgets the indents of what follows if the paragraph itself says it.
+#[test]
+fn a_raised_mark_of_a_paragraph() {
+    let written = [r"{\super\par}", r"\pard\plain\li720\fs24{\plain\fs24\super 4}{\plain\fs24 a}\par"];
+    has(r"{\rtf1\pard\plain{\super\par}\pard\li720{\super 4}a\par}", &written, &[r"\super\par\pard"]);
+    has(r"{\rtf1\trowd\cellx900\pard\intbl{\super\cell}\row}", &[r"{\super\cell}"], &[]);
+}
+
 /// LibreOffice takes the width of double spaces from the font that the style names.
 #[test]
 fn a_style_that_names_the_default_font() {
