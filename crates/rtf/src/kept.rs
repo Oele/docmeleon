@@ -174,6 +174,9 @@ pub(crate) const FRAME: List = List {
 /// if the paragraph has another by now, this holds no longer.
 pub(crate) const SPACING: List = List { key: "spacing", single: &["sbauto", "saauto"], groups: &[] };
 
+/// No words are parted in this paragraph, in a document where the program does that by itself.
+pub(crate) const HYPHENS: List = List { key: "hyphens", single: &["hyphpar"], groups: &[] };
+
 /// The lines around a paragraph: an edge, and after it what is said of its line. The order matters here.
 pub(crate) const BORDERS: List = List {
     key: "borders",
@@ -263,6 +266,11 @@ impl Kept {
 
     pub(crate) fn has(&self, name: &str) -> bool {
         self.0.iter().any(|&(word, _)| word == name)
+    }
+
+    /// Whether the program parts words by itself.
+    pub(crate) fn has_hyphens(&self) -> bool {
+        self.iter().any(|(word, n)| word == "hyphauto" && n != Some(0))
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&'static str, Option<i32>)> {

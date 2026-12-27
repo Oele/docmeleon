@@ -10,6 +10,8 @@ use docmeleon_text::{
     Underline,
 };
 
+use crate::kept;
+
 use super::Reader;
 
 /// A font of the font table.
@@ -185,7 +187,7 @@ impl Reader {
         if let Some(entry) = self.entries.last_mut() {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
-            entry.own = self.state.para.own();
+            entry.own = self.state.para.own(true);
         }
         if self.entries.last().is_some_and(|entry| entry.is_other) {
             self.entries.pop();
@@ -241,7 +243,7 @@ impl Reader {
         let base_chars = self.document.default_chars.over(&plain_chars);
         let base_paras = self.document.default_paras.over(&plain_paras);
 
-        let entries = std::mem::take(&mut self.entries);
+        let mut entries = std::mem::take(&mut self.entries);
         self.budget.memory(entries.len() * (size_of::<Style>() + size_of::<Entry>() + 64))?;
         let key = |entry: &Entry, n: i32| (entry.kind == StyleKind::Character, n);
         let mut numbers = HashMap::new();
@@ -255,6 +257,9 @@ impl Reader {
             self.lose(What::Style, How::Approximated);
         }
 
+        if !self.options.has_hyphens() {
+            entries.iter_mut().for_each(|entry| entry.own.retain(|own| own.key != kept::HYPHENS.key));
+        }
         self.document.styles = entries
             .into_iter()
             .enumerate()

@@ -65,11 +65,17 @@ pub(super) struct Para {
     shading: Kept,
     /// The room above and below it is up to the program.
     auto: [bool; 2],
+    /// No words are parted, if the program does that.
+    has_whole_words: bool,
 }
 
 impl Para {
-    /// What it says that only RTF has.
-    pub(super) fn own(&self) -> Vec<Own> {
+    /// What it says that only RTF has, in a document where words are parted or not.
+    pub(super) fn own(&self, has_hyphens: bool) -> Vec<Own> {
+        let mut hyphens = Kept::default();
+        if has_hyphens && self.has_whole_words {
+            hyphens.push("hyphpar", Some(0));
+        }
         let mut spacing = Kept::default();
         for (word, length, is_auto) in
             [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
@@ -83,6 +89,7 @@ impl Para {
             (&self.borders.lines().colored(), &kept::BORDERS),
             (&self.shading.colored(), &kept::SHADING),
             (&spacing, &kept::SPACING),
+            (&hyphens, &kept::HYPHENS),
         ];
         all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
     }
@@ -326,6 +333,7 @@ impl Reader {
             "sa" => said.below = Some(length),
             "sbauto" => para.auto[0] = n == Some(1),
             "saauto" => para.auto[1] = n == Some(1),
+            "hyphpar" => para.has_whole_words = !on,
             "contextualspace" => said.none_between_same = Some(on),
             "sl" => (para.spacing, para.is_multiple) = (n, false),
             "slmult" => para.is_multiple = n == Some(1),

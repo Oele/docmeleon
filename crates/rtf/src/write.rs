@@ -521,7 +521,7 @@ impl Writer<'_> {
 
     /// What a paragraph or a style says that only RTF has, if it still fits how that stands now.
     fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps) -> Result<(), Error> {
-        for list in [&kept::FRAME, &kept::BORDERS, &kept::SHADING] {
+        for list in [&kept::FRAME, &kept::BORDERS, &kept::SHADING, &kept::HYPHENS] {
             let kept = self.kept_with(own, list)?.unwrap_or_default();
             self.kept(&kept);
         }

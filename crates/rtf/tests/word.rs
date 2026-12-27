@@ -42,6 +42,19 @@ fn options_for_the_layout() {
     has(r"{\rtf1\nofeaturethrottle1\nouicompat a}", &[r"\nouicompat"], &["throttle"]);
 }
 
+/// LibreOffice always writes both.
+#[test]
+fn words_that_are_not_parted() {
+    let styles = r"{\stylesheet{\s0\hyphpar0 Normal;}{\s1\hyphpar1 text;}}";
+    let text = r"\pard\plain\s0\hyphpar0 a\par\pard\plain\s1 b\par";
+    let written = again(&format!(r"{{\rtf1{styles}\hyphauto1{text}}}"));
+    assert_eq!(written.matches(r"\hyphpar0").count(), 2, "{written}");
+    // It means nothing in other documents.
+    for auto in ["", r"\hyphauto0"] {
+        has(&format!(r"{{\rtf1{styles}{auto}{text}}}"), &[], &["hyphpar"]);
+    }
+}
+
 /// The font of spaces that are wider is that of letters of East Asia.
 #[test]
 fn the_default_font_for_east_asia() {
