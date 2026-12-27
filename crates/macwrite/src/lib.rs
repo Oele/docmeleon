@@ -6,7 +6,6 @@
 //! documents of the time.
 
 mod file;
-mod fonts;
 mod place;
 mod read;
 mod record;

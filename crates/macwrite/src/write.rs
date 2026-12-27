@@ -11,7 +11,7 @@ mod table;
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as Where, Rgb, Unit, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, mac_font as fonts, print_record};
 use docmeleon_text::{
     Alignment as Along, Bands, Block, Break, Capitals, Cell, CharProps, Document, Field, FieldKind, Inline,
     InlineKind, LineSpacing, Lines, NoteId, NoteKind, Page, ParaProps, Paragraph, PictureKind, PlacedPicture,
@@ -21,10 +21,9 @@ use docmeleon_text::{
 use crate::file::{
     Alignment, Content, File, Icons, Item, Look, Parts, Picture, Place, Ruler, STYLE_BOLD, Text, Window,
 };
-use crate::fonts;
 use crate::place::{self, ROOM};
 use crate::read::{RECORD, starts};
-use crate::record::{self, ORIGIN, Paper};
+use crate::record::{ORIGIN, Paper};
 
 /// How long an item's text is at most, and how many looks it has: the length of the item is a word.
 const MOST_TEXT: usize = 30_000;

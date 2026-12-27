@@ -1,0 +1,96 @@
+//! The fonts of the classic Macintosh, to which Apple gave numbers.
+
+/// The first of those with a name is the one to write.
+const FONTS: [(u16, &str); 24] = [
+    (0, "Chicago"),
+    (3, "Geneva"),
+    // The font for documents: Geneva on every Macintosh of the time.
+    (1, "Geneva"),
+    (2, "New York"),
+    (4, "Monaco"),
+    (5, "Venice"),
+    (6, "London"),
+    (7, "Athens"),
+    (8, "San Francisco"),
+    (9, "Toronto"),
+    (11, "Cairo"),
+    (12, "Los Angeles"),
+    (13, "Zapf Dingbats"),
+    (14, "Bookman"),
+    (15, "N Helvetica Narrow"),
+    (16, "Palatino"),
+    (18, "Zapf Chancery"),
+    (20, "Times"),
+    (21, "Helvetica"),
+    (22, "Courier"),
+    (23, "Symbol"),
+    (24, "Taliesin"),
+    (33, "Avant Garde"),
+    (34, "New Century Schlbk"),
+];
+
+/// Fonts of today with the measures of one of those.
+const TODAY: [(&str, u16); 3] = [("Times New Roman", 20), ("Arial", 21), ("Courier New", 22)];
+
+/// The number of Chicago, in which menus were.
+pub const CHICAGO: u16 = 0;
+/// The number of Geneva, in which documents began.
+pub const GENEVA: u16 = 3;
+
+/// What Chicago shows for the codes from 0x11 on, with which manuals wrote what keys to press.
+pub const CHICAGO_SIGNS: [char; 4] = ['⌘', '✓', '◆', '\u{f8ff}'];
+
+/// Whether every code of a font is a sign of its own.
+pub fn has_signs(number: u16) -> bool {
+    matches!(number, 13 | 23)
+}
+
+/// Whether all letters of a font are as wide.
+pub fn is_monospaced(number: u16) -> bool {
+    matches!(number, 4 | 22)
+}
+
+/// The name of a font.
+pub fn name(number: u16) -> Option<&'static str> {
+    FONTS.iter().find(|font| font.0 == number).map(|font| font.1)
+}
+
+/// The number of a font, and whether it is the font itself and not one that looks like it.
+pub fn number(name: &str) -> Option<(u16, bool)> {
+    let own = FONTS.iter().find(|font| font.1.eq_ignore_ascii_case(name)).map(|font| (font.0, true));
+    own.or_else(|| TODAY.iter().find(|font| font.0.eq_ignore_ascii_case(name)).map(|font| (font.1, false)))
+}
+
+/// About how wide the letter of a byte of Mac OS Roman is, in thousandths of the size of the letters. No file says it, and a writer
+/// has to have an idea of where lines and pages end.
+pub fn rough_width(byte: u8, is_monospaced: bool, is_bold: bool) -> u32 {
+    let width = match byte {
+        _ if is_monospaced => 600,
+        // Spaces, one of which stays at the end of a line.
+        b' ' | 0xca => 330,
+        b'i' | b'l' | b'.' | b',' | b':' | b';' | b'\'' | b'|' | b'!' | b'f' | b't' | b'I' | b'/' | b'j'
+        | b'r' | b'(' | b')' | b'-' => 330,
+        b'm' | b'w' | b'M' | b'W' | b'%' | b'@' => 850,
+        b'A'..=b'Z' => 690,
+        0..0x20 => 0,
+        _ => 560,
+    };
+    width + if is_bold { 60 } else { 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_and_names() {
+        assert_eq!(
+            (name(1), name(3), name(20), name(999)),
+            (Some("Geneva"), Some("Geneva"), Some("Times"), None)
+        );
+        assert_eq!(
+            (number("geneva"), number("Arial"), number("Foo")),
+            (Some((3, true)), Some((21, false)), None)
+        );
+    }
+}

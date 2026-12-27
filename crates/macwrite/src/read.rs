@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, Unit, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, mac_font as fonts};
 use docmeleon_text::{
     Block, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing, Lines, Own, Page,
     ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Position, Section, Sides, TabKind,
@@ -14,7 +14,6 @@ use docmeleon_text::{
 use crate::file::{
     Alignment, Content, File, Item, Look, Parts, Picture as Placed, Place, Ruler, STYLE_BOLD, Text, Window,
 };
-use crate::fonts;
 use crate::place::{self, Put};
 use crate::record::{ORIGIN, Paper};
 

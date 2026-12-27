@@ -49,6 +49,7 @@ dependencies = [
 name = "docmeleon-packing"
 version = "0.0.0"
 dependencies = [
+ "docmeleon-core",
  "encoding_rs",
  "oem_cp",
 ]

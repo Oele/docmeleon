@@ -54,7 +54,7 @@ impl<'a> Writer<'a> {
                 return own.data.to_vec();
             }
         }
-        record::record(page.width, page.height, edges)
+        print_record::new(page.width, page.height, edges)
     }
 
     /// Writes a header or a footer, or for one that is not there an empty one. Gives its height too.
