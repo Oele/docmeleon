@@ -95,6 +95,17 @@ fn looks_have_a_style_each() {
 }
 
 #[test]
+fn the_last_word_on_capitals_is_theirs() {
+    // LibreOffice has one property for both of these.
+    let said = |capitals| {
+        let props = CharProps { capitals: Some(capitals), ..CharProps::default() };
+        written(&document(vec![paragraph(ParaProps::default(), vec![looks(props, "a")])])).looks
+    };
+    assert!(said(Capitals::Small).contains("fo:text-transform=\"none\" fo:font-variant=\"small-caps\""));
+    assert!(said(Capitals::All).contains("fo:font-variant=\"normal\" fo:text-transform=\"uppercase\""));
+}
+
+#[test]
 fn styles_by_their_names() {
     let mut document = document(vec![plain("a")]);
     let style = |name: &str, kind, based_on| Style { name: name.into(), kind, based_on, ..Style::default() };
@@ -426,6 +437,37 @@ fn how_a_file_is_laid_out_goes_back_into_it() {
     assert_eq!(other.own.len(), 1);
     assert!(settings(&other).contains("config:name=\"TabOverMargin\" config:type=\"boolean\">false<"));
     assert!(written(&other).styles.contains("style:letter-kerning=\"true\""));
+}
+
+#[test]
+fn tab_stops_count_from_where_they_did() {
+    let tabs = vec![TabStop { position: Length::points(50), ..TabStop::default() }];
+    let style = Style { kind: StyleKind::Paragraph, name: "Tabbed".into(), ..Style::default() };
+    let style = Style { paras: ParaProps { tabs: Some(tabs), ..ParaProps::default() }, ..style };
+    let indented = ParaProps { left: Some(Length::points(20)), ..ParaProps::default() };
+    let mut paragraph = Paragraph { style: Some(StyleId(0)), props: indented, ..Paragraph::default() };
+    paragraph.inlines.push(Inline::text("a"));
+    let mut document = document(vec![Block::Paragraph(paragraph)]);
+    document.styles.push(style);
+    let from_edge = written(&document);
+    assert!(from_edge.styles.contains("style:position=\"50pt\""));
+    assert!(!from_edge.looks.contains("style:position"));
+
+    // The paragraph has to say them itself, or its margin would shift them.
+    let own = |data: &str| Own { format: "odt", key: "layout", data: data.as_bytes().into() };
+    document.own.push(own("TabsRelativeToIndent=true\n"));
+    let from_indent = written(&document);
+    assert!(from_indent.styles.contains("style:position=\"50pt\""));
+    assert!(from_indent.looks.contains("style:position=\"30pt\""));
+    let (file, _) = write(&document, &Limits::default()).unwrap();
+    assert!(part(&file, "settings.xml").contains("\"TabsRelativeToIndent\" config:type=\"boolean\">true<"));
+    let (again, _) = open(&file.to_bytes(), &Limits::default()).unwrap();
+    assert_eq!(again.own.len(), 1);
+    let Block::Paragraph(paragraph) = &again.sections[0].blocks[0] else { panic!() };
+    assert_eq!(
+        again.paras_at(&paragraph.props, paragraph.style).tabs.unwrap()[0].position,
+        Length::points(50)
+    );
 }
 
 #[test]

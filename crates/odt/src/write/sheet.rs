@@ -10,7 +10,6 @@ use docmeleon_text::{NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, Styl
 use super::props::{Said, chars, margins, paras};
 use super::tags::Tags;
 use super::{Of, Writer, raise_at};
-use crate::layout::Layout;
 use crate::read::number_name;
 
 /// How the names of automatic styles start, before their number.
@@ -114,6 +113,7 @@ impl Writer<'_> {
             left: (defaults.left.is_some() || left != Length::ZERO).then_some(left),
             right: (defaults.right.is_some() || right != Length::ZERO).then_some(right),
             tab_distance: document.default_tab,
+            tabs_from: if self.layout.has_tabs_from_indent { left } else { Length::ZERO },
             // Not all programs that read this know that nothing is said of these.
             paras: defaults.clone(),
             ..Said::default()
@@ -125,7 +125,7 @@ impl Writer<'_> {
         self.tell_fonts(&look);
         let mut said = Tags::default();
         chars(&mut said, &look, raise_at(&self.plain_chars), defaults.hyphenation);
-        if Layout::of(document).has_kerning {
+        if self.layout.has_kerning {
             said.say_first("style:letter-kerning", "true");
         }
         out.raw(&said.finish()).end().line();
@@ -268,8 +268,18 @@ impl Writer<'_> {
     /// What a paragraph has to say itself that says `own` and comes to `at`, where its style comes to `below`.
     pub(super) fn said(&mut self, own: &ParaProps, at: &ParaProps, below: &ParaProps) -> Said {
         let ((left, right), (left_below, right_below)) = (margins(at), margins(below));
+        let mut paras = own.clone();
+        let mut tabs_from = Length::ZERO;
+        if self.layout.has_tabs_from_indent {
+            tabs_from = left;
+            if left != left_below && paras.tabs.is_none() {
+                // Those of the style would come along with the margin.
+                paras.tabs = at.tabs.clone().filter(|tabs| !tabs.is_empty());
+            }
+        }
         let said = Said {
-            paras: own.clone(),
+            paras,
+            tabs_from,
             left: (own.left.is_some() || left != left_below).then_some(left),
             right: (own.right.is_some() || right != right_below).then_some(right),
             ..Said::default()

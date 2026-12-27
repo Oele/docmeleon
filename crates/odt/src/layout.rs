@@ -17,8 +17,12 @@ const KERNING: &str = "letter-kerning";
 /// The one setting that is no yes or no and matters.
 const PRINTER: &str = "PrinterIndependentLayout";
 
-/// Settings that go with the way in which this library writes tab stops and labels, whatever a document has of its own.
-const OURS: [(&str, bool); 2] = [("TabsRelativeToIndent", false), ("NoNumberingShowFollowBy", true)];
+/// Whether tab stops count from the paragraph's own margin, and not from the edge of the page's text. Those that all paragraphs have do so
+/// too, and that a document cannot say.
+const FROM_INDENT: &str = "TabsRelativeToIndent";
+
+/// A setting that goes with the way in which this library writes labels, whatever a document has of its own.
+const FOLLOW: &str = "NoNumberingShowFollowBy";
 
 /// The others, for documents that come from elsewhere. So other word processors do it: there is no more room between two paragraphs than
 /// they both ask for, a tab stop beyond the margin counts, and so on. Programs other than LibreOffice do not look at these.
@@ -41,6 +45,7 @@ const USUAL: [(&str, bool); 12] = [
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layout {
     pub(crate) has_kerning: bool,
+    pub(crate) has_tabs_from_indent: bool,
     /// The settings by their names, in the order of these.
     said: Vec<(String, String)>,
 }
@@ -48,16 +53,15 @@ pub(crate) struct Layout {
 impl Layout {
     fn usual() -> Layout {
         let said = USUAL.iter().map(|(name, is_so)| ((*name).to_owned(), is_so.to_string()));
-        let mut usual = Layout { has_kerning: false, said: said.collect() };
+        let mut usual = Layout { said: said.collect(), ..Layout::default() };
         usual.said.sort();
         usual
     }
 
     /// Takes a setting of a file, whose value comes next.
     pub(crate) fn take(&mut self, name: &str, kind: &str, xml: &mut Xml<Of>) {
-        let is_known = |(known, _): &(&str, bool)| *known == name;
         let is_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric());
-        if self.said.len() > 500 || name.len() > 100 || !is_name || OURS.iter().any(is_known) {
+        if self.said.len() > 500 || name.len() > 100 || !is_name || [FROM_INDENT, FOLLOW].contains(&name) {
             return;
         }
         let value = xml.text();
@@ -79,8 +83,10 @@ impl Layout {
         for (name, value) in &self.said {
             data.push_str(&format!("{name}={value}\n"));
         }
-        if self.has_kerning {
-            data.push_str(&format!("{KERNING}=true\n"));
+        for (name, is_so) in [(KERNING, self.has_kerning), (FROM_INDENT, self.has_tabs_from_indent)] {
+            if is_so {
+                data.push_str(&format!("{name}=true\n"));
+            }
         }
         document.own.push(Own { format: NAME, key: KEY, data: Arc::from(data.into_bytes()) });
     }
@@ -93,10 +99,10 @@ impl Layout {
         };
         let mut layout = Layout::default();
         for (name, value) in text.lines().filter_map(|line| line.split_once('=')) {
-            if name == KERNING {
-                layout.has_kerning = value == "true";
-            } else {
-                layout.said.push((name.to_owned(), value.to_owned()));
+            match name {
+                KERNING => layout.has_kerning = value == "true",
+                FROM_INDENT => layout.has_tabs_from_indent = value == "true",
+                _ => layout.said.push((name.to_owned(), value.to_owned())),
             }
         }
         layout
@@ -104,7 +110,8 @@ impl Layout {
 
     /// All settings to be written: their names, kinds and values.
     pub(crate) fn settings(&self) -> impl Iterator<Item = (&str, &str, &str)> {
-        let ours = OURS.iter().map(|(name, is_so)| (*name, "boolean", if *is_so { "true" } else { "false" }));
+        let from_indent = if self.has_tabs_from_indent { "true" } else { "false" };
+        let ours = [(FROM_INDENT, "boolean", from_indent), (FOLLOW, "boolean", "true")].into_iter();
         let said = self.said.iter().map(|(name, value)| {
             (name.as_str(), if name == PRINTER { "string" } else { "boolean" }, value.as_str())
         });

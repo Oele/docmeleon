@@ -46,6 +46,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File, Losses), Err
     let full = document.styles_in_full(&mut budget)?;
     let mut writer = Writer {
         document,
+        layout: Layout::of(document),
         budget,
         losses,
         full,
@@ -101,6 +102,7 @@ struct NumberLook {
 
 struct Writer<'a> {
     document: &'a Document,
+    layout: Layout,
     budget: Budget,
     losses: Losses,
     /// What each style comes to, without the document's defaults.
@@ -194,7 +196,7 @@ impl Writer<'_> {
             ("content.xml", content),
             ("styles.xml", styles),
             ("meta.xml", self.info()),
-            ("settings.xml", settings(&Layout::of(self.document))),
+            ("settings.xml", settings(&self.layout)),
         ] {
             self.budget.memory(tags.len())?;
             let text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{}\n", tags.finish());

@@ -198,6 +198,7 @@ impl<'a> Reader<'a> {
             self.make_styles()?;
             self.finish_pages(&mut Vec::new())?;
         }
+        self.layout.has_tabs_from_indent = !self.has_loose_tabs;
         self.layout.keep(&mut self.document);
         Ok((self.document, self.losses))
     }

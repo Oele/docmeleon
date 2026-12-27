@@ -613,10 +613,13 @@ impl Writer<'_> {
             .say("style:vertical-pos", "top")
             .say("style:vertical-rel", "baseline");
         // What is shown, without a word of it: all of the picture in its own size.
-        let own =
-            natural.map(|(width, height)| (width - crop.left - crop.right, height - crop.top - crop.bottom));
-        let width = width.or(own.map(|own| own.0)).filter(|width| *width > Length::ZERO);
-        let height = height.or(own.map(|own| own.1)).filter(|height| *height > Length::ZERO);
+        let shown = |said: Option<Length>, own: Option<Length>, cut: Length| {
+            // Of one of which nothing is left, the size is not that.
+            let own = own.map(|own| if own > cut { own - cut } else { own });
+            said.or(own).filter(|size| *size > Length::ZERO)
+        };
+        let width = shown(*width, natural.map(|of| of.0), crop.left + crop.right);
+        let height = shown(*height, natural.map(|of| of.1), crop.top + crop.bottom);
         match (natural, width, height) {
             _ if is_whole => {}
             (Some((of_width, of_height)), Some(width), Some(height)) => {

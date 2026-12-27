@@ -157,8 +157,16 @@ pub(super) fn chars(out: &mut Tags, chars: &CharProps, raise: Raise, hyphenation
         out.say("fo:text-shadow", if shadow { "1pt 1pt" } else { "none" });
     }
     if let Some(capitals) = chars.capitals {
-        out.say("fo:font-variant", if capitals == Capitals::Small { "small-caps" } else { "normal" });
-        out.say("fo:text-transform", if capitals == Capitals::All { "uppercase" } else { "none" });
+        // LibreOffice takes the last word on either as what both come to.
+        let transform = if capitals == Capitals::All { "uppercase" } else { "none" };
+        let variant = if capitals == Capitals::Small { "small-caps" } else { "normal" };
+        let mut both = [("fo:text-transform", transform), ("fo:font-variant", variant)];
+        if capitals == Capitals::All {
+            both.reverse();
+        }
+        for (name, value) in both {
+            out.say(name, value);
+        }
     }
     if let Some(hidden) = chars.hidden {
         out.say("text:display", if hidden { "none" } else { "true" });
@@ -237,6 +245,8 @@ pub(super) struct Said {
     pub(super) is_in_new_column: bool,
     /// The distance of the tab stops that all have.
     pub(super) tab_distance: Option<Length>,
+    /// What its tab stops count from.
+    pub(super) tabs_from: Length,
 }
 
 /// The margins that a paragraph has to say if it comes to this: up to the lines around it.
@@ -356,7 +366,7 @@ pub(super) fn paras(out: &mut Tags, said: &Said) {
     if let Some(tabs) = tabs {
         out.start("style:tab-stops");
         for tab in tabs.iter() {
-            out.start("style:tab-stop").say_length("style:position", tab.position);
+            out.start("style:tab-stop").say_length("style:position", tab.position - said.tabs_from);
             match tab.kind {
                 TabKind::Center => {
                     out.say("style:type", "center");
