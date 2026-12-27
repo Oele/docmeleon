@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place as Where, What};
+use docmeleon_packing::wordperfect::{Version, combining, text_of};
 use docmeleon_text::*;
 
 use crate::codes::{Code, codes};
@@ -722,8 +723,12 @@ impl Reader<'_> {
             }
             (0xd8, 2) => {
                 // Characters on top of each other.
+                let text = data.get(2..).unwrap_or_default();
+                if let Some(letter) = on_top(text) {
+                    return self.letters(story, &letter);
+                }
                 self.lose(What::Character, How::Approximated);
-                return self.text(data.get(2..).unwrap_or_default(), story, depth + 1);
+                return self.text(text, story, depth + 1);
             }
             (0xd8, 3) => return self.text(data, story, depth + 1),
             // So many lines from here on stay on one page.
@@ -917,8 +922,26 @@ fn columns(data: &[u8]) -> Option<Defined> {
     (is_right && !edges.is_empty()).then_some(Defined { edges, is_parallel: kind & 0xc0 != 0 })
 }
 
-/// The character of a code for one that ASCII does not have.
+/// The character of a code for one that ASCII does not have: its number, and its set.
 fn letter(data: &[u8]) -> Option<&'static str> {
-    let _ = data;
-    None
+    // The characters that 5.1 added have numbers that 5.0 did not use.
+    text_of(*data.get(1)?, data[0], Version::Five1)
+}
+
+/// What characters on top of each other are, if they are a letter with accents.
+fn on_top(text: &[u8]) -> Option<String> {
+    let mut out = String::new();
+    let mut marks = String::new();
+    for (_, code) in codes(text) {
+        match code {
+            Code::Letters(letters) => out.push_str(std::str::from_utf8(letters).ok()?),
+            Code::Single(0xa9) => out.push('-'),
+            Code::Fixed(0xc0, data) => match combining(*data.get(1)?, data[0], Version::Five1) {
+                Some(mark) => marks.push_str(mark),
+                None => out.push_str(letter(data)?),
+            },
+            _ => return None,
+        }
+    }
+    (out.chars().count() == 1).then(|| out + &marks)
 }
