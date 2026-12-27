@@ -189,7 +189,7 @@ impl Reader {
         color.unwrap_or_default()
     }
 
-    fn font_name(&self, number: i32) -> Option<Arc<str>> {
+    pub(super) fn font_name(&self, number: i32) -> Option<Arc<str>> {
         self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty())
     }
 

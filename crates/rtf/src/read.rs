@@ -91,9 +91,14 @@ enum End {
     Field,
     Result,
     Note(NoteId),
-    Band { is_footer: bool, pages: Pages },
+    Band {
+        is_footer: bool,
+        pages: Pages,
+    },
     TextBox,
     Math,
+    /// The number or dot of an item of a list. Nothing happens, but its text can have a fault.
+    ListNumber,
 }
 
 /// The pages a header or footer is for.
@@ -310,7 +315,7 @@ impl Reader {
     fn close(&mut self) -> Result<(), Error> {
         self.skip = 0;
         match self.state.end {
-            End::Nothing => {}
+            End::Nothing | End::ListNumber => {}
             End::Font => self.end_font(),
             End::Style => self.end_style(),
             End::DefaultChars => self.said_chars = self.state.chars.props.clone(),
@@ -383,7 +388,11 @@ impl Reader {
         self.starred = false;
         let skipped = self.skip.min(text.len());
         self.skip -= skipped;
-        let text = &text[skipped..];
+        let mut text = &text[skipped..];
+        // Some program has written `\\tab` here as a tab and the letters `ab`.
+        if self.state.end == End::ListNumber && text.ends_with(b"\tab") {
+            text = &text[..text.len() - 2];
+        }
         if text.is_empty() || self.stack.is_empty() {
             return Ok(());
         }
@@ -742,6 +751,9 @@ impl Reader {
             "nesttableprops" => (Dest::RowProps, End::Nothing),
             "listtext" | "pntext" if is_text => {
                 self.lose(What::List, How::Replaced);
+                if self.state.end == End::Nothing {
+                    self.state.end = End::ListNumber;
+                }
                 return Ok(true);
             }
             "bkmkstart" => {

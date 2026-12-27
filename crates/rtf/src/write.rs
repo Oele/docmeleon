@@ -19,6 +19,7 @@ use docmeleon_text::{
 
 use crate::file::Tokens;
 use crate::kept::{self, Kept, List};
+use crate::symbol::Symbol;
 use crate::{File, NAME};
 
 /// Writes a document as an RTF file, and says what of it is not in the file.
@@ -714,7 +715,7 @@ impl Writer<'_> {
                     self.note(*id, is_typed)?;
                 }
                 InlineKind::Picture(placed) => self.picture(placed)?,
-                InlineKind::Field(field) => self.field(field, paragraph)?,
+                InlineKind::Field(field) => self.field(field, &chars, paragraph)?,
                 _ => self.lose(What::Unknown, How::Dropped),
             }
             self.out.close();
@@ -743,7 +744,8 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn field(&mut self, field: &Field, paragraph: Option<StyleId>) -> Result<(), Error> {
+    /// A field. With `around` its instruction looks.
+    fn field(&mut self, field: &Field, around: &CharProps, paragraph: Option<StyleId>) -> Result<(), Error> {
         let (short, instruction) = match &field.kind {
             FieldKind::PageNumber => (Some("chpgn"), "PAGE".to_owned()),
             FieldKind::SectionNumber => (Some("sectnum"), "SECTION".to_owned()),
@@ -777,7 +779,15 @@ impl Writer<'_> {
         self.out.close();
         self.out.open();
         self.out.word("fldrslt");
-        self.inlines(&field.result, paragraph)?;
+        // LibreOffice shows the character twice if it is in the result as well.
+        let is_said = match &field.result[..] {
+            [Inline { kind: InlineKind::Text(text), props, style, .. }] => Symbol::of(&instruction)
+                .is_some_and(|symbol| symbol.is(text, &self.chars_at(props, *style, paragraph), around)),
+            _ => false,
+        };
+        if !is_said {
+            self.inlines(&field.result, paragraph)?;
+        }
         self.out.close();
         self.out.close();
         Ok(())

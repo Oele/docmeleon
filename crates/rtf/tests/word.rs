@@ -68,6 +68,55 @@ fn what_a_style_has_and_the_text_has_not() {
     has(r"{\rtf1{\stylesheet{\s1\b head;}}\pard\plain\s1\b a\par}", &[], &[r"\i0", r"\caps0", r"\sb0"]);
 }
 
+/// Some program has written `\tab` in the numbers of lists as a tab and two letters.
+#[test]
+fn a_tab_that_went_wrong_in_a_list() {
+    let texts = |rtf: &str| -> Vec<String> {
+        let (document, _) = open(rtf.as_bytes(), &Limits::default()).unwrap();
+        let blocks = document.sections[0].blocks.iter();
+        let text = |inline: &Inline| match &inline.kind {
+            InlineKind::Text(text) => text.clone(),
+            InlineKind::Tab => "→".to_owned(),
+            other => panic!("{other:?}"),
+        };
+        let paragraph = |block: &Block| match block {
+            Block::Paragraph(p) => p.inlines.iter().map(text).collect(),
+            Block::Table(_) => panic!(),
+        };
+        blocks.map(paragraph).collect()
+    };
+    let rtf = "{\\rtf1{\\pntext\\pard\\plain 1.\tab}about\\par{\\pntext\\'b7\tab}{b}\\par\\pard c\tab\\par{\\pntext 2.\\tab}d\tab}";
+    assert_eq!(texts(rtf), ["1.→about", "·→b", "c→ab", "2.→d→ab"]);
+}
+
+/// Word gives such a field no result, and shows the character. Other formats need it as text.
+#[test]
+fn symbols_have_a_result() {
+    let fonts = r"{\fonttbl{\f0 Times;}{\f1\fcharset2 Symbol;}{\f2 Arial;}}";
+    let result = |said: &str, result: &str| {
+        let field = format!(r"{{\field{{\*\fldinst {{\b SYMBOL {said}}}}}{{\fldrslt{result}}}}}");
+        let rtf = format!(r"{{\rtf1\ansi\deff0{fonts}\fs30 60{field}C\par}}");
+        let document = read(&rtf);
+        // It is not written, as LibreOffice would show it twice.
+        assert_eq!(again(&rtf).contains(r"{\fldrslt}"), result != " x");
+        let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+        let [_, Inline { kind: InlineKind::Field(field), .. }, _] = &p.inlines[..] else { panic!("{p:?}") };
+        assert!(matches!(&field.kind, FieldKind::Word(word) if word.starts_with("SYMBOL")));
+        let [Inline { kind: InlineKind::Text(text), props, .. }] = &field.result[..] else {
+            panic!("{field:?}")
+        };
+        (text.clone(), props.font.as_deref().map(str::to_owned), props.size, props.bold)
+    };
+    let is = |text: &str, font: Option<&str>, points, bold| {
+        (text.to_owned(), font.map(str::to_owned), Some(Length::points(points)), bold)
+    };
+    let degree = r#"176 \\f "Symbol" \\s 10"#;
+    assert_eq!(result(degree, r"\f1\fs20"), is("\u{f0b0}", Some("Symbol"), 10, Some(true)));
+    assert_eq!(result(r#"167 \\f "Arial""#, ""), is("§", Some("Arial"), 15, Some(true)));
+    assert_eq!(result("8364", ""), is("€", None, 15, Some(true)));
+    assert_eq!(result(degree, " x"), is("x", None, 15, None));
+}
+
 /// Word 6 to 97 puts a star before the style of a piece of text. It is no reason to skip the text.
 #[test]
 fn a_style_with_a_star() {

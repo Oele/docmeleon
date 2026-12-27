@@ -70,6 +70,7 @@ const PIECES: &[&[u8]] = &[
     b"\\brdrt ",
     b"{\\*\\moMath ",
     b"{\\plain \\*\\cs1 ",
+    b"{\\field{\\*\\fldinst SYMBOL 176 \\\\f \"Symbol\" \\\\s 10}{\\fldrslt}}",
     b"{\\*\\moMathPara ",
     b"{\\mf{\\mnum a}{\\mden ",
     b"{\\mr b}",

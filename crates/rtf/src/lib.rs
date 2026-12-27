@@ -6,6 +6,7 @@
 mod file;
 mod kept;
 mod read;
+mod symbol;
 mod write;
 
 pub use file::{File, Kind, Token, is_rtf};

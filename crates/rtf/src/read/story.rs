@@ -8,10 +8,13 @@ use docmeleon_text::{
     Paragraph, Row, RowHeight, Sides, StyleId, Table, VerticalAlign,
 };
 
-use super::Reader;
-use super::properties::Chars;
+use docmeleon_packing::charset;
+
+use super::properties::{Chars, Fonts};
+use super::{Dest, Reader};
 use crate::NAME;
 use crate::kept::TYPED;
+use crate::symbol::Symbol;
 
 /// A text while it is read: the main text, a header, a note, or what is in a text box.
 #[derive(Default)]
@@ -257,7 +260,7 @@ impl Reader {
 
     pub(super) fn end_field(&mut self) -> Result<(), Error> {
         // A `\chftn` at its end stands in its result.
-        let Some(frame) = self.story().frames.pop() else { return Ok(()) };
+        let Some(mut frame) = self.story().frames.pop() else { return Ok(()) };
         if frame.is_broken {
             self.lose(What::Field, How::Replaced);
             return Ok(());
@@ -266,9 +269,47 @@ impl Reader {
         self.budget.memory(size_of::<Piece>() + size_of::<Inline>())?;
         let looks = frame.looks.filter(|_| frame.result.is_empty());
         let chars = looks.unwrap_or_else(|| self.chars_of(""));
+        // Word gives these no result, and shows the character.
+        if frame.result.is_empty()
+            && let Some(symbol) = Symbol::of(&frame.instruction)
+        {
+            let outer = std::mem::take(&mut self.story().pieces);
+            self.put_symbol(symbol, chars.clone())?;
+            frame.result = std::mem::replace(&mut self.story().pieces, outer);
+        }
         let kind = PieceKind::Field(kind_of(&frame.instruction), frame.result);
         self.story().pieces.push(Piece { chars, kind });
         Ok(())
+    }
+
+    /// Puts the character of a `SYMBOL` field in the text. The state is that of the field's group, which ends.
+    fn put_symbol(&mut self, symbol: Symbol, looks: Chars) -> Result<(), Error> {
+        (self.state.fonts, self.state.chars) = (Fonts::default(), looks);
+        if let Some(name) = &symbol.font {
+            self.budget.work(self.fonts.len())?;
+            let named = self.fonts.iter().filter(|(_, font)| font.name.eq_ignore_ascii_case(name));
+            // It may be there twice, for letters and for signs.
+            match named.map(|(&number, font)| (!font.has_signs, number)).min().map(|(_, number)| number) {
+                Some(number) => {
+                    self.state.chars.font = Some(number);
+                    self.state.chars.props.font = self.font_name(number);
+                }
+                None => self.lose(What::Font, How::Dropped),
+            }
+        }
+        if symbol.size.is_some() {
+            self.state.chars.props.size = symbol.size;
+        }
+        if symbol.is_unicode {
+            let c = char::from_u32(symbol.code).filter(|c| !c.is_control());
+            if c.is_none() {
+                self.lose(What::Character, How::Replaced);
+            }
+            return self.put_text(c.unwrap_or(charset::UNKNOWN).encode_utf8(&mut [0; 4]));
+        }
+        self.state.dest = Dest::Text;
+        self.bytes.push(symbol.code as u8);
+        self.flush()
     }
 
     // Paragraphs.
