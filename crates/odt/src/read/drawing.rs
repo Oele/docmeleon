@@ -149,8 +149,8 @@ impl<'a> Reader<'a> {
         }
         match frame.picture {
             Some(id) => {
-                // What stood beside the text, or behind it, now is in it.
-                if !is_in_line {
+                // What stood beside the text, or behind it, now is in it; and what is in it, now stands on the line.
+                if !is_in_line || !self.is_on_line(element) {
                     self.lose(What::Picture, How::Approximated);
                 }
                 if frame.has_object {
@@ -164,6 +164,23 @@ impl<'a> Reader<'a> {
             None => {}
         }
         Ok(())
+    }
+
+    /// Whether the lower edge of a frame in the text is where the letters stand.
+    fn is_on_line(&self, element: &Element<Of>) -> bool {
+        let style = element.get("style-name");
+        let from = self.graphic(style, |said| said.get("vertical-rel").map(str::to_owned));
+        let place = self.graphic(style, |said| said.get("vertical-pos").map(str::to_owned));
+        let length = |name: &str| element.get_in(Of::Svg, name).and_then(units::length);
+        let is_there = match place.as_deref() {
+            None | Some("top") => true,
+            Some("from-top") => {
+                let below = length("y").unwrap_or_default() + length("height").unwrap_or_default();
+                below.max(-below) < Length::points(1)
+            }
+            _ => false,
+        };
+        is_there && from.is_none_or(|from| from == "baseline")
     }
 
     /// The picture's size and what is cut off.

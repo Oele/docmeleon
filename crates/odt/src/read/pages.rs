@@ -70,6 +70,8 @@ enum Usage {
 struct Layout {
     page: Page,
     columns: Columns,
+    /// The first column starts within the edge of the text.
+    is_shifted: bool,
     numbers: NumberKind,
     usage: Usage,
     header: Area,
@@ -241,7 +243,10 @@ impl<'a> Reader<'a> {
             }
         }
         if is_between {
-            let columns = self.columns_now(self.pages.master, self.page_now());
+            let (columns, is_shifted) = self.columns_now(self.pages.master, self.page_now());
+            if is_shifted {
+                self.lose(What::Section, How::Approximated);
+            }
             if out.is_empty() {
                 if let Some(made) = self.pages.made.last_mut() {
                     made.section.columns = columns;
@@ -295,7 +300,7 @@ impl<'a> Reader<'a> {
     }
 
     /// The columns that the style of a stretch of text says, on a page that is so wide.
-    fn section_columns(&self, name: Option<&str>, width: Length) -> Columns {
+    fn section_columns(&self, name: Option<&str>, width: Length) -> (Columns, bool) {
         let columns = self
             .sheet
             .find(Family::Section, name, |said| said.child("columns").map(|said| columns(said, width)));
@@ -304,18 +309,21 @@ impl<'a> Reader<'a> {
 
     /// A stretch of text of a style.
     pub(super) fn stretch_of(&self, style: Option<&str>) -> Stretch {
-        let count = self.section_columns(style, Length::ZERO).count;
+        let count = self.section_columns(style, Length::ZERO).0.count;
         Stretch { style: style.map(str::to_owned), count }
     }
 
-    /// The columns of the text that is on pages of a kind now.
-    fn columns_now(&self, master: Option<usize>, page: Page) -> Columns {
+    /// The columns of the text that is on pages of a kind now, and whether the first has room at its left.
+    fn columns_now(&self, master: Option<usize>, page: Page) -> (Columns, bool) {
         match &self.pages.stretch {
             Some(stretch) => self.section_columns(
                 stretch.style.as_deref(),
                 page.width - page.margins.left - page.margins.right,
             ),
-            None => self.layout(master).columns,
+            None => {
+                let layout = self.layout(master);
+                (layout.columns, layout.is_shifted)
+            }
         }
     }
 
@@ -355,7 +363,10 @@ impl<'a> Reader<'a> {
         self.budget.memory(size_of::<Made>())?;
         self.pages.master = master;
         let layout = self.layout(master);
-        let columns = self.columns_now(master, layout.page);
+        let (columns, is_shifted) = self.columns_now(master, layout.page);
+        if is_shifted {
+            self.lose(What::Section, How::Approximated);
+        }
         let mut section =
             Section { columns, first_page: number, page_numbers: layout.numbers, ..Section::default() };
         self.pages.is_between = false;
@@ -571,19 +582,21 @@ fn layout(node: &Node<Of>) -> Layout {
         left: margin("margin-left", "padding-left"),
     };
     if let Some(said) = said.child("columns") {
-        layout.columns = columns(said, page.width - page.margins.left - page.margins.right);
+        (layout.columns, layout.is_shifted) =
+            columns(said, page.width - page.margins.left - page.margins.right);
     }
     layout.numbers = said.get("num-format").and_then(number_kind).unwrap_or_default();
     layout
 }
 
-/// Columns in text that is so wide.
-fn columns(said: &Node<Of>, width: Length) -> Columns {
+/// Columns in text that is so wide, and whether the first has room at its left, which a document has not.
+fn columns(said: &Node<Of>, width: Length) -> (Columns, bool) {
     let count = said.get_in(Of::Fo, "column-count").and_then(units::whole).unwrap_or(1).clamp(1, 100) as u16;
     let mut columns = Columns { count, ..Columns::default() };
     if count == 1 {
-        return columns;
+        return (columns, false);
     }
+    let mut is_shifted = false;
     let length = |of: &Node<Of>, name: &str| of.get_in(Of::Fo, name).and_then(units::length);
     let line = said.child("column-sep");
     columns.line = line.is_some_and(|line| line.get("style") != Some("none") && line.get("width").is_some());
@@ -616,7 +629,12 @@ fn columns(said: &Node<Of>, width: Length) -> Columns {
         let widths = uneven.iter().map(|column| column.width);
         let (least, most) = (widths.clone().min().unwrap_or_default(), widths.max().unwrap_or_default());
         let gaps = || uneven[..uneven.len() - 1].iter().map(|column| column.gap);
-        let is_even = most - least <= Length::points(1) && gaps().all(|gap| gap == uneven[0].gap);
+        let start = length(each[0], "start-indent").unwrap_or_default();
+        let end = each.last().and_then(|last| length(last, "end-indent")).unwrap_or_default();
+        is_shifted = start != Length::ZERO;
+        // Room at the right of the last one makes all of them less wide than they are by themselves.
+        let is_whole = !is_shifted && end == Length::ZERO;
+        let is_even = is_whole && most - least <= Length::points(1) && gaps().all(|gap| gap == uneven[0].gap);
         columns.gap = gap.unwrap_or(uneven[0].gap);
         if !is_even {
             columns.uneven = uneven;
@@ -624,5 +642,5 @@ fn columns(said: &Node<Of>, width: Length) -> Columns {
     } else {
         columns.gap = gap.unwrap_or_default();
     }
-    columns
+    (columns, is_shifted)
 }

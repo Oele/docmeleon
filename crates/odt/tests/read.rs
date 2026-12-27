@@ -539,6 +539,32 @@ fn other_columns_below_the_text() {
         document.sections.iter().map(|section| (section.start, section.columns.count)).collect();
     use SectionStart::*;
     assert_eq!(all, [(Page, 1), (Continuous, 3), (Continuous, 1)]);
+
+    // Room at the right of the last column makes all of them less wide, and then the document says how wide each is.
+    let column = |start: u8, end: u8| {
+        format!(
+            "<style:column style:rel-width=\"1*\" fo:start-indent=\"{start}pt\" fo:end-indent=\"{end}pt\"/>"
+        )
+    };
+    let widths = |start: u8, end: u8| {
+        let columns = column(start, 4) + &column(4, end);
+        let section = format!(
+            "<style:style style:name=\"S\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"2\">{columns}</style:columns></style:section-properties></style:style>"
+        );
+        let (what, document) = lost(&styles("", &section), xml);
+        let page = document.sections[1].page;
+        let half = (page.width - page.margins.left - page.margins.right).scaled(1, 2);
+        let all = &document.sections[1].columns.uneven;
+        let less: Vec<_> = all.iter().map(|column| (half - column.width, column.gap)).collect();
+        (less, what)
+    };
+    let points = Length::points;
+    assert_eq!(widths(0, 0), (vec![], vec![]));
+    assert_eq!(widths(0, 4), (vec![(points(4), points(8)), (points(8), points(0))], vec![]));
+    assert_eq!(
+        widths(4, 4),
+        (vec![(points(8), points(8)), (points(8), points(0))], vec![(What::Section, How::Approximated)])
+    );
 }
 
 #[test]
@@ -552,6 +578,19 @@ fn pictures_and_drawings() {
     let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[1].kind else { panic!() };
     assert_eq!((placed.width, placed.height), (Some(Length::points(10)), Some(Length::points(20))));
     assert_eq!(placed.description.as_deref(), Some("d"));
+
+    // A picture stands on the line of the letters, and one that does not is told.
+    for (at, y, is_told) in
+        [("top", "", false), ("from-top", "-20pt", false), ("from-top", "0pt", true), ("middle", "", true)]
+    {
+        let style = format!(
+            "<style:style style:name=\"F\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"{at}\" style:vertical-rel=\"baseline\"/></style:style>"
+        );
+        let xml = format!(
+            "<text:p><draw:frame draw:style-name=\"F\" text:anchor-type=\"as-char\" svg:width=\"10pt\" svg:height=\"20pt\" svg:y=\"{y}\">{picture}</draw:frame></text:p>"
+        );
+        assert_eq!(!lost(&styles("", &style), &xml).0.is_empty(), is_told, "{at} {y}");
+    }
     assert_eq!(
         (document.pictures[0].kind, &document.pictures[0].data[..4]),
         (PictureKind::Png, &b"\x89PNG"[..])
