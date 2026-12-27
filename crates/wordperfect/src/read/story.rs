@@ -28,6 +28,8 @@ pub(super) struct Columns {
     pub(super) edges: Vec<Edges>,
     /// Each stretch with columns is as a row of a table.
     pub(super) is_parallel: bool,
+    /// All of such a stretch is on one page.
+    pub(super) is_kept: bool,
 }
 
 /// Something that jumps to a place in the line.
@@ -110,6 +112,11 @@ impl Open {
         }
     }
 
+    /// Ends a line, if there is something in it.
+    pub(super) fn end_line(&mut self) {
+        self.lines += u32::from(self.has_text);
+    }
+
     /// Where the next tab starts from, if no text says otherwise.
     pub(super) fn place(&self, margin: i32) -> i32 {
         self.jumps.last().map(|jump| jump.target).or(self.start).or(self.left).unwrap_or(margin)
@@ -153,7 +160,7 @@ pub(super) fn paragraph(
     props.left = Some(length(left - edges[0]));
     props.right = Some(length(edges[1] - margins[1] + open.right));
     props.first_line = Some(length(start - left));
-    props.page_break_before = Some(open.starts_page);
+    props.page_break_before = open.starts_page.then_some(true);
 
     // A line that is in the middle or right as a whole is a paragraph that stands so.
     if let [Jump { at: 0, kind, has_dots: false, is_between: true, .. }] = open.jumps[..]

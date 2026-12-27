@@ -1,5 +1,6 @@
 //! What is in the packets of the prefix: fonts, the summary, styles and codes before the text.
 
+use crate::codes::{Code, codes};
 use crate::file::{Parts, Version};
 
 /// Kinds of packets.
@@ -36,6 +37,12 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 /// What is before the first zero.
 fn string(data: &[u8]) -> &[u8] {
     data.split(|&byte| byte == 0).next().unwrap_or_default()
+}
+
+/// What is before the first zero of a text. A character that ASCII does not have may have one in its code, and that ends nothing.
+pub(crate) fn before_zero(text: &[u8]) -> &[u8] {
+    let end = codes(text).find(|(_, code)| *code == Code::Stray(0));
+    &text[..end.map_or(text.len(), |(at, _)| at)]
 }
 
 /// A font in the list of those that a document has. There may be some after the last that is used, with nonsense in them.
@@ -161,7 +168,7 @@ impl Parts<'_> {
         let is_new = data.last() == Some(&0xff);
         let mut rest = data;
         let mut next = || {
-            let text = string(rest);
+            let text = before_zero(rest);
             rest = rest.get(text.len() + 1..).unwrap_or_default();
             text
         };
