@@ -79,6 +79,7 @@ pub fn write(
         later: Vec::new(),
         starts_section: true,
     };
+    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
     let parts = writer.document()?;
     let file = File::from_parts(&parts, version)?;
     Ok((file, writer.losses))
@@ -621,6 +622,7 @@ impl<'a> Writer<'a> {
             self.out.start = Start::Page;
         }
         let mut pieces = Vec::new();
+        self.inlines(p.typed_label(), p.style, style, &mut pieces)?;
         self.inlines(&p.inlines, p.style, style, &mut pieces)?;
         let mark = self.look(&p.mark, None, p.style, style, false);
         let tabs = pieces.iter().filter(|piece| matches!(piece, Piece::Tab(_))).count();

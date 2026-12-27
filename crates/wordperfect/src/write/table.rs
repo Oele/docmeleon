@@ -390,7 +390,7 @@ impl<'a> Writer<'a> {
 
 /// Whether there is no text in a cell.
 fn is_empty(cell: &Cell) -> bool {
-    cell.blocks.iter().all(|block| matches!(block, Block::Paragraph(p) if p.inlines.is_empty()))
+    cell.blocks.iter().all(|block| matches!(block, Block::Paragraph(p) if p.is_empty()))
 }
 
 /// The first of the cells above that one with these edges in the next row goes on with.

@@ -122,7 +122,7 @@ fn comes_back(version: Version, seeds: std::ops::Range<u64>) {
     let lines = |document: &Document| look(document, &plain.0, &plain.1);
     for seed in seeds {
         let notes = seed % 2 == 0;
-        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes });
+        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes, ..Has::default() });
         let (file, _) = save(&first, version, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert!(losses.iter().all(is_mark), "seed {seed}: {losses:?}");
@@ -156,7 +156,7 @@ fn damaged_files() {
     let limits = Limits { memory: 64 << 20, work: 1 << 28, depth: 60 };
     for seed in seeds(4000) {
         let mut random = Random::new(seed);
-        let first = document(&mut random, Has { nested_tables: false, notes: false });
+        let first = document(&mut random, Has { nested_tables: false, notes: false, ..Has::default() });
         let version = if seed % 2 == 0 { Version::New } else { Version::Old };
         let (file, _) = save(&first, version, &Limits::default()).unwrap();
         let data = damage(

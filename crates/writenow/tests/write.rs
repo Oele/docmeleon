@@ -221,7 +221,7 @@ fn own_styles() {
         next: None,
         chars,
         paras: ParaProps::default(),
-        own: Vec::new(),
+        ..Style::default()
     };
     let big = CharProps { size: points(24), ..CharProps::default() };
     let mut p = paragraph("a");
@@ -322,7 +322,7 @@ fn notes() {
     let note = |kind, text: &str| {
         let number = Inline::new(InlineKind::NoteNumber);
         let inlines = vec![number, Inline::text(text)];
-        Note { kind, blocks: blocks(vec![Paragraph { inlines, ..Paragraph::default() }]) }
+        Note { kind, blocks: blocks(vec![Paragraph { inlines, ..Paragraph::default() }]), ..Note::default() }
     };
     let mut p = paragraph("a");
     p.inlines.extend([named(1), Inline::text("b"), named(0)]);

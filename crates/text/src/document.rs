@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, Length};
 
-use crate::{Alignment, CharProps, ParaProps, Style, StyleId};
+use crate::{Alignment, CharProps, Label, List, NumberKind, ParaProps, Style, StyleId};
 
 /// A text document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -19,10 +19,16 @@ pub struct Document {
     pub default_tab: Option<Length>,
     /// Its styles; a [`StyleId`] is a place in it.
     pub styles: Vec<Style>,
+    /// Its lists; a [`ListId`](crate::ListId) is a place in it.
+    pub lists: Vec<List>,
     /// Its text. A document has at least one section.
     pub sections: Vec<Section>,
     /// Its footnotes and endnotes; a [`NoteId`] is a place in it.
     pub notes: Vec<Note>,
+    /// How its footnotes are numbered.
+    pub footnotes: NoteNumbers,
+    /// How its endnotes are.
+    pub endnotes: NoteNumbers,
     /// Its pictures; a [`PictureId`] is a place in it.
     pub pictures: Vec<Picture>,
     /// Pages with an even number have headers and footers of their own.
@@ -69,8 +75,12 @@ pub struct Section {
     pub page: Page,
     /// Its columns.
     pub columns: Columns,
+    /// Where the text stands on a page that is not full.
+    pub align: VerticalAlign,
     /// The number of its first page; it goes on from the section before if not said.
     pub first_page: Option<u32>,
+    /// What the numbers of its pages look like.
+    pub page_numbers: NumberKind,
     /// Its first page has a header and a footer of its own.
     pub first_page_differs: bool,
     /// Its headers.
@@ -144,8 +154,8 @@ pub struct Sides<T> {
     pub left: T,
 }
 
-/// Columns, all as wide.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Columns.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Columns {
     /// How many, one or more.
     pub count: u16,
@@ -153,11 +163,22 @@ pub struct Columns {
     pub gap: Length,
     /// A line between them.
     pub line: bool,
+    /// Each of them, if they are not all as wide: then there are `count`. A program that does not know these takes the others.
+    pub uneven: Vec<Column>,
+}
+
+/// A column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Column {
+    /// How wide it is.
+    pub width: Length,
+    /// The room between it and the next one; none after the last.
+    pub gap: Length,
 }
 
 impl Default for Columns {
     fn default() -> Columns {
-        Columns { count: 1, gap: Length::points(36), line: false }
+        Columns { count: 1, gap: Length::points(36), line: false, uneven: Vec::new() }
     }
 }
 
@@ -189,12 +210,26 @@ pub struct Paragraph {
     pub style: Option<StyleId>,
     /// What it says beyond that.
     pub props: ParaProps,
+    /// The number or the sign before it, if it is an item of a list.
+    pub label: Option<Label>,
     /// What is in it.
     pub inlines: Vec<Inline>,
     /// What the mark at its end says beyond the style: an empty line is as high as that.
     pub mark: CharProps,
     /// What belongs to one format.
     pub own: Vec<Own>,
+}
+
+impl Paragraph {
+    /// Whether nothing is in it, and nothing stands before it.
+    pub fn is_empty(&self) -> bool {
+        self.inlines.is_empty() && self.typed_label().is_empty()
+    }
+
+    /// What stands before it as an item of a list, for a format that has it as text.
+    pub fn typed_label(&self) -> &[Inline] {
+        self.label.as_ref().map_or(&[], |label| &label.inlines)
+    }
 }
 
 /// Something in a paragraph.
@@ -242,6 +277,17 @@ pub enum InlineKind {
     Picture(PlacedPicture),
     /// Something that a program works out.
     Field(Field),
+    /// A place with a name starts or ends here, for links and references. It shows nothing.
+    Bookmark(Bookmark),
+}
+
+/// An end of a place with a name. What is between two of the same name is the place, also if it goes over paragraphs.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Bookmark {
+    /// The place with this name starts.
+    Start(Arc<str>),
+    /// It ends.
+    End(Arc<str>),
 }
 
 /// Where text goes on.
@@ -291,6 +337,8 @@ pub struct NoteId(pub u32);
 pub struct Note {
     /// Which of the two.
     pub kind: NoteKind,
+    /// What stands in the text for it, if that is not its number. It is not counted then.
+    pub mark: Option<Arc<str>>,
     /// Its text.
     pub blocks: Vec<Block>,
 }
@@ -303,6 +351,35 @@ pub enum NoteKind {
     Footnote,
     /// At the end.
     Endnote,
+}
+
+/// How notes are numbered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NoteNumbers {
+    /// What the numbers look like.
+    pub kind: NumberKind,
+    /// The first.
+    pub start: u32,
+    /// Where they begin again.
+    pub again: NumbersAgain,
+}
+
+impl Default for NoteNumbers {
+    fn default() -> NoteNumbers {
+        NoteNumbers { kind: NumberKind::Decimal, start: 1, again: NumbersAgain::Never }
+    }
+}
+
+/// Where numbers of notes begin again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NumbersAgain {
+    /// Nowhere.
+    #[default]
+    Never,
+    /// In each section.
+    Section,
+    /// On each page.
+    Page,
 }
 
 /// The number of a picture: its place in [`Document::pictures`].
@@ -339,7 +416,7 @@ pub enum PictureKind {
 }
 
 /// A picture where it stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlacedPicture {
     /// Which.
     pub picture: PictureId,
@@ -349,6 +426,8 @@ pub struct PlacedPicture {
     pub height: Option<Length>,
     /// What is cut off at each side, in the size it has there; negative for room around it.
     pub crop: Sides<Length>,
+    /// What it shows, in words, for who cannot see it.
+    pub description: Option<Arc<str>>,
 }
 
 /// A table.
@@ -439,6 +518,24 @@ pub struct Border {
     pub width: Length,
     /// Its colour.
     pub color: Color,
+}
+
+impl PlacedPicture {
+    /// All of a picture, of a size that the document does not say.
+    pub fn new(picture: PictureId) -> PlacedPicture {
+        PlacedPicture { picture, width: None, height: None, crop: Sides::default(), description: None }
+    }
+}
+
+/// The lines around a paragraph.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Borders {
+    /// Those around it. Paragraphs below each other with the same ones are in them together.
+    pub sides: Sides<Option<Border>>,
+    /// The one between two of those.
+    pub between: Option<Border>,
+    /// The room between the lines and the text.
+    pub room: Sides<Length>,
 }
 
 /// What a line looks like.

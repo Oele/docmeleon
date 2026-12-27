@@ -49,7 +49,7 @@ fn key(is_footer: bool, blocks: Option<&[Block]>) -> BandKey {
 /// Whether there is something to see of a header or a footer.
 fn shows(blocks: &[Block]) -> bool {
     blocks.iter().any(|block| match block {
-        Block::Paragraph(p) => !p.inlines.is_empty(),
+        Block::Paragraph(p) => !p.is_empty(),
         Block::Table(_) => true,
     })
 }

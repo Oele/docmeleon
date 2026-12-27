@@ -139,6 +139,7 @@ fn tell(losses: &Losses) {
             What::Style => "style",
             What::Info => "title or author",
             What::List => "list",
+            What::Description => "description of a picture",
             What::Table => "looks of a table",
             What::Section => "looks of pages",
             What::Header => "header or footer",

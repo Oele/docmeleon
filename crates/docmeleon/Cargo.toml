@@ -25,5 +25,8 @@ docmeleon-text.workspace = true
 docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-writenow = { workspace = true, optional = true }
 
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
 [lints]
 workspace = true

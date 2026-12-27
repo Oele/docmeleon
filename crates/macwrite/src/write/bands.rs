@@ -111,7 +111,7 @@ type BandWindow = (Window<'static>, i32);
 /// Whether a header has more in it than empty paragraphs.
 fn says_something(blocks: &[Block]) -> bool {
     blocks.iter().any(|block| match block {
-        Block::Paragraph(p) => !p.inlines.is_empty(),
+        Block::Paragraph(p) => !p.is_empty(),
         Block::Table(_) => true,
     })
 }

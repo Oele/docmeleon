@@ -38,6 +38,7 @@ fn blocks(all: &[Block], out: &mut String) {
     for block in all {
         match block {
             Block::Paragraph(p) => {
+                inlines(p.typed_label(), out);
                 inlines(&p.inlines, out);
                 out.push('\n');
             }

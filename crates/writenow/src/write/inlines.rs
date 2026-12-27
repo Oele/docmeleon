@@ -88,6 +88,7 @@ impl<'a> Writer<'a> {
                 InlineKind::NoteNumber => add(out, b"*".to_vec(), look),
                 InlineKind::Picture(placed) => self.picture(placed, look, out)?,
                 InlineKind::Field(field) => self.field(field, look, paragraph, number, out)?,
+                InlineKind::Bookmark(_) => {}
                 _ => self.lose(What::Unknown, How::Dropped),
             }
         }

@@ -99,6 +99,12 @@ impl Reader {
         let picture = PictureId(self.document.pictures.len() as u32);
         self.document.pictures.push(Picture { kind, data: Arc::from(data) });
         let crop = Sides { top, right, bottom, left };
-        self.put_inline(InlineKind::Picture(PlacedPicture { picture, width, height, crop }))
+        self.put_inline(InlineKind::Picture(PlacedPicture {
+            picture,
+            width,
+            height,
+            crop,
+            description: None,
+        }))
     }
 }

@@ -1234,12 +1234,8 @@ fn pictures() {
     let head = &b"\xffWPC"[..];
     assert_eq!(data, [(PictureKind::Wpg, head, &b"second"[..]), (PictureKind::Wpg, head, &b"first"[..])]);
     let all = paragraphs(&document.sections[0].blocks);
-    let expected = PlacedPicture {
-        picture: PictureId(0),
-        width: Some(wpu(1200)),
-        height: Some(wpu(600)),
-        crop: Sides::default(),
-    };
+    let expected =
+        PlacedPicture { width: Some(wpu(1200)), height: Some(wpu(600)), ..PlacedPicture::new(PictureId(0)) };
     assert_eq!(all[0].inlines[1].kind, InlineKind::Picture(expected));
 }
 

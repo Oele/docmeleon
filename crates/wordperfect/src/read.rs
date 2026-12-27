@@ -886,7 +886,7 @@ impl Reader<'_> {
         let blocks = self.story(data.get(from..).unwrap_or_default(), Kind::Note, None, depth)?;
         self.budget.memory(size_of::<Note>())?;
         let id = NoteId(u32::try_from(self.document.notes.len()).unwrap_or(u32::MAX));
-        self.document.notes.push(Note { kind, blocks });
+        self.document.notes.push(Note { kind, blocks, ..Note::default() });
         story.open.has_text = true;
         let is_super = Position::Super;
         self.put(story, InlineKind::Note(id))?;
@@ -921,7 +921,8 @@ impl Reader<'_> {
                     }
                     let size = |n: i32| (n > 0).then(|| length(n));
                     let (width, height) = (size(width), size(height));
-                    let placed = PlacedPicture { picture, width, height, crop: Sides::default() };
+                    let placed =
+                        PlacedPicture { picture, width, height, crop: Sides::default(), description: None };
                     story.open.has_text = true;
                     self.put(story, InlineKind::Picture(placed))?;
                 }

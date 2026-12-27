@@ -37,6 +37,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         used_notes: 0,
         paid: 0,
     };
+    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
     writer.collect()?;
     writer.document()?;
     Ok((writer.out.file(), writer.losses))
@@ -129,6 +130,7 @@ impl Writer<'_> {
             match block {
                 Block::Paragraph(p) => {
                     self.collect_chars(&p.mark, false);
+                    self.collect_inlines(p.typed_label(), p.style)?;
                     self.collect_inlines(&p.inlines, p.style)?;
                 }
                 Block::Table(table) => {
@@ -540,6 +542,7 @@ impl Writer<'_> {
         }
         self.paras(&self.paras_at(&p.props, style), false);
         self.chars(&self.chars_at(&p.mark, None, style), false);
+        self.inlines(p.typed_label(), style)?;
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != "rtf") {
             self.lose(What::Own, How::Dropped);
@@ -567,6 +570,9 @@ impl Writer<'_> {
         self.enter()?;
         for inline in inlines {
             self.budget.work(1)?;
+            if let InlineKind::Bookmark(_) = inline.kind {
+                continue;
+            }
             let is_char =
                 |id: &StyleId| self.document.style(*id).is_some_and(|s| s.kind == StyleKind::Character);
             let style = inline.style.filter(is_char);

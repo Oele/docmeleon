@@ -313,7 +313,7 @@ impl Reader<'_> {
             page,
             columns: match columns {
                 1 => Columns::default(),
-                count => Columns { count, gap: left + right, line: false },
+                count => Columns { count, gap: left + right, ..Columns::default() },
             },
             first_page: Some(u32::from(setup.first_page)).filter(|&n| n != 1),
             own: all,
@@ -423,8 +423,12 @@ impl Reader<'_> {
                 if start != SectionStart::Page {
                     self.losses.add(What::Header, How::Approximated, Where::Document);
                 }
-                let next =
-                    Section { start, page: section.page, columns: section.columns, ..Section::default() };
+                let next = Section {
+                    start,
+                    page: section.page,
+                    columns: section.columns.clone(),
+                    ..Section::default()
+                };
                 self.document.sections.push(std::mem::replace(&mut section, next));
             }
             for (kind, is_footer) in [(0, false), (1, true)] {
@@ -780,7 +784,7 @@ impl Reader<'_> {
         self.held.end(text, state);
         self.budget.memory(size_of::<Note>())?;
         let id = NoteId(self.document.notes.len() as u32);
-        self.document.notes.push(Note { kind: NoteKind::Footnote, blocks });
+        self.document.notes.push(Note { kind: NoteKind::Footnote, blocks, ..Note::default() });
         Ok(Some(id))
     }
 
@@ -817,6 +821,7 @@ impl Reader<'_> {
                 bottom: Length::points(crop.bottom),
                 left: Length::points(crop.left),
             },
+            description: None,
         }))
     }
 }

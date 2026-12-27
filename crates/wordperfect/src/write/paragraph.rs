@@ -223,6 +223,7 @@ impl<'a> Writer<'a> {
             gap = 0;
         }
         let mut pieces = Vec::new();
+        self.inlines(p.typed_label(), p.style, &mut pieces)?;
         self.inlines(&p.inlines, p.style, &mut pieces)?;
         let mark = self.mark(p);
         let letters = pieces.iter().filter_map(Piece::dress).chain([&mark]).map(|dress| dress.face.height());

@@ -105,6 +105,7 @@ impl SectionProps {
             count: self.columns.unwrap_or(1).max(1),
             gap: self.gap.unwrap_or(twips(720)),
             line: self.line,
+            uneven: Vec::new(),
         };
         Section {
             start: self.start.unwrap_or_default(),

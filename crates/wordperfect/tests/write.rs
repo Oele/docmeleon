@@ -770,7 +770,7 @@ fn columns() {
         });
         paragraph(paras(), inlines.collect())
     };
-    let columns = Columns { count: 3, gap: Length::points(36), line: false };
+    let columns = Columns { count: 3, ..Columns::default() };
     let first =
         Section { columns, blocks: vec![plain("a"), kinds(&[Some(Column), None])], ..Section::default() };
     let second = section(SectionStart::Continuous, "b");
@@ -797,7 +797,7 @@ fn what_pages_have_no_place_for() {
     let two = Columns { count: 2, line: true, ..Columns::default() };
     let written = save(&sections(vec![Section { columns: two, ..section(SectionStart::Page, "a") }]));
     assert_eq!(written.lost(), [(What::Section, How::Dropped, 1)]);
-    let many = Columns { count: 30, gap: Length::points(6), line: false };
+    let many = Columns { count: 30, gap: Length::points(6), ..Columns::default() };
     let written = save(&sections(vec![Section { columns: many, ..section(SectionStart::Page, "a") }]));
     assert_eq!(written.lost(), [(What::Section, How::Approximated, 1)]);
     assert_eq!(written.data(0xd2, 1)[0][97], 24);
@@ -942,7 +942,7 @@ fn room_for_headers() {
 
 fn noted(kind: NoteKind, text: &str) -> Note {
     let of = vec![inline(InlineKind::NoteNumber), Inline::text(text)];
-    Note { kind, blocks: vec![paragraph(paras(), of)] }
+    Note { kind, blocks: vec![paragraph(paras(), of)], ..Note::default() }
 }
 
 fn note(id: u32) -> Inline {
@@ -1310,10 +1310,9 @@ fn pictures() {
     let picture = |kind, data: &[u8]| Picture { kind, data: data.into() };
     let placed = |id: u32, width: Option<i64>, height: Option<i64>| {
         inline(InlineKind::Picture(PlacedPicture {
-            picture: PictureId(id),
             width: width.map(wpu),
             height: height.map(wpu),
-            crop: Sides::default(),
+            ..PlacedPicture::new(PictureId(id))
         }))
     };
     let other = [&WPG[..16], b"other"].concat();

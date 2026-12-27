@@ -34,11 +34,11 @@ document and saving it through the model writes a new file.
 ## The model
 
 ```text
-Document   defaults, styles, sections, notes, pictures, own
+Document   defaults, styles, lists, sections, notes, pictures, own
 Section    page, columns, headers and footers (first, even, other pages), numbering, blocks
 Block      Paragraph | Table
-Paragraph  style, what it says beyond its style, inlines, the format of its mark
-Inline     Text | Tab | LineBreak | Break | Note | Picture | Field, each with a style and what it says beyond that
+Paragraph  style, what it says beyond its style, the label of a list, inlines, the format of its mark
+Inline     Text | Tab | LineBreak | Break | Note | Picture | Field | Bookmark, each with a style and what it says beyond that
 Table      rows of cells; a cell has blocks
 ```
 
@@ -47,6 +47,11 @@ Table      rows of cells; a cell has blocks
 - **Text is only text.** It is Unicode, without control characters or private codes that mean something here. Whatever is not a
   letter is an inline of its own. Where only a font knows what a code shows, the code stays, at U+F000 and up, with that font.
 - **Notes and pictures** are kept in lists of the document and named by number. A picture keeps its original bytes.
+- **An item of a list** has its number or sign as it shows, and beside it which list and level it is of. A format without lists writes what it shows as text; one with
+  lists writes the list, and its program counts. Every format counts in ways of its own, so the reader counts as its program does, and where the
+  model's own simple way (`Counter`) would come to another number, the item says its number.
+- **What only today's formats have** (lists, lines around paragraphs, places with names, columns of unequal width) is in the model all the same. `tell_absent` counts it as lost for
+  the writers of the others.
 - **How far it goes:** what two formats have goes into the model. What one format has goes along as `Own`: the format's name, a key and bytes, on the document,
   a section, a paragraph or an inline. The writer of that format puts it back if it still fits what it hangs on; every other writer leaves it out
   and counts it as a loss.

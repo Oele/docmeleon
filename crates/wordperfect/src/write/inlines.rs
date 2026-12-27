@@ -140,6 +140,7 @@ impl<'a> Writer<'a> {
                 InlineKind::NoteNumber => self.letters("*", &dress, out)?,
                 InlineKind::Picture(placed) => self.picture(placed, &dress, out)?,
                 InlineKind::Field(field) => self.field(field, dress, paragraph, out)?,
+                InlineKind::Bookmark(_) => {}
                 _ => self.lose(What::Unknown, How::Dropped),
             }
         }

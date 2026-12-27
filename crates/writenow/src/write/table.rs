@@ -237,7 +237,7 @@ impl<'a> Writer<'a> {
         self.blocks(&place.cell.blocks)?;
         for more in &place.more {
             // Only a damaged document has words there.
-            if more.blocks.iter().any(|block| !matches!(block, Block::Paragraph(p) if p.inlines.is_empty())) {
+            if more.blocks.iter().any(|block| !matches!(block, Block::Paragraph(p) if p.is_empty())) {
                 self.blocks(&more.blocks)?;
             }
         }
@@ -373,7 +373,10 @@ impl<'a> Writer<'a> {
                     out.push(Piece::Letters(b" ".to_vec(), look));
                 }
                 match block {
-                    Block::Paragraph(p) => self.inlines(&p.inlines, p.style, TABLE, out)?,
+                    Block::Paragraph(p) => {
+                        self.inlines(p.typed_label(), p.style, TABLE, out)?;
+                        self.inlines(&p.inlines, p.style, TABLE, out)?;
+                    }
                     Block::Table(table) => {
                         for row in &table.rows {
                             self.row(row, plain, out)?;

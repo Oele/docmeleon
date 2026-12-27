@@ -55,6 +55,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         in_cell: false,
         out: Out::default(),
     };
+    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
     let parts = writer.document()?;
     let file = File::from_parts(&parts)?;
     Ok((file, writer.losses))
@@ -404,6 +405,7 @@ impl<'a> Writer<'a> {
             }
         }
         let mut pieces = Vec::new();
+        self.inlines(p.typed_label(), p.style, &mut pieces)?;
         self.inlines(&p.inlines, p.style, &mut pieces)?;
         let mark = self.look(&p.mark, None, p.style, false);
         let tabs = pieces.iter().map(|piece| match piece {
@@ -519,6 +521,7 @@ impl<'a> Writer<'a> {
                 }
                 InlineKind::Picture(placed) => self.picture(placed, out),
                 InlineKind::Field(field) => self.field(field, look, paragraph, out)?,
+                InlineKind::Bookmark(_) => {}
                 _ => self.lose(What::Unknown, How::Dropped),
             }
         }

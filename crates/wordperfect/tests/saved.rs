@@ -75,7 +75,7 @@ fn what_the_format_has_comes_back() {
     for seed in seeds(1000) {
         count += 1;
         let notes = seed % 2 == 0;
-        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes });
+        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes, ..Has::default() });
         let (file, _) = save(&first, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert_eq!(File::parse(&file).unwrap().to_bytes(), file, "seed {seed}");
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
@@ -111,7 +111,8 @@ fn damaged_files() {
     let limits = Limits { memory: 64 << 20, work: 1 << 28, depth: 60 };
     for seed in seeds(2000) {
         let mut random = Random::new(seed);
-        let first = document(&mut random, Has { nested_tables: false, notes: seed % 2 == 0 });
+        let first =
+            document(&mut random, Has { nested_tables: false, notes: seed % 2 == 0, ..Has::default() });
         let (file, _) = save(&first, &Limits::default()).unwrap();
         let words: [&[u8]; 6] = [b"\xffWPC", b"\xff\xff\xff\xff", b"\0\0", b"\xdc", b"\xd1\x01", b"\x0a"];
         let data = damage(&mut random, &file, &words);

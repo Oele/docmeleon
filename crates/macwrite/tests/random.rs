@@ -47,7 +47,7 @@ fn what_the_format_has_comes_back() {
     let lines = |document: &Document| look(document, &plain.0, &plain.1);
     for seed in seeds(1000) {
         let notes = seed % 2 == 0;
-        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes });
+        let first = document(&mut Random::new(seed), Has { nested_tables: true, notes, ..Has::default() });
         let (file, _) = save(&first, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let (second, losses) = open(&file, &limits).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert!(losses.is_empty(), "seed {seed}: {losses:?}");
@@ -71,7 +71,7 @@ fn damaged_files() {
     let limits = Limits { memory: 64 << 20, work: 1 << 28, depth: 60 };
     for seed in seeds(4000) {
         let mut random = Random::new(seed);
-        let first = document(&mut random, Has { nested_tables: false, notes: false });
+        let first = document(&mut random, Has { nested_tables: false, notes: false, ..Has::default() });
         let (file, _) = save(&first, &Limits::default()).unwrap();
         let data = damage(
             &mut random,

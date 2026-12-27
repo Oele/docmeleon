@@ -2,7 +2,7 @@
 
 use docmeleon_core::{Budget, Error};
 
-use crate::{CharProps, Document, Own, ParaProps, TabStop};
+use crate::{CharProps, Document, Item, Own, ParaProps, TabStop};
 
 /// The number of a style: its place in [`Document::styles`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +33,8 @@ pub struct Style {
     pub chars: CharProps,
     /// What it says of paragraphs; nothing in a style for characters.
     pub paras: ParaProps,
+    /// The level of a list that a new paragraph of this style is an item of. Each one that is there says so itself.
+    pub item: Option<Item>,
     /// What belongs to one format.
     pub own: Vec<Own>,
 }

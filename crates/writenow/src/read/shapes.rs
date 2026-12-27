@@ -296,6 +296,7 @@ impl Shapes {
                 .filter(|_| usize::from(style.next) != number && kind == StyleKind::Paragraph),
             chars,
             paras,
+            item: None,
             own: match style.key {
                 0 => Vec::new(),
                 key => vec![Own { format: crate::NAME, key: KEY, data: Arc::from([key]) }],

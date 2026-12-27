@@ -61,9 +61,7 @@ fn picture(len: usize) -> Picture {
 }
 
 fn placed(number: u32) -> Inline {
-    let placed =
-        PlacedPicture { picture: PictureId(number), width: None, height: None, crop: Sides::default() };
-    Inline::new(InlineKind::Picture(placed))
+    Inline::new(InlineKind::Picture(PlacedPicture::new(PictureId(number))))
 }
 
 #[test]
@@ -246,7 +244,8 @@ fn what_is_too_long_for_a_block() {
 fn a_picture_is_whole() {
     let mut document = document(vec![paragraph("a")]);
     let crop = Sides { left: Length::points(20), ..Sides::default() };
-    let cut = PlacedPicture { picture: PictureId(0), width: points(40), height: points(40), crop };
+    let cut =
+        PlacedPicture { width: points(40), height: points(40), crop, ..PlacedPicture::new(PictureId(0)) };
     document.sections[0].blocks = vec![Block::Paragraph(Paragraph {
         inlines: vec![Inline::new(InlineKind::Picture(cut))],
         ..Paragraph::default()
@@ -271,7 +270,7 @@ fn what_it_does_not_show_is_in_the_file() {
     p.props.alignment = Some(Alignment::Center);
     p.inlines.push(Inline::new(InlineKind::Note(NoteId(0))));
     let mut document = document(vec![p]);
-    document.notes = vec![Note { kind: NoteKind::Footnote, blocks: vec![Block::Paragraph(note)] }];
+    document.notes = vec![Note { blocks: vec![Block::Paragraph(note)], ..Note::default() }];
     let (again, losses) = written(&document, |_, parts| {
         assert_eq!(all_words(&parts.main), ["\\x97w[note]\\r"]);
         assert_eq!(all_words(&parts.notes), ["[3] \\x97d\\r"]);

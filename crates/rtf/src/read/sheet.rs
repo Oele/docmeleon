@@ -6,8 +6,8 @@ use std::sync::Arc;
 use docmeleon_core::{Color, Error, How, Length, Rgb, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{
-    Alignment, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, Style, StyleId, StyleKind,
-    Underline,
+    Alignment, Borders, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, Style, StyleId,
+    StyleKind, Underline,
 };
 
 use super::Reader;
@@ -226,6 +226,9 @@ impl Reader {
             widow_control: Some(self.widow_control),
             outline_level: Some(0),
             right_to_left: Some(false),
+            borders: Some(Borders::default()),
+            background: Some(Color::Auto),
+            hyphenation: Some(false),
         };
         let CharProps { font, size, language, .. } = plain_chars.clone();
         let said = CharProps { font, size, language, ..CharProps::default() };
@@ -260,6 +263,7 @@ impl Reader {
                 based_on: based_on[i],
                 chars: entry.chars,
                 paras: if entry.kind == StyleKind::Paragraph { entry.paras } else { ParaProps::default() },
+                item: None,
                 own: Vec::new(),
             })
             .collect();

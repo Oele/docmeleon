@@ -459,7 +459,7 @@ impl Layout {
                 let edges = [columns.edges[0][0], columns.edges[columns.edges.len() - 1][1]];
                 let gap = columns.edges[1][0] - columns.edges[0][1];
                 let count = columns.edges.len() as u16;
-                (edges, Columns { count, gap: length(gap.max(0)), line: false })
+                (edges, Columns { count, gap: length(gap.max(0)), ..Columns::default() })
             }
             _ => (edges, Columns::default()),
         };

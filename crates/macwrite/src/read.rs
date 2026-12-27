@@ -483,7 +483,13 @@ impl Reader {
         self.document.pictures.push(Picture { kind: PictureKind::Pict, data: Arc::from(&placed.data[..]) });
         // As with letters, a dot is a point.
         let [width, height] = [width, height].map(|n| Some(Length::points(n.into())));
-        let kind = InlineKind::Picture(PlacedPicture { picture, width, height, crop: Sides::default() });
+        let kind = InlineKind::Picture(PlacedPicture {
+            picture,
+            width,
+            height,
+            crop: Sides::default(),
+            description: None,
+        });
         paragraph.inlines.push(Inline { props: paragraph.mark.clone(), ..Inline::new(kind) });
         Ok(paragraph)
     }
