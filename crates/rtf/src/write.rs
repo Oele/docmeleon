@@ -414,7 +414,8 @@ impl Writer<'_> {
                 self.out.number("s", number);
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, Some(base_paras));
-                self.kept_of_paragraph(&style.own, &paras)?;
+                let below = base.and_then(|id| document.style(id)).map_or(&[][..], |base| &base.own);
+                self.kept_of_paragraph(&style.own, &paras, below)?;
                 let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
                 // That a style has the default font is not said unless it was, just as Word does. If it is, LibreOffice takes
                 // the font for letters of East Asia, and with it the width of double spaces, from elsewhere.
@@ -528,7 +529,20 @@ impl Writer<'_> {
     }
 
     /// What a paragraph or a style says that only RTF has, if it still fits how that stands now.
-    fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps) -> Result<(), Error> {
+    /// What only RTF has of a paragraph or a style, on top of a style that has this `below`.
+    fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps, below: &[Own]) -> Result<(), Error> {
+        let has = |own: &[Own], list: &List| own.iter().any(|own| own.format == NAME && own.key == list.key);
+        let is_off = |list: &List| has(below, list) && !has(own, list);
+        // By the specification it need not be said that there is none, but LibreOffice takes it from the style.
+        if is_off(&kept::BORDERS) {
+            for edge in ["brdrt", "brdrl", "brdrb", "brdrr"] {
+                self.out.word(edge);
+                self.out.word("brdrnone");
+            }
+        }
+        if is_off(&kept::HYPHENS) {
+            self.out.number("hyphpar", 1);
+        }
         for list in [&kept::FRAME, &kept::BORDERS, &kept::SHADING, &kept::HYPHENS] {
             let kept = self.kept_with(own, list)?.unwrap_or_default();
             self.kept(&kept);
@@ -669,7 +683,8 @@ impl Writer<'_> {
         let (chars, paras) = style.and_then(|id| full.get(id.0 as usize)).unwrap_or(&nothing);
         let props = self.paras_at(&p.props, style);
         self.paras(&props, Some(paras));
-        self.kept_of_paragraph(&p.own, &props)?;
+        let below = style.and_then(|id| self.document.style(id)).map_or(&[][..], |style| &style.own);
+        self.kept_of_paragraph(&p.own, &props, below)?;
         // If the mark is raised, that is said in a group around it, as Word does. Otherwise LibreOffice 26.2 forgets the
         // indents of the next paragraph, if that begins with a raised character.
         let mut mark = self.chars_at(&p.mark, None, style);

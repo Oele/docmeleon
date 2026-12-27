@@ -365,7 +365,7 @@ fn lines_of_the_style_below() {
             r"{{\stylesheet{{\s3\sbasedon2\i Grand;}}{{\s1{line}\hyphpar0 Base;}}{{\s2\sbasedon1\b Child;}}{{\s4\sbasedon1{none}\hyphpar1 Bare;}}}}"
         );
         let text = format!(
-            r"\pard\s1{line} a\par\pard\s2\b b\par\pard\s3\b\i c\par\pard\s4{none}\hyphpar1 d\par\pard\s2\b{none}\cbpat2 e\par\pard\s1 f\par"
+            r"\pard\plain\s1{line} a\par\pard\plain\s2\b b\par\pard\plain\s3\b\i c\par\pard\plain\s4{none}\hyphpar1 d\par\pard\plain\s2\b{none}\cbpat2 e\par\pard\plain\s1 f\par"
         );
         let colors = r"{\colortbl;\red255\green0\blue0;\red0\green255\blue0;}";
         read(&format!(r"{{\rtf1{colors}{sheet}{{\*\generator {generator};}}\hyphauto1{text}}}"))
@@ -395,6 +395,11 @@ fn lines_of_the_style_below() {
         paragraphs(&document),
         expected.map(|own| own.iter().map(|&s| s.to_owned()).collect::<Vec<_>>())
     );
+    // It takes over what is not said, so it is said that there is none.
+    let bytes = save(&document, &Limits::default()).unwrap().0;
+    let written = String::from_utf8(bytes).unwrap();
+    assert!(written.contains(&format!(r"{{\s4{none}\hyphpar1\cbpat")), "{written}");
+    assert!(written.contains(&format!(r"\pard\plain\s2{none}\hyphpar1\fs24{{")), "{written}");
     // Others say everything everywhere.
     let document = file("Riched20 10.0");
     assert_eq!(own(&document.styles[2].own), Vec::<String>::new());
