@@ -1,0 +1,26 @@
+//! Reads the documents of WordPerfect 5.0 and 5.1, the word processor for DOS of 1988 and 1989, and of the versions for Unix and
+//! Windows that have the same files.
+//!
+//! [`File`] is the first layer: a file with its packets and its text, whose codes [`codes`] gives. The format is described in
+//! WordPerfect Corporation's Developer's Toolkit for PC Products.
+
+use docmeleon_core::{Error, Limits, Losses};
+use docmeleon_text::Document;
+
+mod codes;
+mod file;
+mod packets;
+mod read;
+
+pub use codes::{Code, Codes, MOST_DATA, codes};
+pub use file::{File, Packet, Parts, Version, version};
+pub use packets::{Font, Style, Summary};
+pub use read::read;
+
+/// Opens a document from the bytes of a file.
+pub fn open(data: &[u8], limits: &Limits) -> Result<(Document, Losses), Error> {
+    read(&File::parse(data)?, limits)
+}
+
+/// How a file with a picture of WordPerfect starts. A document has the picture without this.
+const WPG_HEAD: [u8; 16] = [0xff, b'W', b'P', b'C', 16, 0, 0, 0, 1, 22, 1, 0, 0, 0, 0, 0];

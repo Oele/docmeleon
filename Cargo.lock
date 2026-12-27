@@ -81,6 +81,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-wordperfect"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-writenow"
 version = "0.0.0"
 dependencies = [

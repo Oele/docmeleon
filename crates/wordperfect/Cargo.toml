@@ -1,0 +1,18 @@
+[package]
+name = "docmeleon-wordperfect"
+description = "Reads the documents of WordPerfect 5.0 and 5.1"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-text.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true

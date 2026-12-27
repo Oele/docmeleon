@@ -1,0 +1,353 @@
+//! Pages: paper, margins, headers and footers, and the sections that these make of a text.
+
+use std::rc::Rc;
+
+use docmeleon_core::{Budget, Error, How, Length, What};
+use docmeleon_text::*;
+
+use super::state::length;
+use super::story::{Columns as Defined, Edges};
+
+/// Letter, in 1/1200 inch: the paper if a file says none.
+const LETTER: [i32; 2] = [10_200, 13_200];
+/// The room between a header or a footer and the text, and the height of a line with only a page number.
+const APART: i32 = 200;
+
+/// A header or a footer.
+#[derive(Clone, Debug)]
+pub(super) struct Band {
+    /// 1 on all pages, 2 on odd ones, 4 on even ones.
+    pub(super) pages: u8,
+    pub(super) height: i32,
+    pub(super) blocks: Rc<Vec<Block>>,
+}
+
+impl PartialEq for Band {
+    fn eq(&self, other: &Band) -> bool {
+        self.pages == other.pages && self.height == other.height && Rc::ptr_eq(&self.blocks, &other.blocks)
+    }
+}
+
+/// What holds for pages.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Layout {
+    /// How wide and how high the paper is.
+    pub(super) paper: [i32; 2],
+    pub(super) top: i32,
+    pub(super) bottom: i32,
+    /// Header A and B, footer A and B.
+    pub(super) bands: [Option<Band>; 4],
+    /// Where the page number stands: 0 nowhere, 1 to 4 above, 5 to 8 below; and what stands around it.
+    pub(super) number: u8,
+    pub(super) number_style: Rc<Vec<Inline>>,
+    pub(super) columns: Option<Rc<Defined>>,
+}
+
+/// Bits of the code that keeps something from a page.
+const NO_NUMBER: u8 = 1;
+const NUMBER_BELOW: u8 = 2;
+
+/// A section, all but its text.
+#[derive(Clone, Debug)]
+struct Head {
+    start: SectionStart,
+    layout: Layout,
+    /// What its first page has, if that differs, and what is kept from it.
+    first: Option<(Layout, u8)>,
+    first_page: Option<u32>,
+}
+
+pub(super) struct Pages {
+    /// What the codes said so far.
+    pub(super) next: Layout,
+    /// What is kept from the page that starts.
+    pub(super) kept_away: u8,
+    /// The number of the page that starts.
+    pub(super) number: Option<u32>,
+    /// Whether the page that starts has an odd number.
+    pub(super) is_odd: Option<bool>,
+    /// The section that the text is in.
+    now: Head,
+    done: Vec<(Head, Vec<Block>)>,
+    /// Nothing is on this page yet.
+    is_fresh: bool,
+    has_break: bool,
+    /// The section is on its first page.
+    is_first: bool,
+}
+
+/// What a paragraph or a table does with the page that it starts on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Start {
+    Here,
+    /// It has to say itself that it starts a page.
+    NewPage,
+}
+
+impl Pages {
+    pub(super) fn new() -> Pages {
+        let next = Layout {
+            paper: LETTER,
+            top: 1200,
+            bottom: 1200,
+            bands: [None, None, None, None],
+            number: 0,
+            number_style: Rc::new(vec![number()]),
+            columns: None,
+        };
+        let now = Head { start: SectionStart::Page, layout: next.clone(), first: None, first_page: None };
+        Pages {
+            next,
+            kept_away: 0,
+            number: None,
+            is_odd: None,
+            now,
+            done: Vec::new(),
+            is_fresh: true,
+            has_break: false,
+            is_first: true,
+        }
+    }
+
+    pub(super) fn is_fresh(&self) -> bool {
+        self.is_fresh
+    }
+
+    /// The next text is on a new page.
+    pub(super) fn break_page(&mut self) {
+        (self.has_break, self.is_fresh) = (true, true);
+    }
+
+    /// The text goes on to a next page of itself.
+    pub(super) fn flow(&mut self) {
+        self.is_first = false;
+    }
+
+    /// Something starts, after these blocks of the section. A section takes them if a new one has to start here.
+    pub(super) fn start(
+        &mut self,
+        blocks: &mut Vec<Block>,
+        can_say: bool,
+        budget: &mut Budget,
+    ) -> Result<Start, Error> {
+        let (is_fresh, has_break) = (self.is_fresh, self.has_break);
+        (self.is_fresh, self.has_break) = (false, false);
+        let differs = self.next != self.now.layout;
+        if !is_fresh {
+            // Other paper has to wait for a page that starts here.
+            if !differs || self.next.paper != self.now.layout.paper {
+                return Ok(Start::Here);
+            }
+            let only_bands = self.next.columns == self.now.layout.columns
+                && (self.next.top, self.next.bottom) == (self.now.layout.top, self.now.layout.bottom);
+            if self.is_first && only_bands {
+                // They hold from the next page on.
+                let was = std::mem::replace(&mut self.now.layout, self.next.clone());
+                self.now.first.get_or_insert((was, 0));
+                return Ok(Start::Here);
+            }
+            self.cut(SectionStart::Continuous, blocks, budget)?;
+            return Ok(Start::Here);
+        }
+        let number = self.number.take();
+        let is_odd = self.is_odd.take();
+        let kept_away = std::mem::take(&mut self.kept_away);
+        let needs = differs || number.is_some() || is_odd.is_some() || kept_away != 0;
+        if !needs && (can_say || !has_break) {
+            self.is_first &= !has_break;
+            return Ok(if has_break { Start::NewPage } else { Start::Here });
+        }
+        let start = match is_odd {
+            Some(true) => SectionStart::OddPage,
+            Some(false) => SectionStart::EvenPage,
+            None => SectionStart::Page,
+        };
+        self.cut(start, blocks, budget)?;
+        self.now.first_page = number;
+        self.now.first = (kept_away != 0).then(|| (self.next.clone(), kept_away));
+        Ok(Start::Here)
+    }
+
+    /// Starts a section, in place of the one there is if that has no text.
+    fn cut(
+        &mut self,
+        start: SectionStart,
+        blocks: &mut Vec<Block>,
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
+        budget.memory(size_of::<(Head, Vec<Block>)>())?;
+        let is_new = !blocks.is_empty();
+        let start =
+            if is_new || !self.done.is_empty() || self.is_odd.is_some() { start } else { SectionStart::Page };
+        let head = Head { start, layout: self.next.clone(), first: None, first_page: None };
+        let was = std::mem::replace(&mut self.now, head);
+        if is_new {
+            self.done.push((was, std::mem::take(blocks)));
+        }
+        self.is_first |= start != SectionStart::Continuous;
+        Ok(())
+    }
+
+    /// The sections, with the text of the last one, and whether even pages have headers and footers of their own.
+    pub(super) fn end(
+        mut self,
+        blocks: Vec<Block>,
+        edges: Edges,
+        budget: &mut Budget,
+        lose: &mut dyn FnMut(What, How),
+    ) -> Result<(Vec<Section>, bool), Error> {
+        if self.next.bands != self.now.layout.bands || self.next.number != self.now.layout.number {
+            // There is no page any more that they would be on.
+            lose(What::Header, How::Dropped);
+        }
+        if self.done.is_empty() || !blocks.is_empty() {
+            self.done.push((self.now, blocks));
+        }
+        let even_differs = self.done.iter().any(|(head, _)| {
+            let first = head.first.as_ref().map(|first| &first.0);
+            [Some(&head.layout), first].into_iter().flatten().any(Layout::has_even)
+        });
+        let mut sections: Vec<Section> = Vec::with_capacity(self.done.len());
+        let mut last = [const { Vec::new() }; 6];
+        for (head, blocks) in self.done {
+            let mut section = head.layout.section(edges);
+            (section.start, section.first_page, section.blocks) = (head.start, head.first_page, blocks);
+            section.first_page_differs = head.first.is_some();
+            let mut all = [const { Vec::new() }; 6];
+            for is_footer in [false, true] {
+                let at = 3 * usize::from(is_footer);
+                all[at] = head.layout.band(is_footer, false, 0, budget)?;
+                if even_differs {
+                    all[at + 1] = head.layout.band(is_footer, true, 0, budget)?;
+                }
+                if let Some((first, kept_away)) = &head.first {
+                    // Most first pages have an odd number.
+                    all[at + 2] = first.band(is_footer, false, *kept_away, budget)?;
+                }
+            }
+            for (i, blocks) in all.iter().enumerate() {
+                if i % 3 == 2 && !section.first_page_differs || *blocks == last[i] {
+                    continue;
+                }
+                budget.memory(blocks.len() * size_of::<Block>())?;
+                let bands = if i < 3 { &mut section.headers } else { &mut section.footers };
+                let place = [&mut bands.other, &mut bands.even, &mut bands.first];
+                let mut blocks = blocks.clone();
+                if blocks.is_empty() {
+                    blocks.push(Block::Paragraph(Paragraph::default()));
+                }
+                *place.into_iter().nth(i % 3).expect("one of three") = Some(blocks);
+            }
+            for (i, blocks) in all.into_iter().enumerate() {
+                if i % 3 < 2 || section.first_page_differs {
+                    last[i] = blocks;
+                }
+            }
+            sections.push(section);
+        }
+        Ok((sections, even_differs))
+    }
+}
+
+/// The number of the page.
+pub(super) fn number() -> Inline {
+    Inline::new(InlineKind::Field(Field { kind: FieldKind::PageNumber, result: Vec::new() }))
+}
+
+impl Layout {
+    /// Whether an even page has something else above or below than an odd one.
+    fn has_even(&self) -> bool {
+        matches!(self.number, 4 | 8) || self.bands.iter().flatten().any(|band| band.pages & 1 == 0)
+    }
+
+    /// The bands that show on odd or even pages.
+    fn shown(&self, is_footer: bool, is_even: bool, kept_away: u8) -> impl Iterator<Item = &Band> {
+        let on = if is_even { 5 } else { 3 };
+        let from = 2 * usize::from(is_footer);
+        let bands = self.bands.iter().enumerate().skip(from).take(2);
+        bands
+            .filter(move |(i, _)| kept_away & 4 << i == 0)
+            .filter_map(|(_, band)| band.as_ref())
+            .filter(move |band| band.pages & on != 0)
+    }
+
+    /// What is above or below the text.
+    fn band(
+        &self,
+        is_footer: bool,
+        is_even: bool,
+        kept_away: u8,
+        budget: &mut Budget,
+    ) -> Result<Vec<Block>, Error> {
+        let mut all = Vec::new();
+        for band in self.shown(is_footer, is_even, kept_away) {
+            let inlines = |block: &Block| match block {
+                Block::Paragraph(p) => 1 + p.inlines.len(),
+                Block::Table(table) => 1 + 8 * table.rows.len(),
+            };
+            let count: usize = band.blocks.iter().map(inlines).sum();
+            budget.memory(count.saturating_mul(size_of::<Inline>()))?;
+            all.extend(band.blocks.iter().cloned());
+        }
+        let number = match self.number {
+            number if kept_away & NUMBER_BELOW != 0 && number != 0 => 6,
+            _ if kept_away & NO_NUMBER != 0 => 0,
+            number => number,
+        };
+        if number != 0 && is_footer == (number > 4) {
+            let alignment = match (number - 1) % 4 {
+                0 => Alignment::Left,
+                1 => Alignment::Center,
+                2 => Alignment::Right,
+                _ if is_even => Alignment::Left,
+                _ => Alignment::Right,
+            };
+            let props = ParaProps { alignment: Some(alignment), ..ParaProps::default() };
+            let inlines = (*self.number_style).clone();
+            budget.memory(size_of::<Block>() + inlines.len() * size_of::<Inline>())?;
+            let paragraph = Block::Paragraph(Paragraph { props, inlines, ..Paragraph::default() });
+            // Below other footers, and above other headers.
+            all.insert(if is_footer { all.len() } else { 0 }, paragraph);
+        }
+        Ok(all)
+    }
+
+    /// How much room the headers or the footers take.
+    fn room(&self, is_footer: bool) -> i32 {
+        let heights = [false, true].into_iter().flat_map(|is_even| self.shown(is_footer, is_even, 0));
+        let band = heights.map(|band| band.height).max();
+        let number = (self.number != 0 && is_footer == (self.number > 4)).then_some(APART);
+        band.max(number).map_or(0, |height| height + APART)
+    }
+
+    /// A section with these pages, whose text is between these edges.
+    fn section(&self, edges: Edges) -> Section {
+        let [width, height] = self.paper;
+        let (edges, columns) = match &self.columns {
+            Some(columns) if columns.edges.len() > 1 => {
+                let edges = [columns.edges[0][0], columns.edges[columns.edges.len() - 1][1]];
+                let gap = columns.edges[1][0] - columns.edges[0][1];
+                let count = columns.edges.len() as u16;
+                (edges, Columns { count, gap: length(gap.max(0)), line: false })
+            }
+            _ => (edges, Columns::default()),
+        };
+        Section {
+            page: Page {
+                width: length(width),
+                height: length(height),
+                margins: Sides {
+                    top: length(self.top + self.room(false)),
+                    right: length((width - edges[1]).max(0)),
+                    bottom: length(self.bottom + self.room(true)),
+                    left: length(edges[0]),
+                },
+                gutter: Length::ZERO,
+                header: length(self.top),
+                footer: length(self.bottom),
+            },
+            columns,
+            ..Section::default()
+        }
+    }
+}

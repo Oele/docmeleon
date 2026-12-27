@@ -334,6 +334,8 @@ pub enum PictureKind {
     Emf,
     /// A bitmap of Windows, without the header that a file has before it.
     Dib,
+    /// WordPerfect's graphics.
+    Wpg,
 }
 
 /// A picture where it stands.
