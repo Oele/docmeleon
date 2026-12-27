@@ -108,7 +108,7 @@ their place in the file, and the bytes between them.
 | Spacing in half lines, or six lines to an inch | A multiple, or exactly a length | Other spacing becomes the nearest |
 | Text in Mac OS Roman, perhaps packed; runs with size, style and font number | Inlines; the font's name, looked up by number | Characters outside the set become `?` |
 | Header, footer, "title page" | Those of the section; an empty one for the first page | All but one header and one footer |
-| Heights and places of lines and paragraphs | Nothing | Nothing: written as numbers that MacWrite works out anew |
+| Heights and places of lines and paragraphs | Nothing | Nothing: written as they are likely to be, and MacWrite works them out anew |
 | Print record | Page size and margins, and the record as `Own` | Nothing |
 | – | Styles | Names; the text keeps its looks |
 | – | Tables, notes | Tables become lines with tabs; notes follow their paragraph |

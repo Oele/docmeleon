@@ -137,6 +137,7 @@ fn tell(losses: &Losses) {
             What::CharacterFormat => "looks of characters",
             What::ParagraphFormat => "looks of a paragraph",
             What::Style => "style",
+            What::Info => "title or author",
             What::List => "list",
             What::Table => "looks of a table",
             What::Section => "looks of pages",

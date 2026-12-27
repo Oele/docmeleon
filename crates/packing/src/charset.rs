@@ -63,6 +63,27 @@ pub fn windows_west(c: char) -> Option<u8> {
     }
 }
 
+/// The character of a byte in Mac OS Roman as it was until 1998, when the euro took the place of the sign for any money.
+pub fn old_mac_roman(byte: u8) -> char {
+    match byte {
+        0xdb => '¤',
+        _ => decode(MAC_ROMAN, &[byte]).chars().next().unwrap_or(UNKNOWN),
+    }
+}
+
+/// The byte of a character in Mac OS Roman, if it has it: the euro and the sign that was there before it have the same.
+pub fn mac_roman(c: char) -> Option<u8> {
+    if c == '¤' {
+        return Some(0xdb);
+    }
+    if c.is_ascii() {
+        return (!c.is_ascii_control()).then_some(c as u8);
+    }
+    let mut text = [0; 4];
+    let (bytes, _, lost) = encoding_rs::MACINTOSH.encode(c.encode_utf8(&mut text));
+    (!lost && bytes.len() == 1 && !c.is_control()).then(|| bytes[0])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +110,16 @@ mod tests {
             assert_eq!(windows_west(c), (!c.is_control()).then_some(b), "{b:x}");
         }
         assert_eq!([windows_west('π'), windows_west('\n'), windows_west('日')], [None; 3]);
+    }
+
+    #[test]
+    fn mac_roman_there_and_back() {
+        for byte in (0x20..0x7f).chain(0x80..=0xff) {
+            let text = decode(MAC_ROMAN, &[byte]).into_owned();
+            assert_eq!(mac_roman(text.chars().next().unwrap()), Some(byte), "{text}");
+        }
+        assert_eq!([old_mac_roman(0xdb), old_mac_roman(0x8e), old_mac_roman(b'a')], ['¤', 'é', 'a']);
+        assert_eq!(mac_roman('¤'), mac_roman('€'));
+        assert_eq!([mac_roman('\u{f8ff}'), mac_roman('日'), mac_roman('\t')], [Some(0xf0), None, None]);
     }
 }

@@ -16,6 +16,8 @@ pub enum What {
     Font,
     /// Languages of text.
     Language,
+    /// The title, the author and the like.
+    Info,
     /// Styles.
     Style,
     /// Numbers and bullets of lists.

@@ -21,6 +21,8 @@
 
 pub use docmeleon_core as core;
 pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "macwrite")]
+pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
@@ -30,6 +32,9 @@ pub use docmeleon_text::Document;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Format {
+    /// MacWrite, versions 1 to 5.
+    #[cfg(feature = "macwrite")]
+    MacWrite,
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
@@ -49,6 +54,8 @@ pub enum Match {
 impl Format {
     /// All formats that are on.
     pub const ALL: &[Format] = &[
+        #[cfg(feature = "macwrite")]
+        Format::MacWrite,
         #[cfg(feature = "rtf")]
         Format::Rtf,
     ];
@@ -56,6 +63,8 @@ impl Format {
     /// The name to call it by.
     pub fn name(self) -> &'static str {
         match self {
+            #[cfg(feature = "macwrite")]
+            Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
         }
@@ -64,6 +73,8 @@ impl Format {
     /// How the names of its files end. It never decides what a file is.
     pub fn extension(self) -> &'static str {
         match self {
+            #[cfg(feature = "macwrite")]
+            Format::MacWrite => "mw",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
         }
@@ -74,6 +85,10 @@ impl Format {
         // Not used if every format is off.
         let _ = data;
         match self {
+            #[cfg(feature = "macwrite")]
+            Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
+            #[cfg(feature = "macwrite")]
+            Format::MacWrite => Match::No,
             #[cfg(feature = "rtf")]
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
@@ -128,6 +143,11 @@ pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
 pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
     let _ = (data, limits);
     match format {
+        #[cfg(feature = "macwrite")]
+        Format::MacWrite => {
+            let (document, losses) = docmeleon_macwrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
@@ -140,6 +160,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
 pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Saved, Error> {
     let _ = (document, limits);
     match format {
+        #[cfg(feature = "macwrite")]
+        Format::MacWrite => {
+            let (data, losses) = docmeleon_macwrite::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
@@ -148,7 +173,7 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
     }
 }
 
-#[cfg(all(test, feature = "rtf"))]
+#[cfg(all(test, feature = "macwrite", feature = "rtf"))]
 mod tests {
     use super::*;
 
@@ -158,5 +183,17 @@ mod tests {
         assert_eq!(recognise(b"{\\pard a}"), (Match::No, vec![]));
         assert_eq!(recognise(b""), (Match::No, vec![]));
         assert_eq!(open(b"plain text", &Limits::default()), Err(Error::NotThisFormat));
+    }
+
+    #[test]
+    fn from_one_format_to_all() {
+        let limits = Limits::default();
+        let document = open(b"{\\rtf1 Hello, {\\b world}!\\par}", &limits).unwrap().document;
+        for &format in Format::ALL {
+            let saved = save(&document, format, &limits).unwrap();
+            assert!(saved.losses.is_empty(), "{format:?}: {:?}", saved.losses);
+            let opened = open(&saved.data, &limits).unwrap();
+            assert_eq!((opened.format, opened.document.sections[0].blocks.len()), (format, 1));
+        }
     }
 }

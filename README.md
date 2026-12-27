@@ -10,6 +10,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 
 | Format | Reads | Writes | |
 |---|---|---|---|
+| MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
