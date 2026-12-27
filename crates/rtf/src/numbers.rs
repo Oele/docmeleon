@@ -33,7 +33,7 @@ const OF_LEVELS: &[(i32, NumberKind)] = &[
     (5, Ordinal),
     (6, Words),
     (7, OrdinalWords),
-    // The specification of RTF leaves this one out. It is that of `NumberFormat` in Word's own formats.
+    // The specification of RTF leaves this one out. It is in the numbers that all of Office has for this, MSONFC in [MS-OSHARED].
     (9, Signs),
     (18, Circled),
     (22, TwoDigits),

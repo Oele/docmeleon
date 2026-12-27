@@ -244,6 +244,8 @@ impl Reader {
             let change = lists.uses.last_mut().and_then(|one| one.levels.last_mut());
             change.into_iter().for_each(|change| change.level = Some(std::mem::take(&mut raw)));
         } else if let Some(list) = lists.lists.last_mut() {
+            // There are nine at most, and there may be many lists.
+            list.levels.reserve_exact(1);
             list.levels.push(raw);
         }
         Ok(())
@@ -261,15 +263,17 @@ impl Reader {
         let Some(&one) = number.and_then(|n| lists.by_number.get(&n)) else { return Ok(None) };
         let Some(&at) = lists.by_id.get(&lists.uses[one].id) else { return Ok(None) };
         // A sign with a number in it is none: there is no telling what such a level shows.
-        if lists.level(one, at, level).is_none_or(|raw| raw.is_odd) {
-            return Ok(None);
-        }
+        let Some(raw) = lists.level(one, at, level).filter(|raw| !raw.is_odd) else { return Ok(None) };
+        let is_rare = raw.is_rare;
         let is_own = lists.uses[one].levels.iter().any(|change| change.level.is_some());
         let place = (at, is_own.then_some(one));
         let list = match lists.known.get(&place) {
             Some(&list) => list,
             None => self.add_list(place)?,
         };
+        if is_rare {
+            self.lose(What::List, How::Approximated);
+        }
         let item = Item { list, level: level as u8, start: None };
         Ok(Some(Found { item, one, at }))
     }
@@ -293,17 +297,12 @@ impl Reader {
             size_of::<Level>() + size_of_val(tabs) + raw.text.len()
         };
         self.budget.memory(size_of::<List>() + levels.clone().map(size).sum::<usize>())?;
-        // The model has no such numbers.
-        let has_rare = levels.clone().any(|raw| raw.is_rare);
         let list = List { levels: levels.map(|raw| raw.level.clone()).collect(), own: Vec::new() };
         let id = ListId(self.document.lists.len() as u32);
         self.document.lists.push(list);
         self.lists.places.push(place);
         self.lists.known.insert((at, own), id);
         self.lists.known.insert(place, id);
-        if has_rare {
-            self.lose(What::List, How::Approximated);
-        }
         Ok(id)
     }
 

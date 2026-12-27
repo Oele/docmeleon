@@ -161,27 +161,27 @@ Files that Word wrote, or that others did (see [PROVENANCE.md](../PROVENANCE.md)
   This comparison found that text after `\*\cs` was left out in 10 files, and `SYMBOL` characters in 52.
 - 176 of them shown by LibreOffice 26.2 before and after: how many have every word in the same place, within 0.15 point. The third row says most
   of other files: what the first two showed was put right as far as it was ours, and only then these 60 were drawn by lot. What they
-  showed in turn has been put right too, but changed no number.
+  showed in turn has been put right too, but changed no number. The last gain, in all three rows, is that lists are lists and no longer text.
 
   | Files | As they are, at first | As they are, now | With what LibreOffice reads otherwise said in the file, now |
   |---|---|---|---|
-  | 31 by Word 2002 and 2003 | 5 | 20 | 24 |
-  | 85 others: 60 of all versions up to 2003, 25 by Word 2007 or newer | 25 | 52 | 62 |
-  | 60 more: 45 of all versions up to 2003, 15 by Word 2007 or newer | 12 | 26 | 33 |
+  | 31 by Word 2002 and 2003 | 5 | 23 | 28 |
+  | 85 others: 60 of all versions up to 2003, 25 by Word 2007 or newer | 25 | 53 | 69 |
+  | 60 more: 45 of all versions up to 2003, 15 by Word 2007 or newer | 12 | 29 | 36 |
 
   For the last column the original first gets the margins and the room in cells written out as we read them, so that LibreOffice reads them the same.
-- What is left in the 30 files of the first two rows: numbers and dots of lists that LibreOffice draws in another font or with another sign than the text of the file has (14);
+- What is left in the 19 files of the first two rows: numbers and signs that LibreOffice draws in another font, or with another sign, than the text of the file has (4);
   drawings and text boxes (5); the time, which is another each time (2); numbers that LibreOffice leaves out in files with the tab that went wrong (4);
-  `\brdrth` (1); a list paragraph without text, which LibreOffice leaves out (1); lines of tables with merged cells (1); rounding (1); a word that was
+  `\brdrth` (1); lines of tables with merged cells (1); rounding (1); a word that was
   deleted while changes were tracked, which LibreOffice still shows (1).
-- What is left in the 27 files of the third, where for all but the lists and the last two it was tested by taking the cause out of the original: numbers and dots of lists (9); drawings, objects and pictures in them (4);
+- What is left in the 24 files of the third: numbers and signs of lists that LibreOffice shows otherwise than the text of the file has them, or leaves out (4); drawings, objects, boxes and pictures in them (5);
   an empty header (3); a size or bold that a style does not say (3); `\pard` in a group (2); `\brdrth` and marks for a table of contents (1); widths of a table in percents,
-  which are not read (1); a word that is off by less than half a point (2). In a table of contents that is a field, words stand up to 3 points elsewhere: only partly explained (1). In
+  which are not read (1); a word that is off by less than half a point (1); a heading at the start of a field, which stands on another page (1); a heading that LibreOffice makes as good as invisible in the original (1). In a table of contents that is a field, words stand up to 3 points elsewhere: only partly explained (1). In
   one, LibreOffice shows the last cells of rows in another font than the original says, and it is not known why (1).
 - 24 others were picked because they are difficult. In the 12 with the tab that went wrong none is the same: LibreOffice leaves out numbers of lists there, up to 121 in a file, and
-  ours has them as text. Of the 12 with `SYMBOL` fields 3 are the same; the others have dots of lists in another font (4), drawings, objects or pictures in them (3), merged
+  ours shows them. Of the 12 with `SYMBOL` fields 7 are the same; the others have drawings, objects or pictures in them (3), merged
   cells (1), and two such signs that LibreOffice leaves out of the original (1).
-- In 184 files, 65 of the 66 below included, every word is in the same place. Pictures of their first twelve pages, for lines and shades, look the same in 175. In 7 lines that were drawn
+- In 198 files, 65 of the 66 below included, every word is in the same place. Pictures of their first twelve pages, for lines and shades, look the same in 187. In 9 lines that were drawn
   are lost; in one LibreOffice leaves a line out of the original; in one the text is off by less than those 0.15 point.
 - The 66 examples that go with a book about RTF, each of one thing: 65 the same, and in one a word is off by a third of a point.
 

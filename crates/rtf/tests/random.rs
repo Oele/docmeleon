@@ -316,14 +316,16 @@ fn damaged_files_do_no_harm() {
             compare(&was, &now, &format!("seed {seed}"));
             assert_eq!(own(&was), own(&now), "seed {seed}");
         }
-        // From then on nothing changes, and that goes for what only RTF has too. But an item before which no program would show
-        // the number that it has becomes text, and that can leave the next one without the number around its own.
+        // From then on nothing changes, and that goes for what only RTF has too. But something may have rested on what was lost,
+        // such as a note in no text that was the only one to part words. And an item before which no program would show the number
+        // that it has becomes text, which can leave the next one without the number around its own.
         let next = |document: &Document| {
             let (bytes, lost) = save(document, &Limits::default()).unwrap();
             (open(&bytes, &Limits::default()).unwrap().0, lost.count(What::List) > 0)
         };
         let mut now = now;
         let (mut again, mut is_changed) = next(&now);
+        is_changed |= !lost.is_empty();
         for _ in 0..10 {
             if is_changed {
                 now = again;
