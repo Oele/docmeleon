@@ -6,14 +6,15 @@ use std::sync::Arc;
 use docmeleon_core::{Color, Error, How, Length, Unit, What};
 use docmeleon_packing::language;
 use docmeleon_text::{
-    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Columns, LineSpacing, Lines, Own, Page,
-    ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind, TabLeader, TabStop,
-    Underline, VerticalAlign,
+    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Column, Columns, LineSpacing, Lines,
+    NumberKind, Own, Page, ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind,
+    TabLeader, TabStop, Underline, VerticalAlign,
 };
 
 use super::story::RowProps;
 use super::{Dest, Reader};
 use crate::kept::{self, Kept};
+use crate::numbers;
 
 /// How characters look, as far as the file has said it since the last `\plain`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -67,8 +68,6 @@ pub(super) struct Para {
     shading: Kept,
     /// The room above and below it is up to the program.
     auto: [Option<bool>; 2],
-    /// No words are parted, if the program does that.
-    has_whole_words: Option<bool>,
 }
 
 impl Para {
@@ -78,15 +77,10 @@ impl Para {
             || (key == kept::BORDERS.key && !self.borders.is_empty())
             || (key == kept::SHADING.key && !self.shading.is_empty())
             || (key == kept::SPACING.key && self.auto != [None; 2])
-            || (key == kept::HYPHENS.key && self.has_whole_words.is_some())
     }
 
-    /// What it says that only RTF has, in a document where words are parted or not.
-    pub(super) fn own(&self, has_hyphens: bool) -> Vec<Own> {
-        let mut hyphens = Kept::default();
-        if has_hyphens && self.has_whole_words == Some(true) {
-            hyphens.push("hyphpar", Some(0));
-        }
+    /// What it says that only RTF has.
+    pub(super) fn own(&self) -> Vec<Own> {
         let mut spacing = Kept::default();
         for (word, length, is_auto) in
             [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
@@ -95,12 +89,14 @@ impl Para {
                 spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
             }
         }
+        // The model has what it can say.
+        let (borders, shading) = (self.borders.lines().colored(), self.shading.colored());
+        let rest = |kept: Kept, is_all: bool| if is_all { Kept::default() } else { kept };
         let all = [
             (&self.frame, &kept::FRAME),
-            (&self.borders.lines().colored(), &kept::BORDERS),
-            (&self.shading.colored(), &kept::SHADING),
+            (&rest(borders, self.borders.borders().1), &kept::BORDERS),
+            (&rest(shading, self.shading.background().1), &kept::SHADING),
             (&spacing, &kept::SPACING),
-            (&hyphens, &kept::HYPHENS),
         ];
         all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
     }
@@ -116,7 +112,13 @@ impl Para {
             1.. => LineSpacing::AtLeast(Length::twips(n.into())),
             n => LineSpacing::Exactly(-Length::twips(n.into())),
         });
-        ParaProps { tabs: (!tabs.is_empty()).then_some(tabs), line_spacing, ..self.said.clone() }
+        ParaProps {
+            tabs: (!tabs.is_empty()).then_some(tabs),
+            line_spacing,
+            borders: (!self.borders.is_empty()).then(|| self.borders.borders().0),
+            background: (!self.shading.is_empty()).then(|| self.shading.background().0),
+            ..self.said.clone()
+        }
     }
 }
 
@@ -148,6 +150,8 @@ pub(super) struct SectionProps {
     columns: Option<u16>,
     gap: Option<Length>,
     line: bool,
+    align: VerticalAlign,
+    page_numbers: NumberKind,
     is_titled: bool,
     first_page: Option<u32>,
     pub(super) restart: Option<()>,
@@ -174,7 +178,21 @@ impl SectionProps {
     }
 
     fn has_widths(&self) -> bool {
-        self.count() > 1 && (1..=self.count()).all(|n| self.widths.contains_key(&n))
+        self.count() > 1
+            && (1..=self.count()).all(|n| self.widths.get(&n).is_some_and(|column| column[0].is_some()))
+    }
+
+    /// The columns, if they are not all as wide.
+    fn uneven(&self, gap: Length) -> Vec<Column> {
+        if !self.has_widths() {
+            return Vec::new();
+        }
+        let twips = |n: i32| Length::twips(n.into());
+        let columns = self.widths.range(1..=self.count()).map(|(&n, [width, room])| Column {
+            width: width.map_or(Length::ZERO, twips),
+            gap: if n == self.count() { Length::ZERO } else { room.map_or(gap, twips) },
+        });
+        columns.collect()
     }
 
     fn count(&self) -> i32 {
@@ -197,12 +215,8 @@ impl SectionProps {
             header: self.header.unwrap_or(twips(720)),
             footer: self.footer.unwrap_or(twips(720)),
         };
-        let columns = Columns {
-            count: self.count() as u16,
-            gap: self.gap.unwrap_or(twips(720)),
-            line: self.line,
-            uneven: Vec::new(),
-        };
+        let gap = self.gap.unwrap_or(twips(720));
+        let columns = Columns { count: self.count() as u16, gap, line: self.line, uneven: self.uneven(gap) };
         let mut kept = self.kept.clone();
         // Words that say nothing without another.
         let (has_lines, has_grid) =
@@ -213,18 +227,10 @@ impl SectionProps {
             "sectexpand" | "sectlinegrid" => has_grid,
             _ => has_heading || !word.starts_with("pgnhns"),
         });
-        let mut widths = Kept::default();
-        if self.has_widths() {
-            for (&n, [width, room]) in self.widths.range(1..=self.count()) {
-                widths.push("colno", Some(n));
-                width.iter().for_each(|&width| widths.push("colw", Some(width)));
-                room.iter().for_each(|&room| widths.push("colsr", Some(room)));
-            }
-        }
-        let own = [(&kept, &kept::SECTION), (&widths, &kept::COLUMNS)];
-        let own = own.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list));
         Section {
-            own: own.collect(),
+            own: (!kept.is_empty()).then(|| kept.own(&kept::SECTION)).into_iter().collect(),
+            align: self.align,
+            page_numbers: self.page_numbers,
             start: self.start.unwrap_or_default(),
             page,
             columns,
@@ -377,7 +383,8 @@ impl Reader {
             "sa" => said.below = Some(length),
             "sbauto" => para.auto[0] = Some(n == Some(1)),
             "saauto" => para.auto[1] = Some(n == Some(1)),
-            "hyphpar" => para.has_whole_words = Some(!on),
+            // What it means is up to the document. See `settle_styles`.
+            "hyphpar" => said.hyphenation = Some(on),
             "contextualspace" => said.none_between_same = Some(on),
             "sl" => (para.spacing, para.is_multiple) = (n, false),
             "slmult" => para.is_multiple = n == Some(1),
@@ -587,6 +594,11 @@ impl Reader {
         let length = Some(Length::twips(number.into()));
         let count = u32::try_from(number).ok();
         let (pages, section) = (&mut self.pages, &mut self.section);
+        if let Some(kind) = numbers::of_pages(name) {
+            section.kept.keep(&kept::SECTION, "pgndec", None);
+            section.page_numbers = kind;
+            return Ok(true);
+        }
         match name {
             "paperw" => pages.width = length,
             "paperh" => pages.height = length,
@@ -628,13 +640,29 @@ impl Reader {
                 }
             }
             "linemod" | "pgnhn" if n == Some(0) => section.kept.retain(|word| word != name),
+            "vertalt" | "vertalc" | "vertalb" | "vertal" => {
+                section.kept.keep(&kept::SECTION, "vertalt", None);
+                section.align = match name {
+                    "vertalt" => VerticalAlign::Top,
+                    "vertalc" => VerticalAlign::Middle,
+                    _ => VerticalAlign::Bottom,
+                };
+            }
             _ => {
                 self.has_own_numbers |= match name {
                     "sftnstart" => number != 1,
                     "sftnbj" | "sftntj" | "sftnrstcont" | "sftnnar" => false,
                     _ => name.starts_with("sftn"),
                 };
-                return Ok(section.kept.keep(&kept::SECTION, name, n));
+                let is_known = section.kept.keep(&kept::SECTION, name, n);
+                // What is kept is instead of what the model has.
+                if section.kept.has("vertalj") {
+                    section.align = VerticalAlign::Top;
+                }
+                if section.kept.has_page_numbers() {
+                    section.page_numbers = NumberKind::Decimal;
+                }
+                return Ok(is_known);
             }
         }
         Ok(true)

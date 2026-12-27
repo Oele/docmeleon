@@ -30,6 +30,8 @@ fn inline(inline: &Inline, out: &mut String) {
             field.result.iter().for_each(|i| self::inline(i, out));
             out.push('>');
         }
+        InlineKind::Bookmark(Bookmark::Start(name)) => out.push_str(&format!("‹{name}")),
+        InlineKind::Bookmark(Bookmark::End(name)) => out.push_str(&format!("{name}›")),
         _ => out.push('?'),
     }
 }
@@ -77,7 +79,7 @@ fn text_and_paragraphs() {
         (br"{\rtf1 a\sect}", "a¶"),
         (br"{\rtf1 a\page b\column c}", "a⤓b⤓c¶"),
         (br"{\rtf1 \emdash\endash\bullet\lquote\rquote\ldblquote\rdblquote}", "—–•‘’“”¶"),
-        (br"{\rtf1 a{\*\bkmkend x}b} what follows", "ab¶"),
+        (br"{\rtf1 a{\*\bkmkend x}b} what follows", "ax›b¶"),
     ] {
         assert_eq!(body(&read(rtf)), expected, "{}", rtf.escape_ascii());
     }
@@ -306,11 +308,10 @@ fn what_has_no_place_is_told() {
     let (what, document) = lost(
         br"{\rtf1{\listtext 1.\tab}a{\*\bkmkstart x}{\deleted gone}{\*\annotation c}{\embo d}{\*\something new}\qd\brdrb\brdrs\brdrw10 e}",
     );
-    assert_eq!(body(&document), "1.→ade¶");
+    assert_eq!(body(&document), "1.→a‹xde¶");
     use How::*;
     let mut expected = vec![
         (What::List, Replaced),
-        (What::Bookmark, Dropped),
         (What::Revision, Dropped),
         (What::Comment, Dropped),
         (What::CharacterFormat, Dropped),

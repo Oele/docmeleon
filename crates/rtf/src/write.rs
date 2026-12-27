@@ -12,15 +12,17 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, Rgb, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind, Own,
-    ParaProps, Paragraph, PictureKind, PlacedPicture, Position, Section, SectionStart, Sides, Style, StyleId,
-    StyleKind,
+    Bands, Block, Bookmark, Border, Borders, Break, CharProps, Document, Field, FieldKind, Inline,
+    InlineKind, NoteId, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, Paragraph,
+    PictureKind, PlacedPicture, Position, Section, SectionStart, Sides, Style, StyleId, StyleKind, Symbol,
+    VerticalAlign,
 };
 
 use crate::file::Tokens;
 use crate::kept::{self, Kept, List};
-use crate::symbol::Symbol;
-use crate::{File, NAME};
+use crate::read::DESCRIPTION;
+use crate::symbol::is_shown;
+use crate::{File, NAME, numbers};
 
 /// Writes a document as an RTF file, and says what of it is not in the file.
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
@@ -38,6 +40,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         full: Arc::from([]),
         used_notes: 0,
         options: Kept::default(),
+        has_hyphens: false,
         east: None,
         paid: 0,
     };
@@ -47,16 +50,11 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         .iter()
         .find(|own| own.format == NAME && own.key == kept::EAST && own.data.len() < 100)
         .and_then(|own| std::str::from_utf8(&own.data).ok().map(Arc::from));
-    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
+    // Other words than these about it are kept only where words are parted, be it that no paragraph is about it.
+    writer.has_hyphens = writer.options.has_kind_of("hyph");
     writer.collect()?;
     writer.document()?;
     Ok((writer.out.file(), writer.losses))
-}
-
-/// Whether this is a note of which the mark is typed before it.
-fn is_typed(inline: &Inline) -> bool {
-    matches!(inline.kind, InlineKind::Note(_))
-        && inline.own.iter().any(|own| own.format == NAME && own.key == kept::TYPED)
 }
 
 /// How a block ends, or that it is in a cell and how.
@@ -88,6 +86,8 @@ struct Writer<'a> {
     used_notes: usize,
     /// Word's options for the layout.
     options: Kept,
+    /// Words are parted somewhere.
+    has_hyphens: bool,
     /// The font for letters of East Asia, if spaces are to have their width from it.
     east: Option<Arc<str>>,
     /// How many tokens are paid for.
@@ -107,10 +107,9 @@ fn twips(length: Length) -> i32 {
     length.in_units(docmeleon_core::Unit::TWIP).clamp(i64::from(-i32::MAX), i64::from(i32::MAX)) as i32
 }
 
-/// The colour in the number of a word that is kept.
-fn color_of(n: Option<i32>) -> Option<Color> {
-    let [_, red, green, blue] = n?.to_be_bytes();
-    Some(Color::Rgb(Rgb::from_bytes([red, green, blue])))
+/// The sides of a paragraph, in the order in which RTF has them.
+fn sides<T: Copy>(sides: &Sides<T>) -> [(&'static str, T); 4] {
+    [("brdrt", sides.top), ("brdrl", sides.left), ("brdrb", sides.bottom), ("brdrr", sides.right)]
 }
 
 impl Writer<'_> {
@@ -133,6 +132,7 @@ impl Writer<'_> {
     fn collect(&mut self) -> Result<(), Error> {
         let document = self.document;
         self.collect_chars(&document.default_chars, false);
+        self.collect_paras(&document.default_paras);
         if let Some(name) = self.east.clone() {
             self.collect_font(name, false);
         }
@@ -140,6 +140,7 @@ impl Writer<'_> {
         for style in &document.styles {
             self.budget.work(1)?;
             self.collect_chars(&style.chars, false);
+            self.collect_paras(&style.paras);
             self.collect_own(&style.own)?;
         }
         for section in &document.sections {
@@ -160,6 +161,7 @@ impl Writer<'_> {
             match block {
                 Block::Paragraph(p) => {
                     self.collect_chars(&p.mark, false);
+                    self.collect_paras(&p.props);
                     self.collect_own(&p.own)?;
                     self.collect_inlines(p.typed_label(), p.style)?;
                     self.collect_inlines(&p.inlines, p.style)?;
@@ -189,12 +191,31 @@ impl Writer<'_> {
                     let chars = self.chars_at(&inline.props, inline.style, style);
                     self.collect_chars(&chars, true);
                 }
+                InlineKind::Note(id) if self.has_sign_as_mark(*id) => {
+                    let chars = self.chars_at(&inline.props, inline.style, style);
+                    self.collect_chars(&chars, true);
+                }
                 InlineKind::Field(field) => self.collect_inlines(&field.result, style)?,
                 _ => {}
             }
         }
         self.leave();
         Ok(())
+    }
+
+    fn has_sign_as_mark(&self, id: NoteId) -> bool {
+        let note = self.document.notes.get(id.0 as usize);
+        note.and_then(|note| note.mark.as_deref()).is_some_and(|mark| mark.contains(is_sign))
+    }
+
+    fn collect_paras(&mut self, paras: &ParaProps) {
+        if let Some(Borders { sides: Sides { top, right, bottom, left }, between, .. }) = &paras.borders {
+            for border in [top, right, bottom, left, between].into_iter().flatten() {
+                self.collect_color(border.color);
+            }
+        }
+        paras.background.into_iter().for_each(|color| self.collect_color(color));
+        self.has_hyphens |= paras.hyphenation == Some(true);
     }
 
     fn collect_chars(&mut self, chars: &CharProps, has_signs: bool) {
@@ -217,7 +238,7 @@ impl Writer<'_> {
         for list in [&kept::BORDERS, &kept::SHADING] {
             let kept = self.kept_with(own, list)?.unwrap_or_default();
             let colors = kept.iter().filter(|(word, _)| kept::is_color(word));
-            colors.filter_map(|(_, n)| color_of(n)).for_each(|color| self.collect_color(color));
+            colors.map(|(_, n)| kept::color_of(n)).for_each(|color| self.collect_color(color));
         }
         Ok(())
     }
@@ -286,7 +307,7 @@ impl Writer<'_> {
         self.out.number("uc", 1);
         self.out.line();
         self.fonts_and_colors();
-        self.defaults();
+        self.defaults()?;
         self.styles()?;
         self.info();
         self.pages();
@@ -353,7 +374,7 @@ impl Writer<'_> {
         self.out.text(b";");
     }
 
-    fn defaults(&mut self) {
+    fn defaults(&mut self) -> Result<(), Error> {
         let document = self.document;
         // What is said here already is in `\deff` and `\deflang`.
         let chars = CharProps { font: None, language: None, ..document.default_chars.clone() };
@@ -369,9 +390,14 @@ impl Writer<'_> {
             self.out.star();
             self.out.word("defpap");
             self.paras(&document.default_paras, None);
+            self.lines_and_color(&[], &document.default_paras, &ParaProps::default())?;
+            if self.has_hyphens && document.default_paras.hyphenation == Some(false) {
+                self.out.number("hyphpar", 0);
+            }
             self.out.close();
         }
         self.out.line();
+        Ok(())
     }
 
     fn styles(&mut self) -> Result<(), Error> {
@@ -416,8 +442,7 @@ impl Writer<'_> {
                 self.out.number("s", number);
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
                 self.paras(&paras, Some(base_paras));
-                let below = base.and_then(|id| document.style(id)).map_or(&[][..], |base| &base.own);
-                self.kept_of_paragraph(&style.own, &paras, below)?;
+                self.rest_of_paragraph(&style.own, &paras, base_paras)?;
                 let mut chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
                 // That a style has the default font is not said unless it was, just as Word does. If it is, LibreOffice takes
                 // the font for letters of East Asia, and with it the width of double spaces, from elsewhere.
@@ -500,7 +525,16 @@ impl Writer<'_> {
         if document.mirrored_margins {
             self.out.word("margmirror");
         }
-        let options = std::mem::take(&mut self.options);
+        let mut options = std::mem::take(&mut self.options);
+        if self.has_hyphens {
+            self.out.number("hyphauto", 1);
+        }
+        let has_endnotes = document.notes.iter().any(|note| note.kind == NoteKind::Endnote);
+        for (numbers, is_endnote, is_said) in
+            [(&document.footnotes, false, false), (&document.endnotes, true, has_endnotes)]
+        {
+            self.note_numbers(numbers, is_endnote, is_said, &mut options);
+        }
         // Notes stand where the model says, unless the file they come from said it otherwise.
         if !["ftntj", "enddoc", "endnotes"].iter().any(|word| options.has(word)) {
             self.out.word("ftnbj");
@@ -512,6 +546,31 @@ impl Writer<'_> {
         self.out.line();
     }
 
+    /// How all notes of a kind are numbered. With `is_said` also if they have Arabic numbers.
+    fn note_numbers(&mut self, numbers: &NoteNumbers, is_endnote: bool, is_said: bool, options: &mut Kept) {
+        let start = if is_endnote { "aftn" } else { "ftn" };
+        if numbers.start != 1 {
+            self.out.number(&format!("{start}start"), i32::try_from(numbers.start).unwrap_or(i32::MAX));
+        }
+        match numbers.again {
+            NumbersAgain::Never => {}
+            NumbersAgain::Section => self.out.word(&format!("{start}restart")),
+            NumbersAgain::Page if is_endnote => self.lose(What::Note, How::Approximated),
+            NumbersAgain::Page => self.out.word("ftnrstpg"),
+        }
+        let kinds = format!("{start}n");
+        if numbers.kind != NumberKind::Decimal {
+            // It holds in place of what is kept.
+            options.retain(|word| !word.starts_with(&kinds));
+        } else if options.has_kind_of(&kinds) || !is_said {
+            return;
+        }
+        match numbers::for_notes(numbers.kind) {
+            Some(end) => self.out.word(&format!("{kinds}{end}")),
+            None => self.lose(What::Note, How::Approximated),
+        }
+    }
+
     /// The words of a list that go along with something. They are written at once, so what is written pays for the memory.
     fn kept_with(&mut self, own: &[Own], list: &List) -> Result<Option<Kept>, Error> {
         self.budget.work(own.iter().filter(|own| own.key == list.key).map(|own| own.data.len()).sum())?;
@@ -521,33 +580,29 @@ impl Writer<'_> {
     /// Words of RTF that the document came with.
     fn kept(&mut self, kept: &Kept) {
         for (word, n) in kept.iter() {
-            let number = if kept::is_color(word) { color_of(n).map(|color| self.color(color)) } else { n };
+            let number = if kept::is_color(word) { Some(self.color(kept::color_of(n))) } else { n };
             match number {
-                None | Some(0) if kept::is_color(word) => {}
+                Some(0) if kept::is_color(word) => {}
                 Some(n) => self.out.number(word, n),
                 None => self.out.word(word),
             }
         }
     }
 
-    /// What a paragraph or a style says that only RTF has, if it still fits how that stands now.
-    /// What only RTF has of a paragraph or a style, on top of a style that has this `below`.
-    fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps, below: &[Own]) -> Result<(), Error> {
-        let has = |own: &[Own], list: &List| own.iter().any(|own| own.format == NAME && own.key == list.key);
-        let is_off = |list: &List| has(below, list) && !has(own, list);
-        // By the specification it need not be said that there is none, but LibreOffice takes a box from the style.
-        if is_off(&kept::BORDERS) {
-            for edge in ["brdrt", "brdrl", "brdrb", "brdrr"] {
-                self.out.word(edge);
-                self.out.word("brdrnone");
+    /// What else is said of a paragraph or a style, on top of a style that comes to what is `below`.
+    fn rest_of_paragraph(&mut self, own: &[Own], paras: &ParaProps, below: &ParaProps) -> Result<(), Error> {
+        let frame = self.kept_with(own, &kept::FRAME)?.unwrap_or_default();
+        self.kept(&frame);
+        self.lines_and_color(own, paras, below)?;
+        if self.has_hyphens {
+            let has_hyphens = |paras: &ParaProps| {
+                paras.hyphenation.or(self.document.default_paras.hyphenation).unwrap_or(false)
+            };
+            match has_hyphens(paras) {
+                false => self.out.number("hyphpar", 0),
+                true if !has_hyphens(below) => self.out.number("hyphpar", 1),
+                true => {}
             }
-        }
-        if is_off(&kept::HYPHENS) {
-            self.out.number("hyphpar", 1);
-        }
-        for list in [&kept::FRAME, &kept::BORDERS, &kept::SHADING, &kept::HYPHENS] {
-            let kept = self.kept_with(own, list)?.unwrap_or_default();
-            self.kept(&kept);
         }
         for (word, n) in self.kept_with(own, &kept::SPACING)?.unwrap_or_default().iter() {
             let length = if word == "sbauto" { paras.above } else { paras.below };
@@ -556,6 +611,50 @@ impl Writer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The lines around a paragraph and the colour behind it. What the file it came from said of them holds if it still says
+    /// the same.
+    fn lines_and_color(&mut self, own: &[Own], paras: &ParaProps, below: &ParaProps) -> Result<(), Error> {
+        let borders = paras.borders.unwrap_or_default();
+        let lines = self.kept_with(own, &kept::BORDERS)?.filter(|kept| kept.borders().0 == borders);
+        if let Some(kept) = lines {
+            self.kept(&kept);
+        } else {
+            let was = below.borders.unwrap_or_default();
+            let all = sides(&borders.sides).into_iter().zip(sides(&was.sides)).zip(sides(&borders.room));
+            for (((word, line), (_, was)), (_, room)) in all {
+                self.line_of_paragraph(word, line, was, room);
+            }
+            self.line_of_paragraph("brdrbtw", borders.between, was.between, Length::ZERO);
+        }
+        let color = paras.background.unwrap_or_default();
+        let shading = self.kept_with(own, &kept::SHADING)?.filter(|kept| kept.background().0 == color);
+        if let Some(kept) = shading {
+            self.kept(&kept);
+        } else if color != Color::Auto || below.background.is_some_and(|below| below != color) {
+            let number = self.color(color);
+            self.out.number("cbpat", number);
+        }
+        Ok(())
+    }
+
+    /// A line of a paragraph, or that there is none where the style has one. By the specification that need not be said, but
+    /// LibreOffice takes a box from the style.
+    fn line_of_paragraph(&mut self, word: &str, line: Option<Border>, below: Option<Border>, room: Length) {
+        match line {
+            Some(line) => {
+                self.border(word, line);
+                if room != Length::ZERO {
+                    self.out.number("brsp", twips(room));
+                }
+            }
+            None if below.is_some() => {
+                self.out.word(word);
+                self.out.word("brdrnone");
+            }
+            None => {}
+        }
     }
 
     // Sections.
@@ -600,15 +699,33 @@ impl Writer<'_> {
         if section.first_page_differs {
             self.out.word("titlepg");
         }
-        let kept = self.kept_with(&section.own, &kept::SECTION)?.unwrap_or_default();
-        self.kept(&kept);
-        let widths = self.kept_with(&section.own, &kept::COLUMNS)?.unwrap_or_default();
-        // They hold for as many columns as there were.
-        if widths.iter().filter(|&(word, _)| word == "colno").count() == usize::from(section.columns.count) {
-            self.kept(&widths);
-        } else if !widths.is_empty() {
+        let uneven = &section.columns.uneven;
+        if uneven.len() == usize::from(section.columns.count) {
+            for (n, column) in (1..).zip(uneven) {
+                self.budget.memory(3 * TOKEN)?;
+                self.out.number("colno", n);
+                self.out.number("colw", twips(column.width));
+                if column.gap != Length::ZERO || usize::from(section.columns.count) != n as usize {
+                    self.out.number("colsr", twips(column.gap));
+                }
+            }
+        } else if !uneven.is_empty() {
             self.lose(What::Section, How::Approximated);
         }
+        let mut kept = self.kept_with(&section.own, &kept::SECTION)?.unwrap_or_default();
+        // What the model has holds in place of what is kept.
+        if section.page_numbers != NumberKind::Decimal {
+            kept.keep(&kept::SECTION, "pgndec", None);
+            match numbers::for_pages(section.page_numbers) {
+                Some(word) => self.out.word(word),
+                None => self.lose(What::Section, How::Approximated),
+            }
+        }
+        if section.align != VerticalAlign::Top {
+            kept.keep(&kept::SECTION, "vertalt", None);
+            self.out.word(if section.align == VerticalAlign::Middle { "vertalc" } else { "vertalb" });
+        }
+        self.kept(&kept);
         self.out.line();
         self.bands(&section.headers, "header")?;
         self.bands(&section.footers, "footer")?;
@@ -685,8 +802,7 @@ impl Writer<'_> {
         let (chars, paras) = style.and_then(|id| full.get(id.0 as usize)).unwrap_or(&nothing);
         let props = self.paras_at(&p.props, style);
         self.paras(&props, Some(paras));
-        let below = style.and_then(|id| self.document.style(id)).map_or(&[][..], |style| &style.own);
-        self.kept_of_paragraph(&p.own, &props, below)?;
+        self.rest_of_paragraph(&p.own, &props, paras)?;
         // If the mark is raised, that is said in a group around it, as Word does. Otherwise LibreOffice 26.2 forgets the
         // indents of the next paragraph, if that begins with a raised character.
         let mut mark = self.chars_at(&p.mark, None, style);
@@ -695,6 +811,9 @@ impl Writer<'_> {
             mark.position = Some(Position::Normal);
         }
         self.chars(&mark, Some(chars));
+        if p.label.as_ref().is_some_and(|label| label.item.is_some()) {
+            self.lose(What::List, How::Replaced);
+        }
         self.inlines(p.typed_label(), style)?;
         self.inlines(&p.inlines, style)?;
         if p.own.iter().any(|own| own.format != NAME) {
@@ -728,10 +847,10 @@ impl Writer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline], paragraph: Option<StyleId>) -> Result<(), Error> {
         self.enter()?;
-        let mut inlines = inlines.iter().peekable();
-        while let Some(mut inline) = inlines.next() {
+        for inline in inlines {
             self.budget.work(1)?;
-            if let InlineKind::Bookmark(_) = inline.kind {
+            if let InlineKind::Bookmark(bookmark) = &inline.kind {
+                self.bookmark(bookmark)?;
                 continue;
             }
             let is_char =
@@ -745,24 +864,6 @@ impl Writer<'_> {
             }
             let chars = self.chars_at(&inline.props, style, paragraph);
             self.start_piece(&chars, style, paragraph);
-            // LibreOffice takes a typed mark for that only if the note is in the same group. Otherwise it adds a number.
-            let is_mark_of =
-                |next: &&Inline| is_typed(next) && (next.style, &next.props) == (inline.style, &inline.props);
-            if let InlineKind::Text(text) = &inline.kind
-                && let Some(note) = inlines.next_if(is_mark_of)
-            {
-                let (before, mark) = text.split_at(self.start_of_mark(text, note));
-                if !before.is_empty() {
-                    self.text(before, &chars)?;
-                    self.out.close();
-                    self.start_piece(&chars, style, paragraph);
-                }
-                self.text(mark, &chars)?;
-                if note.own.iter().any(|own| own.format != NAME) {
-                    self.lose(What::Own, How::Dropped);
-                }
-                inline = note;
-            }
             match &inline.kind {
                 InlineKind::Text(text) => self.text(text, &chars)?,
                 InlineKind::Tab => self.out.word("tab"),
@@ -770,7 +871,7 @@ impl Writer<'_> {
                 InlineKind::Break(Break::Page) => self.out.word("page"),
                 InlineKind::Break(Break::Column) => self.out.word("column"),
                 InlineKind::NoteNumber => self.out.word("chftn"),
-                InlineKind::Note(id) => self.note(*id, is_typed(inline))?,
+                InlineKind::Note(id) => self.note(*id, &chars)?,
                 InlineKind::Picture(placed) => self.picture(placed)?,
                 InlineKind::Field(field) => self.field(field, &chars, paragraph)?,
                 _ => self.lose(What::Unknown, How::Dropped),
@@ -791,33 +892,32 @@ impl Writer<'_> {
         self.chars(chars, Some(&self.chars_of_styles(style, paragraph)));
     }
 
-    /// Where in the text before a note its typed mark starts. That is the end of the text with which the note begins too,
-    /// or its last word.
-    fn start_of_mark(&self, text: &str, note: &Inline) -> usize {
-        let InlineKind::Note(id) = note.kind else { return 0 };
-        let note = self.document.notes.get(id.0 as usize);
-        let first = match note.and_then(|note| note.blocks.first()) {
-            Some(Block::Paragraph(p)) => p.inlines.iter().find_map(|inline| match &inline.kind {
-                InlineKind::Text(text) if !text.trim().is_empty() => Some(text.trim_start()),
-                _ => None,
-            }),
-            _ => None,
+    /// A place with a name that starts or ends here.
+    fn bookmark(&mut self, bookmark: &Bookmark) -> Result<(), Error> {
+        let (word, name) = match bookmark {
+            Bookmark::Start(name) => ("bkmkstart", name),
+            Bookmark::End(name) => ("bkmkend", name),
         };
-        // No mark is longer.
-        let ends = text.char_indices().rev().map_while(|(at, c)| (!c.is_whitespace()).then_some(at)).take(20);
-        let is_repeated = |at: &usize| first.is_some_and(|first| first.starts_with(&text[*at..]));
-        ends.clone().filter(is_repeated).last().or(ends.last()).unwrap_or(0)
+        self.budget.memory(name.len().saturating_mul(3))?;
+        self.out.open();
+        self.out.star();
+        self.out.word(word);
+        self.plain_text(name);
+        self.out.close();
+        Ok(())
     }
 
-    /// A note. If its mark is typed, that is the text before it, and it has no number.
-    fn note(&mut self, id: NoteId, is_typed: bool) -> Result<(), Error> {
+    /// A note, with the looks of what stands in the text for it. LibreOffice takes a mark for that only if the note is in the
+    /// same group. Otherwise it adds a number.
+    fn note(&mut self, id: NoteId, chars: &CharProps) -> Result<(), Error> {
         let Some(note) = self.document.notes.get(id.0 as usize) else {
             self.lose(What::Note, How::Dropped);
             return Ok(());
         };
         self.used_notes += 1;
-        if !is_typed {
-            self.out.word("chftn");
+        match &note.mark {
+            Some(mark) => self.text(mark, chars)?,
+            None => self.out.word("chftn"),
         }
         self.out.open();
         self.out.word("footnote");
@@ -831,26 +931,14 @@ impl Writer<'_> {
 
     /// A field. With `around` its instruction looks.
     fn field(&mut self, field: &Field, around: &CharProps, paragraph: Option<StyleId>) -> Result<(), Error> {
-        let (short, instruction) = match &field.kind {
-            FieldKind::PageNumber => (Some("chpgn"), "PAGE".to_owned()),
-            FieldKind::SectionNumber => (Some("sectnum"), "SECTION".to_owned()),
-            FieldKind::Date => (Some("chdate"), "DATE".to_owned()),
-            FieldKind::Time => (Some("chtime"), "TIME".to_owned()),
-            FieldKind::PageCount => (None, "NUMPAGES".to_owned()),
-            FieldKind::Link(to) => {
-                let to = to.replace('"', "%22");
-                (
-                    None,
-                    to.strip_prefix('#')
-                        .map_or(format!("HYPERLINK \"{to}\""), |to| format!("HYPERLINK \\l \"{to}\"")),
-                )
-            }
-            FieldKind::Word(instruction) => (None, instruction.clone()),
-            _ => {
-                self.lose(What::Field, How::Replaced);
-                return self.inlines(&field.result, paragraph);
-            }
+        let short = match &field.kind {
+            FieldKind::PageNumber => Some("chpgn"),
+            FieldKind::SectionNumber => Some("sectnum"),
+            FieldKind::Date => Some("chdate"),
+            FieldKind::Time => Some("chtime"),
+            _ => None,
         };
+        let instruction = field.kind.to_word();
         if let Some(word) = short.filter(|_| field.result.is_empty()) {
             self.out.word(word);
             return Ok(());
@@ -870,7 +958,8 @@ impl Writer<'_> {
                 let looks = self.chars_at(props, *style, paragraph);
                 let has_signs =
                     looks.font.clone().is_some_and(|name| self.font_numbers.contains_key(&(name, true)));
-                Symbol::of(&instruction).is_some_and(|symbol| symbol.is(text, &looks, around, has_signs))
+                Symbol::of(&instruction)
+                    .is_some_and(|symbol| is_shown(&symbol, text, &looks, around, has_signs))
             }
             _ => false,
         };
@@ -904,6 +993,22 @@ impl Writer<'_> {
         self.budget.work(picture.data.len())?;
         self.out.open();
         self.out.word("pict");
+        if let Some(description) = &placed.description {
+            self.budget.memory(description.len().saturating_mul(3))?;
+            self.out.open();
+            self.out.star();
+            self.out.word("picprop");
+            self.out.open();
+            self.out.word("sp");
+            for (word, text) in [("sn", DESCRIPTION), ("sv", description)] {
+                self.out.open();
+                self.out.word(word);
+                self.plain_text(text);
+                self.out.close();
+            }
+            self.out.close();
+            self.out.close();
+        }
         match number {
             Some(n) => self.out.number(word, n),
             None => self.out.word(word),

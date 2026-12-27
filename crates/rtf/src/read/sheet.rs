@@ -196,8 +196,8 @@ impl Reader {
         if let Some(entry) = self.entries.last_mut() {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
-            entry.own = self.state.para.own(true);
-            let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING, kept::HYPHENS];
+            entry.own = self.state.para.own();
+            let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING];
             entry.says = lists.iter().map(|list| list.key).filter(|key| self.state.para.says(key)).collect();
             if entry.chars.font.is_some() {
                 entry.says.push(kept::NAMED);
@@ -251,12 +251,17 @@ impl Reader {
             right_to_left: Some(false),
             borders: Some(Borders::default()),
             background: Some(Color::Auto),
-            hyphenation: Some(false),
+            hyphenation: Some(self.has_hyphens),
         };
         let CharProps { font, size, language, .. } = plain_chars.clone();
         let said = CharProps { font, size, language, ..CharProps::default() };
         self.document.default_chars = self.said_chars.over(&said);
-        let said = ParaProps { widow_control: self.widow_control.then_some(true), ..ParaProps::default() };
+        let said = ParaProps {
+            widow_control: self.widow_control.then_some(true),
+            hyphenation: self.has_hyphens.then_some(true),
+            ..ParaProps::default()
+        };
+        self.said_paras.hyphenation = self.said_paras.hyphenation.filter(|_| self.has_hyphens);
         self.document.default_paras = self.said_paras.over(&said);
         let base_chars = self.document.default_chars.over(&plain_chars);
         let base_paras = self.document.default_paras.over(&plain_paras);
@@ -275,12 +280,11 @@ impl Reader {
             self.lose(What::Style, How::Approximated);
         }
 
-        let (has_hyphens, default_font) = (self.options.has_hyphens(), &self.document.default_chars.font);
-        for Entry { own, chars, .. } in &mut entries {
-            own.retain(|own| {
-                (own.key != kept::HYPHENS.key || has_hyphens)
-                    && (own.key != kept::NAMED || chars.font == *default_font)
-            });
+        let default_font = &self.document.default_chars.font;
+        for Entry { own, chars, paras, .. } in &mut entries {
+            own.retain(|own| own.key != kept::NAMED || chars.font == *default_font);
+            // Words are parted in no paragraph if the document does not say so.
+            paras.hyphenation = paras.hyphenation.filter(|_| self.has_hyphens);
         }
         // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
         let is_whole = !self.generator.contains("libreoffice");

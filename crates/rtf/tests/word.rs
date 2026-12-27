@@ -1,6 +1,6 @@
 //! What files by Word have that changes where text stands, one thing at a time. All of it is made by hand.
 
-use docmeleon_core::{How, Length, Limits, What};
+use docmeleon_core::{Budget, Color, How, Length, Limits, Rgb, What};
 use docmeleon_rtf::{open, save};
 use docmeleon_text::*;
 
@@ -292,15 +292,46 @@ fn pages_and_lines_of_a_section() {
     let mut document = read(rtf);
     let keys: Vec<Vec<_>> =
         document.sections.iter().map(|section| section.own.iter().map(|own| own.key).collect()).collect();
-    assert_eq!(keys, [vec!["section"], vec!["columns"], vec![]]);
-    has(
-        rtf,
-        &[r"\pgnlcrm\linemod5\linex300\vertalc", r"\colno1\colw100\colsr50\colno2\colw200"],
-        &["linegrid"],
-    );
+    assert_eq!(keys, [vec!["section"], vec![], vec![]]);
+    let first = &document.sections[0];
+    assert_eq!((first.page_numbers, first.align), (NumberKind::LowerRoman, VerticalAlign::Middle));
+    let words = [r"\pgnlcrm\vertalc\linemod5\linex300", r"\colno1\colw100\colsr50\colno2\colw200"];
+    has(rtf, &words, &["linegrid"]);
+    let [one, two] = &document.sections[1].columns.uneven[..] else { panic!() };
+    assert_eq!([one.width, one.gap, two.width, two.gap], [100, 50, 200, 0].map(Length::twips));
+    // This is no way to say it.
     document.sections[1].columns.count = 3;
-    let written = String::from_utf8(save(&document, &Limits::default()).unwrap().0).unwrap();
+    let (written, lost) = save(&document, &Limits::default()).unwrap();
+    let written = String::from_utf8(written).unwrap();
     assert!(written.contains(r"\cols3") && !written.contains(r"\colno"), "{written}");
+    assert_eq!(
+        lost.iter().map(|loss| (loss.what, loss.how)).collect::<Vec<_>>(),
+        [(What::Section, How::Approximated)]
+    );
+}
+
+/// Of what the model has too, that holds. The rest is kept as it is.
+#[test]
+fn kinds_of_page_numbers_and_places_of_text() {
+    let section = |words: &str| read(&format!(r"{{\rtf1\sectd{words} a}}")).sections.remove(0);
+    for (words, kind, align, own) in [
+        (r"\pgnid\vertalb", NumberKind::Dashes, VerticalAlign::Bottom, ""),
+        (r"\pgndecd\pgnucltr\vertalj\vertal", NumberKind::UpperLetter, VerticalAlign::Bottom, ""),
+        (r"\pgnucltr\pgndecd\vertalc\vertalj", NumberKind::Decimal, VerticalAlign::Top, "pgndecd vertalj"),
+        (r"\pgndec\vertalt", NumberKind::Decimal, VerticalAlign::Top, ""),
+    ] {
+        let section = section(words);
+        assert_eq!((section.page_numbers, section.align), (kind, align), "{words}");
+        let said: Vec<_> = section.own.iter().map(|own| String::from_utf8_lossy(&own.data)).collect();
+        assert_eq!(said.concat(), own);
+    }
+    let mut document = read(r"{\rtf1\sectd\pgndecd\vertalj a}");
+    let section = &mut document.sections[0];
+    (section.page_numbers, section.align) = (NumberKind::UpperRoman, VerticalAlign::Middle);
+    let written = String::from_utf8(save(&document, &Limits::default()).unwrap().0).unwrap();
+    assert!(written.contains(r"\pgnucrm\vertalc") && !written.contains("pgndecd"), "{written}");
+    document.sections[0].page_numbers = NumberKind::Words;
+    assert!(!save(&document, &Limits::default()).unwrap().1.is_empty());
 }
 
 /// Without a result there is only the instruction to say how it looks.
@@ -318,13 +349,94 @@ fn a_field_that_has_no_result() {
 #[test]
 fn where_notes_stand() {
     has(r"{\rtf1 a}", &[r"\ftnbj\aenddoc"], &[]);
-    has(r"{\rtf1\enddoc\ftnrestart\aftnnar a}", &[r"\ftnbj\aenddoc"], &["ftnrestart", "aftnnar"]);
+    has(r"{\rtf1\enddoc\aftnnar a}", &[r"\ftnbj\aenddoc"], &["aftnnar"]);
     has(r"{\rtf1\enddoc\aftnnar a\chftn{\footnote b}}", &[r"\aenddoc", r"\enddoc"], &[r"\ftnbj", "aftnnar"]);
     has(
         r"{\rtf1\aendnotes\aftnnar a\chftn{\footnote\ftnalt b}}",
-        &[r"\ftnbj\aendnotes\aftnnar"],
+        &[r"\aftnnar\ftnbj\aendnotes"],
         &["aenddoc"],
     );
+}
+
+#[test]
+fn numbers_of_notes() {
+    let rtf = r"{\rtf1\ftnstart3\ftnrstpg\ftnnchi\aftnstart2\aftnrestart\aftnnauc a\chftn{\footnote b}}";
+    let document = read(rtf);
+    let numbers = |kind, start, again| NoteNumbers { kind, start, again };
+    assert_eq!(document.footnotes, numbers(NumberKind::Signs, 3, NumbersAgain::Page));
+    assert_eq!(document.endnotes, numbers(NumberKind::UpperLetter, 2, NumbersAgain::Section));
+    has(rtf, &[r"\ftnstart3\ftnrstpg\ftnnchi\aftnstart2\aftnrestart\aftnnauc"], &[]);
+    // Endnotes of which nothing is said have small Roman numbers.
+    let kind = |words: &str| read(&format!(r"{{\rtf1{words} a\chftn{{\footnote\ftnalt b}}}}")).endnotes.kind;
+    assert_eq!([kind(""), kind(r"\aftnnar")], [NumberKind::LowerRoman, NumberKind::Decimal]);
+    assert_eq!(read(r"{\rtf1 a\chftn{\footnote b}}").endnotes, NoteNumbers::default());
+    has(r"{\rtf1 a\chftn{\footnote\ftnalt b}}", &[r"\aftnnrlc"], &[]);
+    // The model does not have this kind.
+    let mut document = read(r"{\rtf1\aftnndbar a\chftn{\footnote\ftnalt b}}");
+    assert_eq!(document.endnotes.kind, NumberKind::Decimal);
+    let written = |document: &Document| {
+        let (bytes, losses) = save(document, &Limits::default()).unwrap();
+        (String::from_utf8(bytes).unwrap(), losses.is_empty())
+    };
+    assert!(written(&document).0.contains(r"\aftnndbar"));
+    document.endnotes.kind = NumberKind::LowerLetter;
+    let (text, is_all) = written(&document);
+    assert!(text.contains(r"\aftnnalc") && !text.contains("aftnndbar") && is_all, "{text}");
+    document.endnotes.kind = NumberKind::Words;
+    assert!(!written(&document).1);
+}
+
+#[test]
+fn places_with_names() {
+    let name = |inline: &Inline| match &inline.kind {
+        InlineKind::Bookmark(Bookmark::Start(name)) => format!("({name}"),
+        InlineKind::Bookmark(Bookmark::End(name)) => format!("{name})"),
+        InlineKind::Text(text) => text.clone(),
+        _ => "?".to_owned(),
+    };
+    let start = |name: &str| format!(r"{{\*\bkmkstart {name}}}");
+    let end = |name: &str| format!(r"{{\*\bkmkend {name}}}");
+    for (rtf, expected) in [
+        (format!("a{}b{}c", start("x y"), end("x y")), &["a(x yb"][..]),
+        // One can go on in another paragraph. Behind the last there is none.
+        (format!(r"{}a\par b\par{}", start(r"\u233?"), end(r"\'e9")), &["(éa", "bé)"]),
+        (format!(r"a\par{}\par{}b", start("x"), end("x")), &["a", "(x", "x)b"]),
+        // Between the end of a cell and that of a row there is no paragraph.
+        (format!(r"\trowd\cellx9\intbl{}a\cell{}\row\pard b\par", start("x"), end("x")), &["x)b"]),
+        // In the instruction of a field, and before the number of a note.
+        (format!(r"a{{\field{{\*\fldinst{} FORMTEXT}}{{\fldrslt c}}}}{}", start("x"), end("x")), &["a(x?x)"]),
+        (format!(r"a{}\sect{}", start("x"), end("x")), &["a(xx)"]),
+        (format!("a{}b", start("")), &["ab"]),
+    ] {
+        let rtf = format!(r"{{\rtf1 {rtf}}}");
+        let document = read(&rtf);
+        assert!(told(&rtf).is_empty());
+        let paragraphs = document.sections[0].blocks.iter().filter_map(|block| match block {
+            Block::Paragraph(p) => Some(p.inlines.iter().map(name).collect::<String>()),
+            Block::Table(_) => None,
+        });
+        let now: Vec<String> = paragraphs.collect();
+        let expected: Vec<&str> =
+            expected.iter().map(|&s| if s == "a(x yb" { "a(x ybx y)c" } else { s }).collect();
+        assert_eq!(now, expected, "{rtf}");
+        again(&rtf);
+    }
+}
+
+/// Word keeps it with the properties of the drawing that it makes of a picture.
+#[test]
+fn what_is_to_be_seen_in_a_picture() {
+    let prop = |name: &str, value: &str| format!(r"{{\sp{{\sn {name}}}{{\sv {value}}}}}");
+    let props =
+        [prop("shapeType", "75"), prop("wzDescription", r"A \'e9\u8364?"), prop("fLine", "0")].concat();
+    let rtf =
+        format!(r"{{\rtf1 a{{\pict{{\*\picprop\shplid1{props}}}\pngblip\picwgoal200\pichgoal100 00ff}}}}");
+    let document = read(&rtf);
+    let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+    let InlineKind::Picture(placed) = &p.inlines[1].kind else { panic!() };
+    assert_eq!(placed.description.as_deref(), Some("A é€"));
+    assert_eq!(&document.pictures[0].data[..], [0, 0xff]);
+    has(&rtf, &[r"{\pict{\*\picprop{\sp{\sn wzDescription}{\sv A \'e9\'80}}}\pngblip"], &["shapeType"]);
 }
 
 /// A section can number its notes in a way of its own.
@@ -382,66 +494,113 @@ fn lines_around_a_paragraph() {
     let lines =
         r"\brdrt\brdrs\brdrw15\brdrcf2\brsp20\brdrl\brdrnone\brdrb\brdrdb\brdrw10\brdrcf0\cbpat1\shading0";
     let rtf = format!(r"{{\rtf1{colors}{{\stylesheet{{\s1\box\brdrs a;}}}}\pard{lines} b\par\pard c\par}}");
-    let words = [r"\brdrt\brdrs\brdrw15\brdrcf1\brsp20\brdrb\brdrdb\brdrw10\cbpat2", r"\box\brdrs"];
-    has(&rtf, &words, &[r"\brdrl", "brdrnone", "shading"]);
+    let edges = ["brdrt", "brdrl", "brdrb", "brdrr"];
+    let words = [
+        r"\brdrt\brdrs\brdrw15\brdrcf1\brsp20\brdrb\brdrdb\brdrw10\cbpat2",
+        &edges.map(|edge| format!(r"\{edge}\brdrs\brdrw15")).concat(),
+    ];
+    has(&rtf, &words, &["brdrnone", "shading"]);
     let document = read(&rtf);
     let own = |i: usize| match &document.sections[0].blocks[i] {
-        Block::Paragraph(p) => p.own.iter().map(|own| String::from_utf8_lossy(&own.data)).collect(),
-        Block::Table(_) => vec![],
+        Block::Paragraph(p) => (&p.props, &p.own),
+        Block::Table(_) => panic!(),
     };
-    assert_eq!(own(0), ["brdrt brdrs brdrw15 brdrcf255 brsp20 brdrb brdrdb brdrw10", "cbpat16711680"]);
-    assert!(own(1).is_empty());
+    let [red, blue] = [[255, 0, 0], [0, 0, 255]].map(|color| Color::Rgb(Rgb::from_bytes(color)));
+    let line = |kind, width, color| Some(Border { kind, width: Length::twips(width), color });
+    let sides = Sides {
+        top: line(BorderKind::Single, 15, blue),
+        bottom: line(BorderKind::Double, 10, Color::Auto),
+        ..Sides::default()
+    };
+    let room = Sides { top: Length::twips(20), ..Sides::default() };
+    assert_eq!(own(0).0.borders, Some(Borders { sides, between: None, room }));
+    assert_eq!(own(0).0.background, Some(red));
+    assert_eq!((own(1).0.borders, own(1).0.background), (None, None));
+    assert!(own(0).1.is_empty() && own(1).1.is_empty());
+    // A style can have them, and a paragraph in it none.
+    let rtf = r"{\rtf1{\stylesheet{\s1\box\brdrs\cbpat1 a;}}\pard\s1\par}";
+    let none = r"\brdrt\brdrnone\brdrl\brdrnone\brdrb\brdrnone\brdrr\brdrnone";
+    has(rtf, &[none], &["cbpat"]);
+}
+
+/// What the model has is as near as it can be, and the file gets back what it had.
+#[test]
+fn rare_lines_and_patterns() {
+    let colors = r"{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}";
+    let lines =
+        r"\brdrt\brdrtriple\brdrw15\brdrl\brdrth\brdrw20\brdrcf1\brdrbtw\brdrs\brdrw5\brsp9\brdrbar\brdrs";
+    // The first of the three colours that are written is that of the line, and the second is the mix.
+    let pattern = r"\cbpat1\cfpat3\shading2500";
+    let colors = colors.replace(r"\red0\", r"\red9\green9\blue9;\red0\");
+    let rtf = format!(r"{{\rtf1{colors}\pard{lines}{pattern} a\par\pard\bghoriz\cbpat1 b\par}}");
+    has(&rtf, &[lines, pattern, r"\bghoriz\cbpat1"], &[]);
+    let mut document = read(&rtf);
+    let Block::Paragraph(p) = &mut document.sections[0].blocks[0] else { panic!() };
+    let borders = p.props.borders.as_mut().unwrap();
+    assert_eq!(borders.sides.top.unwrap().width, Length::twips(15));
+    assert_eq!(borders.sides.left.unwrap().width, Length::twips(40));
+    assert_eq!(borders.between.unwrap().width, Length::twips(5));
+    assert_eq!(p.props.background, Some(Color::Rgb(Rgb::from_bytes([191, 0, 64]))));
+    // If they are others now, those hold.
+    borders.sides.left = None;
+    p.props.background = Some(Color::Auto);
+    let written = String::from_utf8(save(&document, &Limits::default()).unwrap().0).unwrap();
+    let now = r"\pard\plain\brdrt\brdrs\brdrw15\brdrbtw\brdrs\brdrw5\fs24";
+    assert!(written.contains(now) && !written.contains("shading"), "{written}");
 }
 
 /// LibreOffice says in a style only what differs from the one it is based on, and nothing of the rest in the text.
 #[test]
 fn lines_of_the_style_below() {
-    let line = r"\box\brdrs\brdrw20\brsp60\cbpat1";
+    let line = r"\box\brdrdb\brdrw20\brsp60\cbpat1\sbauto1\hyphpar0";
     let none = r"\brdrt\brdrnone\brdrl\brdrnone\brdrb\brdrnone\brdrr\brdrnone";
     let file = |generator: &str| {
         let sheet = format!(
-            r"{{\stylesheet{{\s3\sbasedon2\i Grand;}}{{\s1{line}\hyphpar0 Base;}}{{\s2\sbasedon1\b Child;}}{{\s4\sbasedon1{none}\hyphpar1 Bare;}}}}"
+            r"{{\stylesheet{{\s3\sbasedon2\i Grand;}}{{\s1{line} Base;}}{{\s2\sbasedon1\b Child;}}{{\s4\sbasedon1{none}\sbauto0\hyphpar1 Bare;}}}}"
         );
         let text = format!(
-            r"\pard\plain\s1{line} a\par\pard\plain\s2\b b\par\pard\plain\s3\b\i c\par\pard\plain\s4{none}\hyphpar1 d\par\pard\plain\s2\b{none}\cbpat2 e\par\pard\plain\s1 f\par"
+            r"\pard\plain\s1{line} a\par\pard\plain\s2\b b\par\pard\plain\s3\b\i c\par\pard\plain\s4{none}\sbauto0\hyphpar1 d\par\pard\plain\s2\b{none}\cbpat2 e\par\pard\plain\s1 f\par"
         );
         let colors = r"{\colortbl;\red255\green0\blue0;\red0\green255\blue0;}";
         read(&format!(r"{{\rtf1{colors}{sheet}{{\*\generator {generator};}}\hyphauto1{text}}}"))
     };
-    let own = |own: &[Own]| {
-        let mut own: Vec<_> = own
-            .iter()
-            .map(|own| (own.key.to_string(), String::from_utf8_lossy(&own.data).into_owned()))
-            .collect();
-        own.sort();
-        own.into_iter().map(|(key, data)| format!("{key}: {data}")).collect::<Vec<_>>()
+    // Whether there are lines, which colour is behind it, whether words are parted, and the room above it is up to the program.
+    let look = |paras: &ParaProps, own: &[Own]| {
+        let color = match paras.background {
+            Some(Color::Rgb(rgb)) => rgb.to_bytes(),
+            _ => [0; 3],
+        };
+        let has_lines = paras.borders.is_some_and(|borders| borders.sides.left.is_some());
+        (has_lines, color, paras.hyphenation == Some(true), own.iter().any(|own| own.key == "spacing"))
     };
-    let paragraphs = |document: &Document| -> Vec<Vec<String>> {
-        let one = |block: &Block| if let Block::Paragraph(p) = block { own(&p.own) } else { vec![] };
-        document.sections[0].blocks.iter().map(one).collect()
+    let styles = |document: &Document| -> Vec<_> {
+        let full = document.styles_in_full(&mut Budget::new(&Limits::default())).unwrap();
+        let styles = document.styles.iter().zip(full);
+        styles.map(|(style, (_, paras))| look(&paras.over(&document.default_paras), &style.own)).collect()
     };
-    let lines = "borders: box brdrs brdrw20 brsp60";
-    let [red, green] = ["shading: cbpat16711680", "shading: cbpat65280"];
-    let all = [lines, "hyphens: hyphpar0", red];
+    let paragraphs = |document: &Document| -> Vec<_> {
+        let paragraphs = document.sections[0].blocks.iter().map(|block| match block {
+            Block::Paragraph(p) => look(&document.paras_at(&p.props, p.style), &p.own),
+            Block::Table(_) => panic!(),
+        });
+        paragraphs.collect()
+    };
+    let (red, green, white) = ([255, 0, 0], [0, 255, 0], [0; 3]);
+    let (all, plain) = ((true, red, false, true), (false, white, true, false));
     let document = file("LibreOffice/26.2");
-    let styles: Vec<_> = document.styles.iter().map(|style| (&style.name[..], own(&style.own))).collect();
-    let expected: [(&str, &[&str]); 4] = [("Grand", &all), ("Base", &all), ("Child", &all), ("Bare", &[red])];
-    assert_eq!(styles, expected.map(|(name, own)| (name, own.iter().map(|&s| s.to_owned()).collect())));
+    assert_eq!(styles(&document), [all, all, all, (false, red, true, false)]);
     // What a style says itself is said again in the text, or does not hold there.
-    let expected: [&[&str]; 6] = [&[lines, red], &all, &all, &[red], &["hyphens: hyphpar0", green], &[]];
-    assert_eq!(
-        paragraphs(&document),
-        expected.map(|own| own.iter().map(|&s| s.to_owned()).collect::<Vec<_>>())
-    );
+    let expected = [all, all, all, (false, red, true, false), (false, green, false, true), plain];
+    assert_eq!(paragraphs(&document), expected);
     // It takes over what is not said, so it is said that there is none.
     let bytes = save(&document, &Limits::default()).unwrap().0;
     let written = String::from_utf8(bytes).unwrap();
-    assert!(written.contains(&format!(r"{{\s4{none}\hyphpar1\cbpat")), "{written}");
-    assert!(written.contains(&format!(r"\pard\plain\s2{none}\hyphpar1\fs24{{")), "{written}");
+    assert!(written.contains(&format!(r"\snext3 Child;}}{0}{{\s4{none}\cbpat1\hyphpar1", '\n')), "{written}");
+    assert!(written.contains(&format!(r"\pard\plain\s2{none}\cbpat0\hyphpar1\fs24{{")), "{written}");
     // Others say everything everywhere.
     let document = file("Riched20 10.0");
-    assert_eq!(own(&document.styles[2].own), Vec::<String>::new());
-    assert_eq!(paragraphs(&document)[1], Vec::<String>::new());
+    assert_eq!(styles(&document)[2], plain);
+    assert_eq!(paragraphs(&document)[1], plain);
 }
 
 /// What each paragraph has may take as much memory to write as it took to read, not many times more.
@@ -471,13 +630,13 @@ fn notes_with_a_typed_mark() {
     let rtf = r"{\rtf1 a{\super 1{\footnote{\super 1} b\par}} c2{\footnote\tab  2}{\super *{\footnote * d}}}";
     let document = read(rtf);
     let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
-    let kinds: Vec<_> = p.inlines.iter().map(|inline| (&inline.kind, inline.own.len())).collect();
+    let kinds: Vec<_> = p.inlines.iter().map(|inline| &inline.kind).collect();
     let text = |text: &str| InlineKind::Text(text.into());
     let note = |n| InlineKind::Note(NoteId(n));
     // The first two are the numbers that the notes have anyway.
-    let expected =
-        [(&text("a"), 0), (&note(0), 0), (&text(" c"), 0), (&note(1), 0), (&text("*"), 0), (&note(2), 1)];
-    assert_eq!(kinds, expected);
+    assert_eq!(kinds, [&text("a"), &note(0), &text(" c"), &note(1), &note(2)]);
+    let marks: Vec<_> = document.notes.iter().map(|note| note.mark.as_deref()).collect();
+    assert_eq!(marks, [None, None, Some("*")]);
     assert_eq!(p.inlines[1].props.position, Some(Position::Super));
     let inside = |n: usize| match &document.notes[n].blocks[0] {
         Block::Paragraph(p) => p.inlines.iter().map(|inline| inline.kind.clone()).collect::<Vec<_>>(),
@@ -499,8 +658,28 @@ fn notes_with_a_typed_mark() {
     ] {
         has(&format!(r"{{\rtf1 {text}}}"), &[written], &[]);
     }
-    // Not if they do not look the same.
-    has(r"{\rtf1 {\super *}{\footnote * d}}", &[r"\super*}{\plain\fs24{\footnote"], &[]);
+    // Also if the note is in no group with it.
+    has(r"{\rtf1 {\super *}{\footnote * d}}", &[r"\super*{\footnote"], &[]);
+    // What is no mark stays in the text.
+    for (rtf, mark, before) in [
+        (r"word{\footnote b}", "", "word"),
+        (r"{word{\footnote b}}", "", "word"),
+        (r"{word a){\footnote a) b}}", "a)", "word "),
+        (r"word {[1]{\footnote b}}", "[1]", "word "),
+        (r"word {\super 1, 2}{\footnote b}", "2", "word 1, "),
+        (r"{\super a\'e9\b b{\footnote b}}", "b", "aé"),
+    ] {
+        let document = read(&format!(r"{{\rtf1 {rtf}}}"));
+        let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+        let text = p.inlines.iter().filter_map(|inline| match &inline.kind {
+            InlineKind::Text(text) => Some(&text[..]),
+            _ => None,
+        });
+        assert_eq!(
+            (document.notes[0].mark.as_deref(), text.collect::<String>()),
+            (Some(mark), before.to_owned())
+        );
+    }
     // Not the number that it would have, or part of another.
     for rtf in [r"{\rtf1 a2{\footnote 2}}", r"{\rtf1 11{\footnote 1}}", r"{\rtf1\ftnrestart 1{\footnote 1}}"]
     {

@@ -104,7 +104,7 @@ impl Writer<'_> {
         self.out.line();
     }
 
-    fn border(&mut self, word: &str, border: Border) {
+    pub(super) fn border(&mut self, word: &str, border: Border) {
         self.out.word(word);
         self.out.word(match border.kind {
             BorderKind::Double => "brdrdb",

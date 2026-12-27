@@ -12,13 +12,14 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind, Own, ParaProps,
-    StyleId,
+    Bands, Block, Bookmark, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind,
+    NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, StyleId,
 };
 
 use crate::kept::{self, EAST, Kept, PLAIN};
-use crate::{File, Kind, NAME};
+use crate::{File, Kind, NAME, numbers};
 use math::Node;
+pub(crate) use picture::DESCRIPTION;
 use picture::PictureBuild;
 use properties::{Chars, Edge, Fonts, Para, SectionProps};
 use sheet::{Entry, Flat, Font};
@@ -55,6 +56,12 @@ enum Dest {
     InfoText(InfoText),
     Generator,
     Picture,
+    /// The properties of a picture: the name of one, and what it is.
+    PictureProps,
+    PropName,
+    PropValue,
+    /// The name of a place in the text.
+    Bookmark,
     /// A field, of which the groups count.
     Field,
     Instruction,
@@ -97,6 +104,10 @@ enum End {
     },
     TextBox,
     Math,
+    /// The name of a place that starts here, or ends.
+    Bookmark {
+        is_end: bool,
+    },
     /// The number or dot of an item of a list. Nothing happens, but its text can have a fault.
     ListNumber,
 }
@@ -117,6 +128,8 @@ struct State {
     chars: Chars,
     fonts: Fonts,
     para: Para,
+    /// How much text it has put in the paragraph since its start or that of the last group in it.
+    typed: usize,
     /// How many characters after a `\u` stand for it in programs without Unicode.
     fallback: usize,
 }
@@ -157,6 +170,8 @@ struct Reader {
     /// The font being defined, and its name so far.
     font: Option<i32>,
     name: String,
+    /// The name of a place in the text, so far.
+    bookmark: String,
     colors: Vec<Color>,
     color: [Option<u8>; 3],
     entries: Vec<Entry>,
@@ -178,8 +193,12 @@ struct Reader {
     widow_control: bool,
     /// Options for the layout and the like, and whether a space follows a space, which one of them is about.
     options: Kept,
-    /// The notes that have no number.
-    typed_marks: Vec<NoteId>,
+    /// The program parts words by itself.
+    has_hyphens: bool,
+    /// The document says what the numbers of its endnotes look like.
+    has_endnote_kind: bool,
+    /// The notes that have no number, and how much text the group has that each is in, before it.
+    typed_marks: Vec<(NoteId, usize)>,
     /// A section numbers its footnotes in its own way.
     has_own_numbers: bool,
     /// How many footnotes with a number have ended.
@@ -202,6 +221,7 @@ impl Reader {
             chars: Chars::default(),
             fonts: Fonts::default(),
             para: Para::default(),
+            typed: 0,
             fallback: 1,
         };
         Reader {
@@ -226,6 +246,7 @@ impl Reader {
             is_theme_font: false,
             font: None,
             name: String::new(),
+            bookmark: String::new(),
             colors: Vec::new(),
             color: [None; 3],
             entries: Vec::new(),
@@ -241,6 +262,8 @@ impl Reader {
             is_thick: false,
             widow_control: false,
             options: Kept::default(),
+            has_hyphens: false,
+            has_endnote_kind: false,
             typed_marks: Vec::new(),
             has_own_numbers: false,
             footnotes: 0,
@@ -300,6 +323,7 @@ impl Reader {
         self.budget.depth(self.stack.len() + 1)?;
         self.stack.push(self.state.clone());
         self.state.end = End::Nothing;
+        self.state.typed = 0;
         self.is_opened = true;
         match self.state.dest {
             Dest::Fonts => self.state.end = End::Font,
@@ -336,11 +360,10 @@ impl Reader {
                 }
                 let mut blocks = self.end_story()?;
                 self.settle_mark(id, &mut blocks);
-                let is_typed = self.typed_marks.binary_search(&id).is_ok();
                 let note = &mut self.document.notes[id.0 as usize];
                 note.blocks = blocks;
                 // Programs do not count one with a mark of its own.
-                self.footnotes += u32::from(note.kind == NoteKind::Footnote && !is_typed);
+                self.footnotes += u32::from(note.kind == NoteKind::Footnote && note.mark.is_none());
             }
             End::Band { is_footer, pages } => {
                 let blocks = self.end_story()?;
@@ -351,12 +374,7 @@ impl Reader {
                     Pages::Even => &mut bands.even,
                 };
                 // Some files have two of a kind. LibreOffice shows the first; here it is the first that has text.
-                let has_text = |blocks: &Vec<Block>| {
-                    blocks.iter().any(|block| match block {
-                        Block::Paragraph(p) => !p.inlines.is_empty(),
-                        Block::Table(_) => true,
-                    })
-                };
+                let has_text = |blocks: &Vec<Block>| !blocks.iter().all(story::is_blank);
                 if !band.as_ref().is_some_and(has_text) {
                     *band = Some(blocks);
                 } else if has_text(&blocks) {
@@ -368,9 +386,10 @@ impl Reader {
                 self.story().after.extend(blocks);
             }
             End::Math => self.end_math()?,
+            End::Bookmark { is_end } => self.end_bookmark(is_end)?,
         }
         match self.stack.pop() {
-            Some(state) if !self.stack.is_empty() => self.state = state,
+            Some(state) if !self.stack.is_empty() => self.state = State { typed: 0, ..state },
             // Whatever follows is no part of the document.
             _ => self.is_done = true,
         }
@@ -395,6 +414,7 @@ impl Reader {
         if self.story().is_empty() {
             self.end_paragraph(Some(0))?;
         }
+        self.story().settle_bookmarks();
         Ok(self.stories.pop().map(|story| story.blocks).unwrap_or_default())
     }
 
@@ -497,6 +517,11 @@ impl Reader {
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
             Dest::Generator => self.generator.push_str(text),
+            Dest::Bookmark => self.bookmark.extend(text.chars().filter(|c| !c.is_control())),
+            Dest::PropName | Dest::PropValue => {
+                let is_name = self.state.dest == Dest::PropName;
+                self.picture.iter_mut().for_each(|picture| picture.prop(is_name, text));
+            }
             Dest::Instruction => {
                 let story = self.stories.last_mut().expect("the main text stays");
                 if let Some(frame) = story.frames.last_mut() {
@@ -545,6 +570,7 @@ impl Reader {
                 let chars = self.chars_of(part);
                 let story = self.stories.last_mut().expect("the main text stays");
                 self.budget.memory(story.put_text(part, &chars))?;
+                self.state.typed += part.len();
             }
         }
         Ok(())
@@ -552,6 +578,7 @@ impl Reader {
 
     fn put_inline(&mut self, kind: InlineKind) -> Result<(), Error> {
         self.settle_reference()?;
+        self.state.typed = 0;
         let chars = self.chars_of("");
         self.budget.memory(self.stories.last_mut().expect("the main text stays").put(kind, chars))
     }
@@ -775,17 +802,24 @@ impl Reader {
                 }
                 return Ok(true);
             }
-            "bkmkstart" => {
-                self.lose(What::Bookmark, How::Dropped);
-                (Dest::Skip, End::Nothing)
+            // It may be in the instruction of a field.
+            "bkmkstart" | "bkmkend" if matches!(dest, Dest::Text | Dest::Field | Dest::Instruction) => {
+                self.bookmark.clear();
+                (Dest::Bookmark, End::Bookmark { is_end: name == "bkmkend" })
+            }
+            "picprop" if dest == Dest::Picture => (Dest::PictureProps, End::Nothing),
+            "sp" if dest == Dest::PictureProps => return Ok(true),
+            "sn" | "sv" if dest == Dest::PictureProps => {
+                self.picture.iter_mut().for_each(|picture| picture.start_prop(name == "sn"));
+                (if name == "sn" { Dest::PropName } else { Dest::PropValue }, End::Nothing)
             }
             "annotation" => {
                 self.lose(What::Comment, How::Dropped);
                 (Dest::Skip, End::Nothing)
             }
             // What says the same as something else that is read, or says nothing of the document.
-            "nonshppict" | "nonesttables" | "shprslt" | "bkmkend" | "atnid" | "atnauthor" | "atnref"
-            | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
+            "nonshppict" | "nonesttables" | "shprslt" | "bkmkstart" | "bkmkend" | "atnid" | "atnauthor"
+            | "atnref" | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
             | "fontfile" | "fname" | "panose" | "pn" | "pnseclvl" | "listtable" | "listoverridetable"
             | "rsidtbl" | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping"
             | "datastore" | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background"
@@ -876,7 +910,8 @@ impl Reader {
         self.budget.memory(size_of::<Note>() + size_of::<Own>() + size_of::<NoteId>())?;
         let id = NoteId(self.document.notes.len() as u32);
         if reference.is_none() {
-            self.typed_marks.push(id);
+            let typed = self.stack.last().map_or(0, |around| around.typed);
+            self.typed_marks.push((id, typed));
         }
         self.document.notes.push(Note::default());
         let chars = reference.unwrap_or_else(|| self.state.chars.clone());
@@ -886,20 +921,57 @@ impl Reader {
     }
 
     /// The mark of a note without a `\chftn` is the text before it. If that is the number that the note has anyway, and it
-    /// stands in the note as well, both are taken for that number. Any other mark stays in the text.
+    /// stands in the note as well, both are taken for that number.
     fn settle_mark(&mut self, id: NoteId, blocks: &mut [Block]) {
-        let Ok(at) = self.typed_marks.binary_search(&id) else { return };
-        let is_plain = |(word, n): (&str, Option<i32>)| match word {
-            "ftnstart" => n == Some(1),
-            _ => !word.starts_with("ftn") || matches!(word, "ftntj" | "ftnlytwnine"),
-        };
+        // Notes in it have been settled.
+        let Some((_, typed)) = self.typed_marks.pop_if(|(typed, _)| *typed == id) else { return };
         let is_footnote = self.document.notes[id.0 as usize].kind == NoteKind::Footnote;
-        if is_footnote && !self.has_own_numbers && self.options.iter().all(is_plain) {
-            let number = (self.footnotes + 1).to_string();
-            if self.story().take_number(&number, blocks) {
-                self.typed_marks.remove(at);
+        let numbers = &self.document.footnotes;
+        if is_footnote
+            && !self.has_own_numbers
+            && numbers.again == NumbersAgain::Never
+            && !self.options.has_kind_of("ftnn")
+        {
+            let number = numbers.kind.show(numbers.start.saturating_add(self.footnotes), None);
+            if !number.is_empty() && self.story().take_number(&number, blocks) {
+                return;
             }
         }
+        let mark = self.story().take_mark(typed, blocks);
+        self.document.notes[id.0 as usize].mark = Some(mark.into());
+    }
+
+    fn end_bookmark(&mut self, is_end: bool) -> Result<(), Error> {
+        let name: Arc<str> = std::mem::take(&mut self.bookmark).into();
+        if name.is_empty() {
+            return Ok(());
+        }
+        let bookmark = if is_end { Bookmark::End(name) } else { Bookmark::Start(name) };
+        let story = self.stories.last_mut().expect("the main text stays");
+        self.budget.memory(story.put(InlineKind::Bookmark(bookmark), Chars::default()))
+    }
+
+    /// A word about how all notes are numbered. Whether it was one.
+    fn note_word(&mut self, name: &str, n: Option<i32>) -> bool {
+        let (name, is_endnote) = match name.strip_prefix('a') {
+            Some(name) => (name, true),
+            None => (name, false),
+        };
+        let Some(word) = name.strip_prefix("ftn") else { return false };
+        let numbers = if is_endnote { &mut self.document.endnotes } else { &mut self.document.footnotes };
+        match word {
+            "start" => numbers.start = n.and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
+            "rstcont" => numbers.again = NumbersAgain::Never,
+            "restart" => numbers.again = NumbersAgain::Section,
+            "rstpg" if !is_endnote => numbers.again = NumbersAgain::Page,
+            _ => {
+                let Some(kind) = word.strip_prefix('n').and_then(numbers::of_notes) else { return false };
+                numbers.kind = kind;
+                self.has_endnote_kind |= is_endnote;
+                self.options.keep(&kept::DOCUMENT, if is_endnote { "aftnnar" } else { "ftnnar" }, None);
+            }
+        }
+        true
     }
 
     /// Words that say something of the document as a whole.
@@ -929,11 +1001,21 @@ impl Reader {
             "nofeaturethrottle" if number == 1 => {
                 self.options.keep(&kept::DOCUMENT, "nouicompat", None);
             }
-            // The first note has this number anyway.
-            "ftnstart" | "aftnstart" if number == 1 => {}
+            // What a style or a paragraph says rests on it.
+            "hyphauto" if self.flat.is_none() => self.has_hyphens = n != Some(0),
+            "hyphauto" => {}
+            _ if self.note_word(name, n) => {}
             // They say something by 0 as well.
             _ if n != Some(0) || matches!(name, "hyphcaps" | "hyphhotz") => {
                 self.options.keep(&kept::DOCUMENT, name, n);
+                // What is kept is instead of what the model has.
+                if self.options.has_kind_of("ftnn") {
+                    self.document.footnotes.kind = NumberKind::Decimal;
+                }
+                if self.options.has_kind_of("aftnn") {
+                    self.document.endnotes.kind = NumberKind::Decimal;
+                    self.has_endnote_kind = true;
+                }
             }
             _ => {}
         }
@@ -959,13 +1041,22 @@ impl Reader {
         }
         // What comes after the last `\sect` is a section, if there is anything.
         if !self.story().is_empty() {
+            self.story().settle_bookmarks();
             self.push_section()?;
         }
         let (pages, first_page) = (std::mem::take(&mut self.pages), self.first_page);
         let mut raw = std::mem::take(&mut self.sections);
-        let [footnotes, endnotes] = self.has_notes();
+        if let Some(last) = raw.last_mut() {
+            self.story().settle_bookmarks_in(&mut last.blocks);
+        }
+        let has_notes = self.has_notes();
+        // Then programs use small Roman numbers.
+        if has_notes[1] && !self.has_endnote_kind {
+            self.document.endnotes.kind = NumberKind::LowerRoman;
+        }
+        let says = self.says_of_notes();
         for section in &mut raw {
-            section.props.kept.retain_notes(&self.options, footnotes, endnotes);
+            section.props.kept.retain_notes(says, has_notes);
         }
         let sections = raw.into_iter().enumerate().map(|(i, raw)| {
             let mut section = raw.props.section(&pages);
@@ -986,13 +1077,24 @@ impl Reader {
         [has(NoteKind::Footnote), has(NoteKind::Endnote)]
     }
 
+    /// Whether the document says anything of its footnotes, and of its endnotes.
+    fn says_of_notes(&self) -> [bool; 2] {
+        let has = |start: &str, but: &[&str]| {
+            self.options.iter().any(|(word, _)| word.starts_with(start) && !but.contains(&word))
+        };
+        let plain = NoteNumbers::default();
+        [
+            self.document.footnotes != plain || has("ftn", &["ftnlytwnine"]) || has("end", &[]),
+            self.document.endnotes != plain || self.has_endnote_kind || has("aftn", &[]),
+        ]
+    }
+
     /// Keeps what the file says of the document that has no other place, unless it goes without saying.
     fn keep_options(&mut self) {
         let mut options = std::mem::take(&mut self.options);
         let [footnotes, endnotes] = self.has_notes();
-        let has_hyphens = options.has_hyphens();
         options.retain(|word| match word {
-            "hyphcaps" | "hyphconsec" | "hyphhotz" => has_hyphens,
+            "hyphcaps" | "hyphconsec" | "hyphhotz" => self.has_hyphens,
             "ftnlytwnine" => true,
             "aendnotes" => endnotes,
             "enddoc" | "endnotes" => footnotes,

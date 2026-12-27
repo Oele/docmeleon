@@ -18,11 +18,11 @@ fn folder(name: &str) -> PathBuf {
 fn converts_and_never_over_a_file() {
     let folder = folder("converts");
     let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
-    std::fs::write(path("a.rtf"), br"{\rtf1 one\tab two{\*\bkmkstart x}\par three}").unwrap();
+    std::fs::write(path("a.rtf"), br"{\rtf1 one\tab two{\*\annotation x}\par three}").unwrap();
 
     let done = run(&["--text", &path("a.rtf")]);
     assert_eq!((done.status.code(), &done.stdout[..]), (Some(0), &b"one\ttwo\nthree\n"[..]));
-    assert!(String::from_utf8(done.stderr).unwrap().starts_with("bookmark: left out, 1 ×"));
+    assert!(String::from_utf8(done.stderr).unwrap().starts_with("comment: left out, 1 ×"));
 
     assert_eq!(run(&[&path("a.rtf"), &path("b.rtf")]).status.code(), Some(0));
     assert_eq!(run(&["--text", &path("b.rtf")]).stdout, b"one\ttwo\nthree\n");
