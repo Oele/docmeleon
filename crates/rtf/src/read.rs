@@ -13,15 +13,14 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Bookmark, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind,
-    NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, StyleId,
+    Bands, Block, Bookmark, Break, CharProps, Document, FieldKind, Formula, InlineKind, Note, NoteId,
+    NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, StyleId,
 };
 
 use crate::kept::{self, EAST, Kept, PLAIN};
 use crate::{File, Kind, NAME, numbers};
 use list::Lists;
 pub(crate) use list::is_same_label;
-use math::Node;
 pub(crate) use picture::DESCRIPTION;
 use picture::PictureBuild;
 use properties::{Chars, Edge, Fonts, Para, SectionProps};
@@ -196,7 +195,7 @@ struct Reader {
     is_opened: bool,
     lists: Lists,
     /// The formula that is read, and the parts of it that are open.
-    math: Vec<Node>,
+    math: Vec<Formula>,
     math_chars: Option<Chars>,
     /// The paragraph of formulas has the text of one already.
     has_formula: bool,
