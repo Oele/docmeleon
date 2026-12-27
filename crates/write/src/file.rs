@@ -6,18 +6,12 @@
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Error, Limits, What};
+use docmeleon_packing::said_pages::{self as pages, PAGE, fill, lengthen, long, shorten, word};
 
-const PAGE: usize = 128;
 /// How a file starts: without objects of other programs, and with them.
 const PLAIN: u16 = 0xbe31;
 const WITH_OBJECTS: u16 = 0xbe32;
 const TOOL: u16 = 0xab00;
-/// On a page with looks: where the first entry is, how long each is, and where their number is.
-const ENTRIES: usize = 4;
-const ENTRY: usize = 6;
-const COUNT: usize = PAGE - 1;
-/// An entry that says nothing says this.
-const NOTHING: u16 = 0xffff;
 /// How long what is said of characters and of paragraphs is at most: a paragraph has 14 tab stops of 4 bytes.
 const LOOK: usize = 6;
 const STOPS: usize = 22;
@@ -207,14 +201,6 @@ pub struct Font<'a> {
     pub name: Cow<'a, [u8]>,
 }
 
-fn word(data: &[u8], at: usize) -> Option<u16> {
-    data.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
-}
-
-fn long(data: &[u8], at: usize) -> Option<usize> {
-    data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
-}
-
 /// Whether a file is a document of Write. Word for DOS has files that start the same, but for the number of their pages.
 pub fn is_write(data: &[u8]) -> bool {
     data.len() >= PAGE
@@ -243,39 +229,7 @@ impl<'a> File<'a> {
         let end = long(data, 14).unwrap_or(0).max(PAGE);
         let mut damaged = u32::from(end > data.len());
         let text = &data[PAGE..end.min(data.len())];
-        let mut pages = |from: usize, to: usize| -> Result<Vec<(usize, &[u8])>, Error> {
-            let mut all = Vec::new();
-            let mut last = 0;
-            for page in from..to {
-                let Some(page) = data.get(page * PAGE..(page + 1) * PAGE) else {
-                    damaged += 1;
-                    break;
-                };
-                budget.work(PAGE)?;
-                let said = &page[ENTRIES..COUNT];
-                for entry in said.as_chunks::<ENTRY>().0.iter().take(page[COUNT].into()) {
-                    let end = long(entry, 0).unwrap_or(0).saturating_sub(PAGE);
-                    let what = word(entry, 4).unwrap_or(NOTHING);
-                    if end <= last {
-                        // A file without any text says how nothing looks.
-                        damaged += u32::from(end < last || !text.is_empty());
-                        continue;
-                    }
-                    let what = if what == NOTHING {
-                        &[][..]
-                    } else {
-                        let from = said.get(usize::from(what)..).unwrap_or_default();
-                        damaged += u32::from(from.is_empty());
-                        let len = from.first().map_or(0, |&len| usize::from(len));
-                        &from[from.len().min(1)..from.len().min(1 + len)]
-                    };
-                    budget.memory(size_of::<(usize, Ruler)>() + what.len())?;
-                    all.push((end, what));
-                    last = end;
-                }
-            }
-            Ok(all)
-        };
+        let mut pages = |from: usize, to: usize| pages::read(data, from..to, &mut damaged, &mut budget);
         let looks = pages(end.div_ceil(PAGE), rulers)?.into_iter();
         let looks = looks.map(|(end, said)| (end, Look::of(said))).collect();
         let rulers = pages(rulers, notes)?.into_iter();
@@ -294,9 +248,9 @@ impl<'a> File<'a> {
         let end = u32::try_from(data.len()).or(Err(Error::DoesNotFit(What::Picture)))?;
         fill(&mut data);
         let looks = parts.looks.iter().map(|(end, look)| (*end, look.said()));
-        put_pages(&mut data, looks);
+        pages::put(&mut data, looks);
         let mut starts = vec![data.len()];
-        put_pages(&mut data, parts.rulers.iter().map(|(end, ruler)| (*end, ruler.said())));
+        pages::put(&mut data, parts.rulers.iter().map(|(end, ruler)| (*end, ruler.said())));
         // There are no footnotes.
         starts.extend([data.len(); 2]);
         if parts.paper != Paper::default() {
@@ -330,71 +284,6 @@ impl<'a> File<'a> {
         }
         Ok(File { data: Cow::Owned(data) })
     }
-}
-
-/// Goes on to the next page.
-fn fill(data: &mut Vec<u8>) {
-    data.resize(data.len().next_multiple_of(PAGE), 0);
-}
-
-/// Writes pages with what is said of stretches of the text. What several of them say is on a page once.
-fn put_pages(data: &mut Vec<u8>, all: impl Iterator<Item = (usize, Vec<u8>)>) {
-    let mut start = PAGE as u32;
-    let mut entries: Vec<(u32, usize)> = Vec::new();
-    // What is said is at the end of the page, the last first.
-    let mut said: Vec<(usize, Vec<u8>)> = Vec::new();
-    let mut put = |start: &mut u32, entries: &mut Vec<(u32, usize)>, said: &mut Vec<(usize, Vec<u8>)>| {
-        let mut page = [0; PAGE];
-        page[..ENTRIES].copy_from_slice(&start.to_le_bytes());
-        for (i, (end, at)) in entries.iter().enumerate() {
-            let entry = &mut page[ENTRIES + i * ENTRY..][..ENTRY];
-            entry[..4].copy_from_slice(&end.to_le_bytes());
-            entry[4..].copy_from_slice(&((at - ENTRIES) as u16).to_le_bytes());
-            *start = *end;
-        }
-        for (at, what) in said.iter() {
-            page[*at] = what.len() as u8;
-            page[at + 1..at + 1 + what.len()].copy_from_slice(what);
-        }
-        page[COUNT] = entries.len() as u8;
-        data.extend(page);
-        entries.clear();
-        said.clear();
-    };
-    for (end, what) in all {
-        let end = (end + PAGE) as u32;
-        let known = said.iter().find(|(_, other)| *other == what).map(|(at, _)| *at);
-        let lowest = said.last().map_or(COUNT, |(at, _)| *at);
-        let room = lowest - (ENTRIES + (entries.len() + 1) * ENTRY).min(lowest);
-        let (at, is_new) = match known {
-            Some(at) if lowest >= ENTRIES + (entries.len() + 1) * ENTRY => (at, false),
-            None if room > what.len() => (lowest - what.len() - 1, true),
-            _ => {
-                put(&mut start, &mut entries, &mut said);
-                (COUNT - what.len() - 1, true)
-            }
-        };
-        if is_new {
-            said.push((at, what));
-        }
-        entries.push((end, at));
-    }
-    put(&mut start, &mut entries, &mut said);
-}
-
-/// The bytes up to the last one that is not as usual, and at least one: a reader takes the others as usual.
-fn shorten(mut said: Vec<u8>, usual: &[u8]) -> Vec<u8> {
-    while said.len() > 1 && said.last() == usual.get(said.len() - 1) {
-        said.pop();
-    }
-    said
-}
-
-/// What is said, with the usual after it.
-fn lengthen<const N: usize>(said: &[u8], mut usual: [u8; N]) -> [u8; N] {
-    let len = said.len().min(N);
-    usual[..len].copy_from_slice(&said[..len]);
-    usual
 }
 
 const USUAL_LOOK: [u8; LOOK] = [1, 0, 24, 0, 0, 0];
@@ -598,7 +487,7 @@ mod tests {
         let data = file.to_bytes();
         let pages = |from: usize, to: usize| {
             (word(&data, from).unwrap()..word(&data, to).unwrap())
-                .map(|page| data[usize::from(page) * PAGE + COUNT])
+                .map(|page| data[usize::from(page) * PAGE + PAGE - 1])
         };
         assert!(pages(18, 20).all(|count| (1..=20).contains(&count)));
         let long = Font { family: 0, name: vec![b'a'; 200].into() };
