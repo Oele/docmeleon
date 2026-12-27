@@ -412,7 +412,7 @@ pub enum CellJoin {
     None,
     /// The first of those that are one.
     First,
-    /// One with the cell above it.
+    /// One with the cell above it. Text that it has comes after that of the cell above.
     WithAbove,
 }
 

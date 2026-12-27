@@ -51,7 +51,7 @@ pub enum Item {
     Cell(Cell),
     /// The table ends.
     EndTable,
-    /// A mark or a record that is not known.
+    /// A mark or a record that is not known. A file that is made of parts is without it.
     Unknown(u8),
 }
 

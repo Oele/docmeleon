@@ -82,7 +82,6 @@ pub fn code(c: char, font: u16) -> Code {
         '\u{f021}'..='\u{f0ff}' if has_signs(font) => return Code::Byte(c as u8),
         // It has the code that was another sign then.
         '€' => return charset::mac_roman(c).map_or(Code::Unknown, Code::Nearly),
-        '\u{2011}' => return Code::Nearly(b'-'),
         _ => {}
     }
     if font == CHICAGO
@@ -101,8 +100,42 @@ pub fn code(c: char, font: u16) -> Code {
             | '\u{1f3fb}'..='\u{1f3ff}',
         ) => Code::Nothing,
         _ if c.is_control() => Code::Nothing,
-        _ => Code::Unknown,
+        _ => nearly(c).map_or(Code::Unknown, Code::Nearly),
     }
+}
+
+/// The letters of U+0100 to U+017F without what is above, below or through them.
+const LETTERS: &[u8; 128] = b"AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIi??JjKkkLlLlLlLlLl\
+    NnNnNn?NnOoOoOo??RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+
+/// What reads the same for a character that Mac OS Roman does not have.
+fn nearly(c: char) -> Option<u8> {
+    Some(match c {
+        '\u{100}'..='\u{17f}' => Some(LETTERS[c as usize - 0x100]).filter(|&letter| letter != b'?')?,
+        'Ý' => b'Y',
+        'ý' => b'y',
+        'Ð' => b'D',
+        'ð' => b'd',
+        '×' => b'x',
+        '¦' => b'|',
+        '¹' => b'1',
+        '²' => b'2',
+        '³' => b'3',
+        'Ș' => b'S',
+        'ș' => b's',
+        'Ț' => b'T',
+        'ț' => b't',
+        '\u{2010}' | '\u{2011}' => b'-',
+        // An en dash.
+        '\u{2012}' | '\u{2212}' => 0xd0,
+        // An em dash.
+        '\u{2015}' => 0xd1,
+        '\u{2002}'..='\u{200a}' | '\u{205f}' => b' ',
+        '\u{202f}' => 0xca,
+        '′' => b'\'',
+        '″' => b'"',
+        _ => return None,
+    })
 }
 
 /// About how wide the letter of a byte of Mac OS Roman is, in thousandths of the size of the letters. No file says it, and a writer
@@ -125,6 +158,22 @@ pub fn rough_width(byte: u8, is_monospaced: bool, is_bold: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn characters_that_are_nearly_there() {
+        let nearly = |text: &str| -> String {
+            let code = |c| match code(c, GENEVA) {
+                Code::Byte(byte) => byte,
+                Code::Nearly(byte) => byte,
+                Code::Nothing => b'_',
+                Code::Unknown => b'?',
+            };
+            charset::mac_roman_text(&text.chars().map(code).collect::<Vec<_>>())
+        };
+        assert_eq!(nearly("Łódź, Őrség, žluťoučký, Iași"), "Lódz, Orség, zlutoucky, Iasi");
+        assert_eq!(nearly("ĀĐğħıĳĸłŉŋőœřşŧůŵŷŸźſ"), "ADghı?kl?noœrstuwyŸzs");
+        assert_eq!(nearly("5′ − 2‐3\u{200b}→"), "5' – 2-3_?");
+    }
 
     #[test]
     fn numbers_and_names() {

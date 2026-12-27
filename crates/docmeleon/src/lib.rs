@@ -27,6 +27,8 @@ pub use docmeleon_macwrite as macwrite;
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
+#[cfg(feature = "writenow")]
+pub use docmeleon_writenow as writenow;
 
 /// The formats this library knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -38,6 +40,9 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// WriteNow, versions 1 to 4. What is saved is of version 4.
+    #[cfg(feature = "writenow")]
+    WriteNow,
 }
 
 /// How sure it is that a file is in a format.
@@ -58,6 +63,8 @@ impl Format {
         Format::MacWrite,
         #[cfg(feature = "rtf")]
         Format::Rtf,
+        #[cfg(feature = "writenow")]
+        Format::WriteNow,
     ];
 
     /// The name to call it by.
@@ -67,6 +74,8 @@ impl Format {
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
+            #[cfg(feature = "writenow")]
+            Format::WriteNow => "WriteNow 1 to 4",
         }
     }
 
@@ -77,6 +86,8 @@ impl Format {
             Format::MacWrite => "mw",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
+            #[cfg(feature = "writenow")]
+            Format::WriteNow => "wn",
         }
     }
 
@@ -93,6 +104,12 @@ impl Format {
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
+            #[cfg(feature = "writenow")]
+            Format::WriteNow => match docmeleon_writenow::version(data) {
+                Some(docmeleon_writenow::Version::New) => Match::Sure,
+                Some(_) => Match::Maybe,
+                None => Match::No,
+            },
         }
     }
 }
@@ -153,6 +170,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "writenow")]
+        Format::WriteNow => {
+            let (document, losses) = docmeleon_writenow::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
     }
 }
 
@@ -168,6 +190,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "writenow")]
+        Format::WriteNow => {
+            let (data, losses) = docmeleon_writenow::save(document, limits)?;
             Ok(Saved { data, losses })
         }
     }

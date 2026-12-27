@@ -219,9 +219,10 @@ impl<'a> Writer<'a> {
         let left = props.left.unwrap_or_default();
         let first = left + props.first_line.unwrap_or_default();
         let edges = [frame.left + left, frame.right + props.right.unwrap_or_default(), frame.left + first];
-        // Nothing stands outside the paper or the cell.
+        // Nothing stands outside the paper or the cell. That a cell has less room at its sides than in WriteNow is told of the table.
         let edges = edges.map(points);
-        if edges.iter().any(|&at| !(-1..=16_000).contains(&at)) {
+        let least = points(frame.left.min(Length::ZERO)) - 1;
+        if edges.iter().any(|&at| !(least..=16_000).contains(&at)) {
             self.lose(What::ParagraphFormat, How::Approximated);
         }
         let [left_edge, right_edge, first_edge] = edges.map(|at| at.clamp(0, 16_000) as i16);
@@ -250,8 +251,8 @@ impl<'a> Writer<'a> {
             self.document.default_tab.filter(|&each| each > Length::ZERO && each != NO_TABS && tabs > 0);
         if let Some(each) = each {
             let last = props.tabs.iter().flatten().map(|tab| tab.position).max().unwrap_or(first).max(first);
-            // The left edge is a stop for a first line that hangs out.
-            let edge = Some(left).filter(|&left| left > last);
+            // The left edge is a stop for a first line that hangs out, also before other stops.
+            let edge = Some(left).filter(|&left| left > first);
             let next = (last.smallest().max(0) / each.smallest() + 1) * each.smallest();
             let more = (0..tabs as i64).map(|n| Length::from_smallest(next + n * each.smallest()));
             let more = edge.into_iter().chain(more.skip_while(|&at| edge.is_some_and(|edge| at <= edge)));

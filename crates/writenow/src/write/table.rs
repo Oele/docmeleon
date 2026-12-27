@@ -48,6 +48,9 @@ impl<'a> Writer<'a> {
             Along::Right => Alignment::Right,
             Along::Left | Along::Justify => Alignment::Left,
         };
+        if table.iter().any(|row| points(row.padding) < points(PADDING)) {
+            self.lose(What::Table, How::Approximated);
+        }
         let (mut cells, rows) = self.places(&table, left)?;
         meet(&mut cells, &rows, self.own_page);
 
@@ -372,7 +375,7 @@ fn is_gap(cell: &Cell) -> bool {
         *p == Paragraph { props, ..Paragraph::default() }
     };
     let is_plain = matches!(&cell.blocks[..], [Block::Paragraph(p)] if nothing(p));
-    is_plain && cell.borders == Sides::default() && cell.fill == Shade::Auto
+    is_plain && cell.join == CellJoin::None && cell.borders == Sides::default() && cell.fill == Shade::Auto
 }
 
 fn line_of(border: &Option<Border>) -> u8 {

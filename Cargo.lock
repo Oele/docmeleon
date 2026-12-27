@@ -22,6 +22,7 @@ dependencies = [
  "docmeleon-macwrite",
  "docmeleon-rtf",
  "docmeleon-text",
+ "docmeleon-writenow",
 ]
 
 [[package]]

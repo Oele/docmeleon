@@ -1,0 +1,366 @@
+//! What a document becomes in a WriteNow file.
+
+use docmeleon_core::{Color, How, Length, Limits, Losses, Rgb, What};
+use docmeleon_text::*;
+use docmeleon_writenow::{
+    Alignment as Along, Item, Pages, Parts, Ruler, STYLES, Start, Tab, TabKind as Kind, Text, open, save,
+    write,
+};
+
+fn paragraph(text: &str) -> Paragraph {
+    if text.is_empty() {
+        return Paragraph::default();
+    }
+    Paragraph { inlines: vec![Inline::text(text)], ..Paragraph::default() }
+}
+
+fn with(text: &str, props: ParaProps) -> Paragraph {
+    Paragraph { props, ..paragraph(text) }
+}
+
+fn blocks(all: Vec<Paragraph>) -> Vec<Block> {
+    all.into_iter().map(Block::Paragraph).collect()
+}
+
+fn section(all: Vec<Paragraph>) -> Section {
+    Section { blocks: blocks(all), ..Section::default() }
+}
+
+fn document(all: Vec<Paragraph>) -> Document {
+    Document { sections: vec![section(all)], ..Document::default() }
+}
+
+/// Has a look at the parts of the file that a document becomes, and gives what was lost.
+fn written(document: &Document, look: impl FnOnce(&Parts<'_>)) -> Losses {
+    let limits = Limits::default();
+    let (file, losses) = write(document, &limits).expect("a file");
+    look(&file.parts(&limits).unwrap());
+    losses
+}
+
+/// The letters of a text, with `[..]` for what is between them, but for looks and rulers.
+fn words(text: &Text) -> String {
+    let word = |item: &Item| match item {
+        Item::Letters(letters) => letters.escape_ascii().to_string(),
+        Item::Look(_) | Item::Ruler(_) => String::new(),
+        Item::Field(what) => format!("[{what}]"),
+        Item::Table(_) => "[table]".to_owned(),
+        Item::Cell(_) => "|".to_owned(),
+        Item::EndTable => "[/table]".to_owned(),
+        other => format!("[{other:?}]"),
+    };
+    text.items.iter().map(word).collect()
+}
+
+fn all_words(texts: &[Text]) -> Vec<String> {
+    texts.iter().map(words).collect()
+}
+
+fn rulers<'p>(parts: &'p Parts<'_>) -> Vec<&'p Ruler> {
+    let ruler = |item: &'p Item| if let Item::Ruler(ruler) = item { Some(ruler) } else { None };
+    parts.main.iter().flat_map(|text| &text.items).filter_map(ruler).collect()
+}
+
+fn kinds(losses: &Losses) -> Vec<(What, How, u32)> {
+    losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect()
+}
+
+fn points(n: i64) -> Option<Length> {
+    Some(Length::points(n))
+}
+
+#[test]
+fn nothing_is_lost_of_what_writenow_has() {
+    let bold = CharProps { bold: Some(true), font: Some("Times".into()), ..CharProps::default() };
+    let mut first = paragraph("Café, ");
+    first.inlines.push(Inline { props: bold, ..Inline::text("bold") });
+    let right = ParaProps { alignment: Some(Alignment::Right), ..ParaProps::default() };
+    let losses = written(&document(vec![first, with("“right”", right)]), |parts| {
+        assert_eq!(all_words(&parts.main), ["Caf\\x8e, bold\\r\\xd2right\\xd3\\r"]);
+        let looks = parts.main[0].items.iter().filter_map(|item| match item {
+            Item::Look(look) => Some((&parts.fonts[usize::from(look.font)].name[..], look.size, look.style)),
+            _ => None,
+        });
+        let looks: Vec<_> = looks.collect();
+        assert!(looks.contains(&(b"Times", 12, 1)), "{looks:?}");
+        assert_eq!(rulers(parts).last().unwrap().alignment, Along::Right);
+        // Every document has these, and no other.
+        assert_eq!(parts.styles.iter().flatten().count(), STYLES.len());
+    });
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
+fn characters_that_the_macintosh_has_not() {
+    let losses = written(&document(vec![paragraph("a\u{200b}→\u{2010}ő")]), |parts| {
+        assert_eq!(all_words(&parts.main), ["a?-o\\r"]);
+    });
+    let lost = |how, count| (What::Character, how, count);
+    let mut kinds = kinds(&losses);
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    assert_eq!(kinds, [lost(How::Approximated, 2), lost(How::Dropped, 1), lost(How::Replaced, 1)]);
+}
+
+#[test]
+fn what_writenow_has_not() {
+    let mut p = paragraph("a");
+    p.inlines[0].props = CharProps {
+        capitals: Some(Capitals::Small),
+        hidden: Some(true),
+        background: Some(Color::Rgb(Rgb::BLACK)),
+        language: Some("nl".into()),
+        position: Some(Position::Super),
+        ..CharProps::default()
+    };
+    p.props = ParaProps {
+        above: points(6),
+        outline_level: Some(1),
+        line_spacing: Some(LineSpacing::Multiple(Lines::new(3, 2))),
+        ..ParaProps::default()
+    };
+    let losses = written(&document(vec![p]), |parts| {
+        assert_eq!(all_words(&parts.main), ["a\\r"]);
+        // One and a half times a line of 12 points.
+        assert!((21..=24).contains(&rulers(parts)[0].spacing), "{:?}", rulers(parts));
+    });
+    let mut kinds = kinds(&losses);
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    let expected = [
+        (What::CharacterFormat, How::Approximated, 1),
+        (What::CharacterFormat, How::Dropped, 3),
+        (What::Language, How::Dropped, 1),
+        (What::ParagraphFormat, How::Approximated, 1),
+        (What::ParagraphFormat, How::Dropped, 2),
+    ];
+    assert_eq!(kinds, expected);
+}
+
+#[test]
+fn places_count_from_the_edge_of_the_paper() {
+    let stop = |at, kind| TabStop { position: Length::points(at), kind, ..TabStop::default() };
+    let props = ParaProps {
+        left: points(36),
+        right: points(18),
+        first_line: points(-18),
+        line_spacing: Some(LineSpacing::Exactly(Length::points(20))),
+        tabs: Some(vec![stop(72, TabKind::Center), stop(144, TabKind::Decimal)]),
+        ..ParaProps::default()
+    };
+    let mut p = with("a", props);
+    p.inlines.push(Inline::new(InlineKind::Tab));
+    let document = Document { default_tab: points(36), ..document(vec![p]) };
+    let losses = written(&document, |parts| {
+        let Ruler { left, right, first, spacing, fixed, tabs, .. } = rulers(parts)[0];
+        assert_eq!((*left, *right, *first, *spacing, *fixed), (108, 90, 90, 20, true));
+        let tab = |position, kind| Tab { position, kind };
+        // The first line hangs out, and a tab brings it to where the others start.
+        let all = [(108, Kind::Left), (144, Kind::Center), (216, Kind::Decimal), (252, Kind::Left)];
+        assert_eq!(tabs[..], all.map(|(position, kind)| tab(position, kind)));
+    });
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
+fn own_styles() {
+    let style = |name: &str, kind, chars| Style {
+        name: name.to_owned(),
+        kind,
+        based_on: None,
+        next: None,
+        chars,
+        paras: ParaProps::default(),
+        own: Vec::new(),
+    };
+    let big = CharProps { size: points(24), ..CharProps::default() };
+    let mut p = paragraph("a");
+    p.style = Some(StyleId(0));
+    let mut document = document(vec![p]);
+    document.styles = vec![
+        style("Heading", StyleKind::Paragraph, big.clone()),
+        style("Large", StyleKind::Character, big),
+        style("Body Style", StyleKind::Paragraph, CharProps::default()),
+    ];
+    let losses = written(&document, |parts| {
+        assert_eq!(parts.styles.len(), 9);
+        let names: Vec<_> = parts.styles[7..].iter().flatten().map(|style| style.name.as_deref()).collect();
+        assert_eq!(names, [Some(&b"Heading"[..]), Some(b"Large")]);
+        assert!(parts.styles[7].as_ref().unwrap().ruler.is_some());
+        assert!(parts.styles[8].as_ref().unwrap().ruler.is_none());
+        assert_eq!(rulers(parts)[0].style, 8);
+    });
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
+fn headers_and_sections() {
+    let band = |text: &str| Some(blocks(vec![paragraph(text)]));
+    let mut first = section(vec![paragraph("one")]);
+    first.headers.other = band("head");
+    let mut second = section(vec![paragraph("two")]);
+    second.start = SectionStart::Page;
+    second.headers.other = band("other");
+    second.footers.other = band("foot");
+    let document = Document { sections: vec![first, second], ..Document::default() };
+    let losses = written(&document, |parts| {
+        assert_eq!(all_words(&parts.main), ["one\\r", "[Header][Footer]two\\r"]);
+        assert_eq!(parts.main[1].start, Start::Page);
+        // An empty line brings a header to where it is on the paper, and there is an empty footer first.
+        assert_eq!(all_words(&parts.bands), ["\\rhead\\r", "\\r\\r\\r", "\\rother\\r", "\\rfoot\\r"]);
+        assert_eq!(parts.band_pages, [Pages::All, Pages::All]);
+    });
+    assert_eq!(kinds(&losses), [(What::Header, How::Approximated, 3)]);
+}
+
+#[test]
+fn a_first_page_that_differs() {
+    let band = |text: &str| Some(blocks(vec![paragraph(text)]));
+    let next = ParaProps { page_break_before: Some(true), ..ParaProps::default() };
+    let mut only = section(vec![paragraph("one"), with("two", next)]);
+    only.first_page_differs = true;
+    only.headers = Bands { first: band("title"), other: band("rest"), ..Bands::default() };
+    let document = Document { sections: vec![only], ..Document::default() };
+    let losses = written(&document, |parts| {
+        assert_eq!(all_words(&parts.main), ["one\\r", "[Header]two\\r"]);
+        assert_eq!(all_words(&parts.bands), ["\\rtitle\\r", "\\r\\r\\r", "\\rrest\\r"]);
+    });
+    assert_eq!(kinds(&losses), [(What::Header, How::Approximated, 2)]);
+}
+
+#[test]
+fn notes() {
+    let named = |n| Inline::new(InlineKind::Note(NoteId(n)));
+    let note = |kind, text: &str| {
+        let number = Inline::new(InlineKind::NoteNumber);
+        let inlines = vec![number, Inline::text(text)];
+        Note { kind, blocks: blocks(vec![Paragraph { inlines, ..Paragraph::default() }]) }
+    };
+    let mut p = paragraph("a");
+    p.inlines.extend([named(1), Inline::text("b"), named(0)]);
+    let mut document = document(vec![p]);
+    document.notes = vec![note(NoteKind::Endnote, "end"), note(NoteKind::Footnote, "foot")];
+    let losses = written(&document, |parts| {
+        assert_eq!(all_words(&parts.main), ["a[Note]b[Note]\\r"]);
+        // In the order that they are named in.
+        assert_eq!(all_words(&parts.notes), ["[3]foot\\r", "[3]end\\r"]);
+    });
+    assert_eq!(kinds(&losses), [(What::Note, How::Approximated, 1)]);
+}
+
+/// A row of cells that are 100 points wide.
+fn row(texts: &[&str]) -> Row {
+    let cell = |text: &&str| Cell {
+        width: Length::points(100),
+        blocks: blocks(vec![paragraph(text)]),
+        ..Cell::default()
+    };
+    // As much room at the sides as WriteNow has.
+    Row { cells: texts.iter().map(cell).collect(), padding: Length::points(4), ..Row::default() }
+}
+
+#[test]
+fn tables() {
+    let line = Some(Border { kind: BorderKind::Single, width: Length::points(1), color: Color::Auto });
+    let mut table = Table { rows: vec![row(&["a", "b"]), row(&["c", ""])] };
+    for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
+        cell.borders = Sides { top: line, right: line, bottom: line, left: line };
+    }
+    table.rows[0].cells[1].join = CellJoin::First;
+    table.rows[1].cells[1].join = CellJoin::WithAbove;
+    let mut document = document(vec![paragraph("before"), paragraph("after")]);
+    document.sections[0].blocks.insert(1, Block::Table(table));
+    let losses = written(&document, |parts| {
+        assert_eq!(all_words(&parts.main), ["before\\r", "[table]|a\\r|b\\r|c\\r[/table]after\\r"]);
+        // The paragraph after a table is on the same page.
+        assert!(parts.main[1].keep && !parts.main[0].keep);
+        let cells = parts.main[1].items.iter().filter_map(|item| match item {
+            Item::Cell(cell) => Some(cell),
+            _ => None,
+        });
+        let places: Vec<_> = cells.map(|cell| cell.place).collect();
+        let [a, b, c] = places[..] else { panic!("{places:?}") };
+        // Each has the line between it and the next, and that which goes over two rows ends where the other column does.
+        assert_eq!(([a[1], a[3]], [b[1], b[3]], [c[1], c[3]]), ([0, 101], [100, 201], [0, 101]));
+        assert_eq!((a[0], b[0], c[0], b[2]), (0, 0, a[2] - 1, c[2]));
+    });
+    assert!(losses.is_empty(), "{losses:?}");
+}
+
+#[test]
+fn a_table_higher_than_a_page_is_parted() {
+    let rows = (0..100).map(|n| row(&[&format!("{n}"), "x"])).collect();
+    let mut document = document(vec![paragraph("after")]);
+    document.sections[0].blocks.insert(0, Block::Table(Table { rows }));
+    let losses = written(&document, |parts| {
+        assert!((3..=6).contains(&parts.main.iter().filter(|text| text.keep).count()));
+        // WriteNow loses lines of what is higher than a page and is kept together.
+        assert!(parts.main.iter().all(|text| text.height <= 660), "{:?}", parts.main);
+        let all = all_words(&parts.main).concat();
+        assert_eq!(all.matches('|').count(), 200);
+    });
+    assert_eq!(kinds(&losses), [(What::Table, How::Approximated, 1)]);
+}
+
+#[test]
+fn a_table_in_a_cell_becomes_lines() {
+    let mut outer = row(&["out"]);
+    let inner = Table { rows: vec![row(&["a", "b"]), row(&["c", "d"])] };
+    outer.cells[0].blocks.push(Block::Table(inner));
+    outer.cells[0].blocks.push(Block::Paragraph(paragraph("end")));
+    let mut document = document(vec![paragraph("after")]);
+    document.sections[0].blocks.insert(0, Block::Table(Table { rows: vec![outer] }));
+    let losses = written(&document, |parts| {
+        let all = all_words(&parts.main).concat();
+        assert!(all.contains("|out\\ra\\tb\\rc\\td\\rend\\r"), "{all}");
+    });
+    assert_eq!(kinds(&losses), [(What::Table, How::Approximated, 1)]);
+}
+
+#[test]
+fn text_on_one_page() {
+    let kept = |text: &str, next| {
+        let keep_with_next = Some(next);
+        with(text, ParaProps { keep_together: Some(true), keep_with_next, ..ParaProps::default() })
+    };
+    let losses = written(
+        &document(vec![paragraph("a"), kept("b", true), kept("c", false), paragraph("d")]),
+        |parts| {
+            assert_eq!(all_words(&parts.main), ["a\\r", "b\\rc\\r", "d\\r"]);
+            assert_eq!(parts.main.iter().map(|text| text.keep).collect::<Vec<_>>(), [false, true, false]);
+        },
+    );
+    assert!(losses.is_empty(), "{losses:?}");
+    // What is higher than a page is not kept: WriteNow would print beyond the paper.
+    let long = "word ".repeat(10_000);
+    let losses = written(&document(vec![kept(&long, false)]), |parts| {
+        assert!(parts.main.iter().all(|text| !text.keep));
+    });
+    assert!(kinds(&losses).contains(&(What::ParagraphFormat, How::Dropped, 1)), "{losses:?}");
+}
+
+#[test]
+fn breaks_in_a_paragraph() {
+    let mut p = paragraph("a");
+    p.inlines.extend([
+        Inline::new(InlineKind::Break(Break::Page)),
+        Inline::text("b"),
+        Inline::new(InlineKind::LineBreak),
+        Inline::text("c"),
+    ]);
+    let losses = written(&document(vec![p]), |parts| {
+        assert_eq!(all_words(&parts.main), ["a\\r", "b\\rc\\r"]);
+        assert_eq!(parts.main[1].start, Start::Page);
+    });
+    assert_eq!(kinds(&losses), [(What::ParagraphFormat, How::Approximated, 2)]);
+}
+
+#[test]
+fn within_the_limits() {
+    let limits = Limits { memory: 10_000, ..Limits::default() };
+    let long = document(vec![paragraph(&"word ".repeat(10_000))]);
+    assert!(save(&long, &limits).is_err());
+    // An empty document is one with an empty paragraph.
+    let (data, losses) = save(&Document::default(), &Limits::default()).unwrap();
+    assert!(losses.is_empty(), "{losses:?}");
+    let (document, _) = open(&data, &Limits::default()).unwrap();
+    assert_eq!(document.sections[0].blocks.len(), 1);
+}

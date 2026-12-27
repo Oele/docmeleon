@@ -141,6 +141,7 @@ fn tell(losses: &Losses) {
             What::List => "list",
             What::Table => "looks of a table",
             What::Section => "looks of pages",
+            What::Header => "header or footer",
             What::Note => "note",
             What::Field => "field",
             What::Picture => "picture",
