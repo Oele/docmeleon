@@ -26,6 +26,8 @@ const BOLD: u8 = 12;
 const STRIKEOUT: u8 = 13;
 const UNDERLINE: u8 = 14;
 const SMALL_CAPS: u8 = 15;
+/// The bits of those that go on below an indent.
+pub(super) const UNDERLINES: u16 = 1 << UNDERLINE | 1 << DOUBLE_UNDERLINE;
 
 /// What WordPerfect goes by when its printer does not have a font: how high the capitals, the small letters and the descenders are
 /// in parts of its size, how far italics lean, and what kind of letters they are.

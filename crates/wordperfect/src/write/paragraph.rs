@@ -334,6 +334,7 @@ impl<'a> Writer<'a> {
         }
         stops.sort_by_key(|stop| stop.0);
         stops.dedup_by_key(|stop| stop.0);
+        let own = stops.len();
         let apart = self.default_tab();
         if apart > 0 {
             let last = stops.last().map_or(0, |stop| stop.0);
@@ -361,6 +362,9 @@ impl<'a> Writer<'a> {
         }
         also.retain(|&place| place > 0 && is_stop(&stops, place).is_err());
         stops.truncate(held::MOST_STOPS - also.len());
+        if stops.len() < own {
+            self.lose(What::ParagraphFormat, How::Approximated);
+        }
         for place in also {
             if let Err(at) = is_stop(&stops, place) {
                 stops.insert(at, (place, 0));
@@ -457,10 +461,17 @@ impl<'a> Writer<'a> {
             self.out.put(&Code::Fixed(0xc5, &[0, 0, 0]));
         }
         self.stand(shape, part.gap);
-        let first = pieces.iter().find_map(Piece::dress).unwrap_or(mark);
-        self.out.wear(first);
         let start = if part.is_first { shape.start } else { shape.left };
+        let first = pieces.iter().find_map(Piece::dress).unwrap_or(mark);
+        if first.attributes & shapes::UNDERLINES != 0 && (shape.is_indented || start != shape.left) {
+            // An indent would be underlined as well.
+            let attributes = first.attributes & !shapes::UNDERLINES;
+            self.out.wear(&Dress { attributes, ..(**first).clone() });
+        } else {
+            self.out.wear(first);
+        }
         self.indents(shape, start);
+        self.out.wear(first);
 
         // Where the text is, in thousandths of 1/1200 inch from the left edge.
         let line = i64::from(self.out.frame.width() - shape.right - shape.left).max(1) * 1000;
@@ -473,6 +484,8 @@ impl<'a> Writer<'a> {
         let mut tab = None;
         // The room before the tab's stop that text can have which ends there, or has its middle there.
         let mut room = 0;
+        // Where the last tab has the place that its text starts at.
+        let mut at = 0;
         for piece in pieces {
             let Some(dress) = piece.dress().cloned() else { continue };
             self.out.wear(&dress);
@@ -481,21 +494,35 @@ impl<'a> Writer<'a> {
                 Piece::Text { bytes, wide, height, .. } => {
                     self.budget.work(bytes.len())?;
                     self.budget.memory(bytes.len())?;
-                    let before = match tab {
-                        None => 0,
-                        Some(1) => (wide / 2).min(room),
-                        Some(_) => wide.min(room),
-                    };
-                    room -= before;
-                    x += wide - before;
-                    all += wide - before;
-                    picture = picture.max(height);
                     // The decimal point ends what is right of its place.
                     let point = if tab == Some(3) {
                         codes(&bytes).find_map(|(at, code)| point(at, code))
                     } else {
                         None
                     };
+                    let before = match (tab, point) {
+                        (None, _) => 0,
+                        (Some(1), _) => wide / 2,
+                        (_, None) => wide,
+                        (_, Some(point)) => {
+                            let wide = |&byte: &u8| dress.face.wide(byte.into(), dress.is_bold());
+                            let letters = codes(&bytes[..point]).map(|(_, code)| match code {
+                                Code::Letters(letters) => letters.iter().map(wide).sum(),
+                                _ => wide(&b'n'),
+                            });
+                            letters.sum()
+                        }
+                    }
+                    .min(room);
+                    room -= before;
+                    if before > 0 {
+                        let start = [self.out.text[at], self.out.text[at + 1]];
+                        let start = u16::from_le_bytes(start).saturating_sub((before / 1000) as u16);
+                        self.out.text[at..at + 2].copy_from_slice(&start.to_le_bytes());
+                    }
+                    x += wide - before;
+                    all += wide - before;
+                    picture = picture.max(height);
                     let (before, after) = bytes.split_at(point.unwrap_or(0));
                     self.out.text.extend(before);
                     if point.is_some() {
@@ -512,7 +539,8 @@ impl<'a> Writer<'a> {
                     let from = (x + 999).div_euclid(1000) as i32;
                     let stop = shape.stops.iter().find(|stop| stop.0 > from).copied();
                     let (to, kind) = stop.unwrap_or((0, 0));
-                    self.tab(from, stop.map(|_| to), kind);
+                    self.tab(stop.map(|_| to), kind);
+                    at = self.out.text.len() - 7;
                     all = all.max(i64::from(to - shape.left) * 1000);
                     if stop.is_some() {
                         (room, x) = (i64::from(to - from) * 1000, i64::from(to) * 1000);
@@ -556,7 +584,7 @@ impl<'a> Writer<'a> {
             let before = shape.stops.iter().take_while(is_before).map(|stop| stop.0);
             for to in before.chain([shape.left]) {
                 let both = u8::from(shape.right > 0);
-                let words = [held::word(to - from), at(from), at(to), 0].map(u16::to_le_bytes).concat();
+                let words = [held::word(to - from), at(to), at(to), 0].map(u16::to_le_bytes).concat();
                 put(&Code::Fixed(0xc2, &[&[both], &words[..]].concat()), &mut self.out.text);
                 from = to;
             }
@@ -573,25 +601,22 @@ impl<'a> Writer<'a> {
         } else if start > shape.left {
             // The first line starts further to the right only by a tab.
             self.lose(What::ParagraphFormat, How::Approximated);
-            let mut from = shape.left;
             let stops: Vec<i32> = shape.stops.iter().map(|stop| stop.0).collect();
             for to in stops.into_iter().filter(|&place| shape.left < place && place <= start) {
-                self.tab(from, Some(to), 0);
-                from = to;
+                self.tab(Some(to), 0);
             }
         }
     }
 
     /// Puts a tab that goes to a stop of this kind, or as far as WordPerfect finds.
-    fn tab(&mut self, from: i32, to: Option<i32>, kind: u8) {
+    fn tab(&mut self, to: Option<i32>, kind: u8) {
         let edge = self.out.frame.edges[0];
         let how = [0, 0xc8, 0x48, 0x40][usize::from(kind & 3)];
         // It changes with the tab stops, and tabs in cells are marked.
         let flags = how | 2 | if self.out.in_cell { 4 } else { 0 } | if kind & 4 != 0 { 0x10 } else { 0 };
-        let words = match to {
-            Some(to) => [held::word(edge + from), held::word((edge + to).max(1)), 0],
-            None => [0; 3],
-        };
+        // Where the text after it starts, and the stop.
+        let to = to.map_or(0, |to| held::word((edge + to).max(1)));
+        let words = [to, to, 0];
         let data = [&[flags], &words.map(u16::to_le_bytes).concat()[..]].concat();
         put(&Code::Fixed(0xc1, &data), &mut self.out.text);
     }

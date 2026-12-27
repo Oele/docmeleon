@@ -49,7 +49,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         pictures: Vec::new(),
         picture_places: HashMap::new(),
         written_notes: vec![false; document.notes.len()],
-        counts: [0; 3],
+        counts: [0; 4],
         first: Held::of_program(plain.clone()),
         paper: 0,
         page: [0; 2],
@@ -271,8 +271,8 @@ struct Writer<'a> {
     pictures: Vec<Arc<[u8]>>,
     picture_places: HashMap<u32, u16>,
     written_notes: Vec<bool>,
-    /// How many footnotes, endnotes and boxes there are so far.
-    counts: [u16; 3],
+    /// How many footnotes, endnotes, boxes and tables there are so far.
+    counts: [u16; 4],
     /// What holds before the text starts, and where notes and headers start with.
     first: Held,
     /// How wide the paper is, and between what the text of its pages stands.
@@ -322,6 +322,7 @@ impl<'a> Writer<'a> {
         self.out.now.put_face(&first.face, &mut self.out.text);
 
         self.sections(&document.sections)?;
+        self.out.attributes_off(0);
         // The last line has no hard return, but where columns end one without anything is no line.
         self.out.end = None;
         let ends_columns = self.out.has_columns && self.out.is_empty_line;
