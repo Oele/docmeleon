@@ -1,0 +1,93 @@
+//! Character sets of the time before Unicode, by the numbers that Windows gives them.
+
+use std::borrow::Cow;
+
+use encoding_rs::Encoding;
+use oem_cp::code_table::DECODING_TABLE_CP_MAP;
+
+/// The set of the classic Mac OS in the West.
+pub const MAC_ROMAN: u16 = 10_000;
+/// The set of Windows in the West.
+pub const WINDOWS_WEST: u16 = 1252;
+
+/// What stands for a character that is not known.
+pub const UNKNOWN: char = char::REPLACEMENT_CHARACTER;
+
+fn encoding(page: u16) -> Option<&'static Encoding> {
+    Some(match page {
+        874 => encoding_rs::WINDOWS_874,
+        932 => encoding_rs::SHIFT_JIS,
+        936 => encoding_rs::GBK,
+        949 | 1361 => encoding_rs::EUC_KR,
+        950 => encoding_rs::BIG5,
+        1250 => encoding_rs::WINDOWS_1250,
+        1251 => encoding_rs::WINDOWS_1251,
+        1252 | 819 => encoding_rs::WINDOWS_1252,
+        1253 => encoding_rs::WINDOWS_1253,
+        1254 => encoding_rs::WINDOWS_1254,
+        1255 => encoding_rs::WINDOWS_1255,
+        1256 => encoding_rs::WINDOWS_1256,
+        1257 => encoding_rs::WINDOWS_1257,
+        1258 => encoding_rs::WINDOWS_1258,
+        MAC_ROMAN => encoding_rs::MACINTOSH,
+        10_007 => encoding_rs::X_MAC_CYRILLIC,
+        65_001 => encoding_rs::UTF_8,
+        _ => return None,
+    })
+}
+
+/// Whether [`decode`] knows a set.
+pub fn is_known(page: u16) -> bool {
+    page != 1361 && (encoding(page).is_some() || DECODING_TABLE_CP_MAP.contains_key(&page))
+}
+
+/// The text of these bytes in the set with this number, with [`UNKNOWN`] for each character that the set does not have.
+/// A set that is not known is read as that of Windows in the West.
+pub fn decode(page: u16, bytes: &[u8]) -> Cow<'_, str> {
+    if let (None, Some(table)) = (encoding(page), DECODING_TABLE_CP_MAP.get(&page)) {
+        return Cow::Owned(table.decode_string_lossy(bytes));
+    }
+    encoding(page).unwrap_or(encoding_rs::WINDOWS_1252).decode_without_bom_handling(bytes).0
+}
+
+/// The byte of a character in the set of Windows in the West, if it has it.
+pub fn windows_west(c: char) -> Option<u8> {
+    match c {
+        ' '..='~' | '\u{a0}'..='\u{ff}' => Some(c as u8),
+        _ => {
+            let mut text = [0; 4];
+            let (bytes, _, lost) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut text));
+            // The five codes that the set leaves empty stand for control characters.
+            (!lost && bytes.len() == 1 && !c.is_control()).then(|| bytes[0])
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sets_of_every_kind() {
+        assert_eq!(decode(1252, b"\x93caf\xe9\x94 \x80"), "“café” €");
+        assert_eq!(decode(MAC_ROMAN, b"\xd2caf\x8e\xd3 \xa5"), "“café” •");
+        assert_eq!(decode(437, b"caf\x82 \xe3"), "café π");
+        assert_eq!(decode(850, b"\xd5"), "ı");
+        assert_eq!(decode(1251, b"\xcf\xf0"), "Пр");
+        assert_eq!(decode(932, b"\x93\xfa\x96\x7b"), "日本");
+        // One that nobody has: as Windows in the West.
+        assert_eq!(decode(4, b"\xe9"), "é");
+        assert_eq!([437, 850, 1252, 932, 10_000].map(is_known), [true; 5]);
+        assert_eq!([4, 1361, 0].map(is_known), [false; 3]);
+    }
+
+    #[test]
+    fn bytes_of_windows_west_come_back() {
+        for b in 0x20..=0xffu8 {
+            let text = decode(1252, &[b]).into_owned();
+            let c = text.chars().next().unwrap();
+            assert_eq!(windows_west(c), (!c.is_control()).then_some(b), "{b:x}");
+        }
+        assert_eq!([windows_west('π'), windows_west('\n'), windows_west('日')], [None; 3]);
+    }
+}

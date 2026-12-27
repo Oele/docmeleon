@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+docmeleon = { path = "crates/docmeleon" }
+docmeleon-core = { path = "crates/core" }
+docmeleon-packing = { path = "crates/packing" }
+docmeleon-rtf = { path = "crates/rtf" }
+docmeleon-testing = { path = "crates/testing" }
+docmeleon-text = { path = "crates/text" }
+encoding_rs = "0.8.44"
+oem_cp = "2.1.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+# The tests make thousands of documents: compiled for speed they take seconds, with every check still in them.
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
