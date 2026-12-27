@@ -489,6 +489,35 @@ fn formulas_with_parts_that_are_not_shown() {
     assert_eq!(paragraph.inlines[1].kind, InlineKind::LineBreak);
 }
 
+/// Neither text nor digits of it may run into the formula.
+#[test]
+fn formulas_with_something_else_in_them() {
+    let picture = r"{\*\shppict{\pict\pngblip 89504e47}}{\nonshppict{\pict\wmetafile8 0102}}";
+    for (inside, what) in [
+        (r"{\pict\pngblip 89504e47}", What::Picture),
+        (picture, What::Picture),
+        (r"{\object\objemb{\*\objdata 00}{\result{b}}}", What::Object),
+        (r"{\shp{\*\shpinst{\shptxt b\par}}{\shprslt b}}", What::Object),
+        (r"{\*\do\dobxcolumn{\dptxbxtext b}}", What::Object),
+        (r"{\super\chftn{\footnote{\super\chftn} b}}", What::Note),
+        (r"{\header b\par}", What::Section),
+        (r"{\footerf b\par}", What::Section),
+        (r"{\field{\*\fldinst PAGE}{\fldrslt 1}}", What::Field),
+    ] {
+        let formula = format!(r"{{\*\moMath{{\mr x{inside}}}{{\mf{{\mnum 1}}{{\mden 2{inside}}}}}}}");
+        let rtf = format!(r"{{\rtf1 a{formula} b}}");
+        let document = read(&rtf);
+        let Block::Paragraph(paragraph) = &document.sections[0].blocks[0] else { panic!() };
+        assert!(
+            matches!(&paragraph.inlines[..], [Inline { kind: InlineKind::Text(text), .. }] if text == "ax1/2 b"),
+            "{rtf}"
+        );
+        assert_eq!((document.sections[0].blocks.len(), document.notes.len()), (1, 0));
+        assert!(document.sections[0].headers == Bands::default() && document.pictures.is_empty());
+        assert!(told(&rtf).contains(&(what, How::Dropped)), "{rtf}: {:?}", told(&rtf));
+    }
+}
+
 /// A sign is one character, whatever the file says, and a group is one thing.
 #[test]
 fn formulas_that_are_damaged() {

@@ -187,6 +187,11 @@ impl Reader {
         Ok(())
     }
 
+    fn skip(&mut self, what: What) {
+        self.lose(what, How::Dropped);
+        self.state.dest = Dest::Skip;
+    }
+
     /// A word in a formula that says what its group is, or something of the formula. Whether it was one.
     pub(super) fn math_word(&mut self, name: &str, is_first: bool) -> Result<bool, Error> {
         let is_in_matrix = self.math.last().is_some_and(|node| node.name == "m");
@@ -198,6 +203,13 @@ impl Reader {
             "tab" | "line" => self.put_math(" ")?,
             // How characters look, or how it is laid out.
             "mctrlPr" | "margPr" | "mmcs" => self.state.dest = Dest::Skip,
+            // What a line of text cannot have in it.
+            "pict" | "shppict" => self.skip(What::Picture),
+            "object" | "shp" | "shpgrp" | "do" => self.skip(What::Object),
+            "footnote" => self.skip(What::Note),
+            "header" | "headerl" | "headerr" | "headerf" | "footer" | "footerl" | "footerr" | "footerf" => {
+                self.skip(What::Section);
+            }
             _ if name.starts_with('m') && name.ends_with("Pr") => {}
             _ => {
                 if let Some(name) = [PARTS, OBJECTS, SAID].into_iter().find_map(|list| known(name, list)) {
