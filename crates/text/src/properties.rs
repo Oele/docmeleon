@@ -41,6 +41,14 @@ macro_rules! properties {
             pub fn without(&self, base: &$name) -> $name {
                 $name { $($field: self.$field.clone().filter(|own| base.$field.as_ref() != Some(own)),)* }
             }
+
+            /// The properties that `by` says anything of as they are here, and the others as in `otherwise`.
+            #[must_use]
+            pub fn where_said(&self, by: &$name, otherwise: &$name) -> $name {
+                $name { $($field: {
+                    if by.$field.is_some() { self.$field.clone() } else { otherwise.$field.clone() }
+                },)* }
+            }
         }
     };
 }

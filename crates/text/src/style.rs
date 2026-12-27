@@ -1,6 +1,8 @@
 //! Styles, and what they come to at a place.
 
-use crate::{CharProps, Document, Own, ParaProps};
+use docmeleon_core::{Budget, Error};
+
+use crate::{CharProps, Document, Own, ParaProps, TabStop};
 
 /// The number of a style: its place in [`Document::styles`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -69,6 +71,36 @@ impl Document {
     pub fn paras_at(&self, own: &ParaProps, style: Option<StyleId>) -> ParaProps {
         own.over(&self.paras_of_style(style)).over(&self.default_paras)
     }
+
+    /// What every style comes to with those it is based on, without the document's defaults. For many places this is
+    /// much less work than asking for each of them. A circle ends at one of its styles.
+    pub fn styles_in_full(&self, budget: &mut Budget) -> Result<Vec<(CharProps, ParaProps)>, Error> {
+        budget.memory(self.styles.len().saturating_mul(size_of::<(CharProps, ParaProps)>() + 16))?;
+        let mut full: Vec<Option<(CharProps, ParaProps)>> = vec![None; self.styles.len()];
+        let mut is_seen = vec![false; self.styles.len()];
+        for start in 0..self.styles.len() {
+            // Down to a style that is done or is based on none, and back.
+            let mut path = Vec::new();
+            let mut next = Some(start);
+            while let Some(at) = next.filter(|&at| at < is_seen.len() && !is_seen[at]) {
+                is_seen[at] = true;
+                path.push(at);
+                next = self.styles[at].based_on.map(|id| id.0 as usize);
+            }
+            for at in path.into_iter().rev() {
+                let Style { chars, paras, based_on, .. } = &self.styles[at];
+                let base = based_on.and_then(|id| full.get(id.0 as usize)?.as_ref());
+                let own = match base {
+                    Some(base) => (chars.over(&base.0), paras.over(&base.1)),
+                    None => (chars.clone(), paras.clone()),
+                };
+                let tabs = own.1.tabs.as_ref().map_or(0, Vec::len);
+                budget.memory(tabs.saturating_mul(size_of::<TabStop>()))?;
+                full[at] = Some(own);
+            }
+        }
+        Ok(full.into_iter().map(Option::unwrap_or_default).collect())
+    }
 }
 
 #[cfg(test)]
@@ -100,6 +132,22 @@ mod tests {
         assert_eq!(at(&none, Some(2), Some(1)), (Some(12), Some(false)));
         assert_eq!(at(&bold(true), Some(2), Some(1)), (Some(12), Some(true)));
         assert_eq!(at(&none, Some(7), Some(9)), (Some(9), None));
+    }
+
+    #[test]
+    fn in_full_is_the_same() {
+        let of = |size| CharProps { size: Some(Length::points(size)), ..CharProps::default() };
+        let bold = CharProps { bold: Some(true), ..CharProps::default() };
+        let styles =
+            [style(Some(2), bold.clone()), style(None, of(9)), style(Some(1), of(10)), style(Some(9), bold)];
+        let mut document = Document { styles: styles.into(), ..Document::default() };
+        let mut budget = Budget::new(&docmeleon_core::Limits::default());
+        for (i, (chars, paras)) in document.styles_in_full(&mut budget).unwrap().into_iter().enumerate() {
+            let id = Some(StyleId(i as u32));
+            assert_eq!((chars, paras), (document.chars_of_style(id), document.paras_of_style(id)));
+        }
+        document.styles[1].based_on = Some(StyleId(0));
+        assert_eq!(document.styles_in_full(&mut budget).unwrap().len(), 4);
     }
 
     #[test]
