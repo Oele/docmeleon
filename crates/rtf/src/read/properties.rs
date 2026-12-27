@@ -93,7 +93,8 @@ impl Para {
         tabs.dedup_by_key(|tab| tab.position);
         let line_spacing = self.spacing.map(|n| match n {
             0 => LineSpacing::default(),
-            n if self.is_multiple => LineSpacing::Multiple(Lines::new(n.unsigned_abs(), 240)),
+            // A number that is too large for it would come back as another. This is some 200,000 lines.
+            n if self.is_multiple => LineSpacing::Multiple(Lines::new(n.unsigned_abs().min(50_000_000), 240)),
             1.. => LineSpacing::AtLeast(Length::twips(n.into())),
             n => LineSpacing::Exactly(-Length::twips(n.into())),
         });
