@@ -455,6 +455,24 @@ fn formulas_are_text() {
     assert_eq!(formula(&matrix.replace("mmr", "mr")), "a, b; c, d");
 }
 
+/// A sign is one character, whatever the file says, and a group is one thing.
+#[test]
+fn formulas_that_are_damaged() {
+    let between = format!(r"{{\md{{\mdPr{{\msepChr {}}}}}{{\me a}}{{\me b}}}}", r"\'e9x".repeat(500));
+    assert_eq!(formula(&between), "(aéxéxb)");
+    for (rtf, texts) in [
+        (r"{\*\moMath{\mf\mnum a}}{\*\moMath{\mr b}}{\*\moMath{\mr c}}", "a/bc"),
+        (r"{\*\moMath\mf{\mnum a}{\mden b}}{\*\moMath{\mr c}}", "abc"),
+    ] {
+        let rtf = format!(r"{{\rtf1{rtf}}}");
+        let Block::Paragraph(paragraph) = &read(&rtf).sections[0].blocks[0] else { panic!() };
+        assert!(
+            matches!(&paragraph.inlines[..], [Inline { kind: InlineKind::Text(text), .. }] if text == texts)
+        );
+        assert!(told(&rtf).contains(&(What::Damage, How::Approximated)), "{rtf}");
+    }
+}
+
 #[test]
 fn formulas_in_the_text() {
     let one = |text: &str| format!(r"{{\*\moMath{{\mr\f1\i {text}}}}}");

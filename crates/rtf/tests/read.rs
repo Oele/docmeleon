@@ -388,6 +388,8 @@ fn hostile_files_stop_at_a_limit() {
         [&b"{\\rtf1{\\stylesheet"[..], &br"{\s1\sbasedon1\tx5 a;}".repeat(100_000), b"}a}"].concat(),
         nested("\\tx1{", 40),
         [&br"{\rtf1"[..], &br"\tx5".repeat(100_000), &br"{\tx5".repeat(40)].concat(),
+        [&br"{\rtf1{\*\moMath{\md{\mdPr{\msepChr "[..], &[b'x'; 5000], b"}}", &br"{\me a}".repeat(100_000)]
+            .concat(),
         [&b"{\\rtf1\\cols100"[..], &columns, &br"\sect".repeat(10_000)].concat(),
     ] {
         match open(&rtf, &limits) {

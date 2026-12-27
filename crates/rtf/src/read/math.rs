@@ -37,6 +37,9 @@ const PARTS: &[&str] = &["deg", "den", "e", "fName", "lim", "num", "sub", "sup"]
 const SAID: &[&str] =
     &["begChr", "chr", "degHide", "endChr", "pos", "sepChr", "show", "subHide", "supHide", "type"];
 
+/// How many characters a sign can have that stands beside or between parts. By the specification it is one.
+const LONGEST_SIGN: usize = 4;
+
 /// The formula, or an object or a part in it, while it is read.
 #[derive(Default)]
 pub(super) struct Node {
@@ -50,6 +53,18 @@ pub(super) struct Node {
 impl Node {
     fn part(&self, name: &str) -> Option<&str> {
         self.parts.iter().find(|(own, _)| *own == name).map(|(_, text)| text.trim())
+    }
+
+    /// A sign that is said, or the usual one.
+    fn sign<'a>(&'a self, name: &str, usual: &'a str) -> &'a str {
+        let sign = self.part(name).unwrap_or(usual);
+        sign.char_indices().nth(LONGEST_SIGN).map_or(sign, |(end, _)| &sign[..end])
+    }
+
+    /// How long the line of it is at most.
+    fn size(&self) -> usize {
+        // In front of each part, behind it and between it and the next stands no more than a sign and brackets.
+        self.text.len() + self.parts.iter().map(|(_, text)| text.len() + 4 * 4 * LONGEST_SIGN).sum::<usize>()
     }
 
     /// A part that can have something before and after it: in brackets if it is more than one thing.
@@ -94,7 +109,7 @@ impl Node {
             }
             "sSub" | "sSup" | "sSubSup" => self.single("e") + &sub() + &sup(),
             "sPre" => format!("{}{} {}", sub(), sup(), base()),
-            "nary" => format!("{}{}{} {}", self.part("chr").unwrap_or("∫"), sub(), sup(), base()),
+            "nary" => format!("{}{}{} {}", self.sign("chr", "∫"), sub(), sup(), base()),
             "rad" => match self.part("deg").filter(|_| !self.is_on("degHide")).unwrap_or_default() {
                 "" | "2" => format!("√{}", self.single("e")),
                 "3" => format!("∛{}", self.single("e")),
@@ -102,8 +117,8 @@ impl Node {
                 degree => format!("√[{degree}]{}", self.single("e")),
             },
             "d" => {
-                let sign = |name, usual| self.part(name).unwrap_or(usual);
-                format!("{}{}{}", sign("begChr", "("), self.all(sign("sepChr", "|")), sign("endChr", ")"))
+                let between = self.all(self.sign("sepChr", "|"));
+                format!("{}{between}{}", self.sign("begChr", "("), self.sign("endChr", ")"))
             }
             "func" => {
                 let of = self.single("e");
@@ -113,7 +128,7 @@ impl Node {
             "limLow" => self.word() + &self.script('_', "lim", ""),
             "limUpp" => self.word() + &self.script('^', "lim", ""),
             // These are characters that go together with the one before.
-            "acc" => self.single("e") + self.part("chr").unwrap_or("\u{302}"),
+            "acc" => self.single("e") + self.sign("chr", "\u{302}"),
             "bar" => self.single("e") + if self.part("pos") == Some("top") { "\u{305}" } else { "\u{332}" },
             "m" | "eqArr" => self.all("; "),
             "mr" => self.all(", "),
@@ -148,10 +163,16 @@ impl Reader {
             self.put_inline(InlineKind::LineBreak)?;
         }
         self.math_chars = None;
+        self.math.clear();
         self.start_node("")
     }
 
     fn start_node(&mut self, name: &'static str) -> Result<(), Error> {
+        if self.state.end == End::Math {
+            // A group is one thing, and ends once.
+            self.lose(What::Damage, How::Approximated);
+            return Ok(());
+        }
         self.budget.memory(size_of::<Node>())?;
         self.math.push(Node { name, ..Node::default() });
         (self.state.dest, self.state.end) = (Dest::Math, End::Math);
@@ -198,11 +219,18 @@ impl Reader {
     /// A part or an object ends, or the formula.
     pub(super) fn end_math(&mut self) -> Result<(), Error> {
         let Some(node) = self.math.pop() else { return Ok(()) };
-        let text = if OBJECTS.contains(&node.name) { node.text.clone() + &node.line() } else { node.text };
         // The same text once more for each group that it is in.
-        self.budget.work(text.len())?;
+        let size = node.size();
+        self.budget.memory(size)?;
+        self.budget.work(size)?;
+        let is_object = OBJECTS.contains(&node.name);
+        let text = if is_object { node.text.clone() + &node.line() } else { node.text };
         match self.math.last_mut() {
-            Some(above) if OBJECTS.contains(&node.name) && node.name != "mr" => above.text.push_str(&text),
+            Some(above) if is_object && node.name != "mr" => above.text.push_str(&text),
+            // A part of nothing.
+            Some(above) if PARTS.contains(&node.name) && !OBJECTS.contains(&above.name) => {
+                above.text.push_str(&text)
+            }
             Some(above) => above.parts.push((node.name, text)),
             None => {
                 self.state.dest = Dest::Text;
