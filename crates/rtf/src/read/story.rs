@@ -1,13 +1,17 @@
 //! Paragraphs, tables and fields of a text while it is read.
 
+use std::sync::Arc;
+
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
-    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Paragraph,
-    Row, RowHeight, Sides, StyleId, Table, VerticalAlign,
+    Alignment, Block, Border, Cell, CellJoin, CharProps, Field, FieldKind, Inline, InlineKind, Own,
+    Paragraph, Row, RowHeight, Sides, StyleId, Table, VerticalAlign,
 };
 
 use super::Reader;
 use super::properties::Chars;
+use crate::NAME;
+use crate::kept::TYPED;
 
 /// A text while it is read: the main text, a header, a note, or what is in a text box.
 #[derive(Default)]
@@ -133,6 +137,38 @@ impl Story {
             return text.len();
         }
         self.put(InlineKind::Text(text.to_owned()), chars.clone()) + text.len()
+    }
+
+    /// Takes a number that is typed before the note that was put last, and at the start of what is in that note, for
+    /// numbers that the program gives. Whether both are there.
+    pub(super) fn take_number(&mut self, number: &str, note: &mut [Block]) -> bool {
+        let is_whole = |text: &str| !text.contains(|c: char| c.is_ascii_digit());
+        let [.., Piece { kind: PieceKind::Inline(InlineKind::Text(before)), chars }, mark] =
+            &mut self.pieces[..]
+        else {
+            return false;
+        };
+        let Some(Block::Paragraph(Paragraph { inlines, .. })) = note.first_mut() else { return false };
+        let Some(Inline { kind: InlineKind::Text(text), .. }) = inlines.first_mut() else { return false };
+        let (Some(start), Some(rest)) = (before.strip_suffix(number), text.strip_prefix(number)) else {
+            return false;
+        };
+        let last = start.len() - start.chars().next_back().map_or(0, char::len_utf8);
+        if !is_whole(&start[last..]) || !is_whole(rest.get(..1).unwrap_or_default()) {
+            return false;
+        }
+        mark.chars = chars.clone();
+        before.truncate(start.len());
+        if before.is_empty() {
+            self.pieces.remove(self.pieces.len() - 2);
+        }
+        let rest = rest.to_owned();
+        inlines[0].kind = InlineKind::NoteNumber;
+        if !rest.is_empty() {
+            let rest = Inline { kind: InlineKind::Text(rest), ..inlines[0].clone() };
+            inlines.insert(1, rest);
+        }
+        true
     }
 
     /// Adds something else to it.
@@ -293,6 +329,8 @@ impl Reader {
                     InlineKind::Field(Field { kind, result: self.inlines(result, paragraph, plain) })
                 }
             };
+            let is_typed =
+                matches!(kind, InlineKind::Note(id) if self.typed_marks.binary_search(&id).is_ok());
             // Pieces that said it in other ways may look the same after all.
             if let InlineKind::Text(text) = &kind
                 && let Some(Inline { style: s, props: p, kind: InlineKind::Text(last), .. }) =
@@ -302,7 +340,8 @@ impl Reader {
                 last.push_str(text);
                 continue;
             }
-            inlines.push(Inline { style, props, kind, own: Vec::new() });
+            let typed = is_typed.then(|| Own { format: NAME, key: TYPED, data: Arc::default() });
+            inlines.push(Inline { style, props, kind, own: typed.into_iter().collect() });
         }
         inlines
     }

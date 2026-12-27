@@ -193,11 +193,13 @@ impl Reader {
         self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty())
     }
 
-    /// How this text looks. Text that counts as that of East Asia has a second font, for Latin letters in it.
+    /// How this text looks. Latin letters may have a font of their own: in text that counts as that of East Asia, and
+    /// where no font is said of all letters.
     pub(super) fn chars_of(&self, text: &str) -> Chars {
         let mut chars = self.state.chars.clone();
-        let Fonts { low: Some(low), is_double: true, .. } = self.state.fonts else { return chars };
-        if !text.contains(|c| c >= '\u{2e80}')
+        let Fonts { low: Some(low), is_double, .. } = self.state.fonts else { return chars };
+        if (is_double || chars.font.is_none())
+            && !text.contains(|c| c >= '\u{2e80}')
             && let Some(name) = self.font_name(low)
         {
             (chars.font, chars.props.font) = (Some(low), Some(name));

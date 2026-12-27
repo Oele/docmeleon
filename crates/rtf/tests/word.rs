@@ -161,6 +161,9 @@ fn text_with_two_fonts() {
     let text = |text: &str| InlineKind::Text(text.into());
     assert_eq!(runs, [(&text("a\u{5b89}"), None), (&text("b"), Some("Times")), (&text("c"), None)]);
     assert_eq!(empty.mark.font.as_deref(), Some("Times"));
+    let document = read(&format!(r"{{\rtf1\deff1{fonts}\loch\af0\dbch\af1 a}}"));
+    let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+    assert_eq!(p.inlines[0].props.font.as_deref(), Some("Times"));
 }
 
 /// A style that has the default font says nothing of it.
@@ -197,4 +200,35 @@ fn cells_with_thick_lines_and_padding() {
     let lines = r"\clbrdrt\brdrs\brdrw30\clbrdrl\brdrs\brdrw15\clbrdrb\brdrs\brdrw30\cellx1000";
     has(rtf, &[r"\trgaph50", lines], &[]);
     has(r"{\rtf1\trowd\trgaph100\trpaddl50\cellx1000\pard\intbl a\cell\row}", &[r"\trgaph100"], &[]);
+}
+
+/// Without `\chftn` the mark of a note is the text before it.
+#[test]
+fn notes_with_a_typed_mark() {
+    let rtf = r"{\rtf1 a{\super 1{\footnote{\super 1} b\par}} c2{\footnote 2}{\super *{\footnote * d}}}";
+    let document = read(rtf);
+    let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+    let kinds: Vec<_> = p.inlines.iter().map(|inline| (&inline.kind, inline.own.len())).collect();
+    let text = |text: &str| InlineKind::Text(text.into());
+    let note = |n| InlineKind::Note(NoteId(n));
+    // The first two are the numbers that the notes have anyway.
+    let expected =
+        [(&text("a"), 0), (&note(0), 0), (&text(" c"), 0), (&note(1), 0), (&text("*"), 0), (&note(2), 1)];
+    assert_eq!(kinds, expected);
+    assert_eq!(p.inlines[1].props.position, Some(Position::Super));
+    let inside = |n: usize| match &document.notes[n].blocks[0] {
+        Block::Paragraph(p) => p.inlines.iter().map(|inline| inline.kind.clone()).collect::<Vec<_>>(),
+        Block::Table(_) => vec![],
+    };
+    let number = InlineKind::NoteNumber;
+    assert_eq!(
+        [inside(0), inside(1), inside(2)],
+        [vec![number.clone(), text(" b")], vec![number], vec![text("* d")]]
+    );
+    has(rtf, &[r"\super*}{\plain\fs24\super{\footnote"], &[]);
+    // Not the number that it would have, or part of another.
+    for rtf in [r"{\rtf1 a2{\footnote 2}}", r"{\rtf1 11{\footnote 1}}", r"{\rtf1\ftnrestart 1{\footnote 1}}"]
+    {
+        assert!(!again(rtf).contains(r"\chftn"));
+    }
 }

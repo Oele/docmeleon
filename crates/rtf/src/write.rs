@@ -709,7 +709,10 @@ impl Writer<'_> {
                 InlineKind::Break(Break::Page) => self.out.word("page"),
                 InlineKind::Break(Break::Column) => self.out.word("column"),
                 InlineKind::NoteNumber => self.out.word("chftn"),
-                InlineKind::Note(id) => self.note(*id)?,
+                InlineKind::Note(id) => {
+                    let is_typed = inline.own.iter().any(|own| own.format == NAME && own.key == kept::TYPED);
+                    self.note(*id, is_typed)?;
+                }
                 InlineKind::Picture(placed) => self.picture(placed)?,
                 InlineKind::Field(field) => self.field(field, paragraph)?,
                 _ => self.lose(What::Unknown, How::Dropped),
@@ -720,13 +723,16 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn note(&mut self, id: NoteId) -> Result<(), Error> {
+    /// A note. If its mark is typed, that is the text before it, and it has no number.
+    fn note(&mut self, id: NoteId, is_typed: bool) -> Result<(), Error> {
         let Some(note) = self.document.notes.get(id.0 as usize) else {
             self.lose(What::Note, How::Dropped);
             return Ok(());
         };
         self.used_notes += 1;
-        self.out.word("chftn");
+        if !is_typed {
+            self.out.word("chftn");
+        }
         self.out.open();
         self.out.word("footnote");
         if note.kind == NoteKind::Endnote {

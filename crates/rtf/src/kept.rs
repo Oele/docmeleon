@@ -12,6 +12,9 @@ use crate::NAME;
 /// Control words of which one holds, the last. The first is what holds if none is there, or empty.
 type Group = (&'static str, &'static [&'static str]);
 
+/// What is kept with a note that has no number: its mark is the text before it.
+pub(crate) const TYPED: &str = "typed-mark";
+
 /// Words that are kept for one thing in a document.
 pub(crate) struct List {
     /// What they are called among what belongs to RTF.

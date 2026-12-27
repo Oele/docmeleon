@@ -160,6 +160,10 @@ struct Reader {
     widow_control: bool,
     /// Options for the layout and the like, and whether a space follows a space, which one of them is about.
     options: Kept,
+    /// The notes that have no number.
+    typed_marks: Vec<NoteId>,
+    /// How many footnotes have ended.
+    footnotes: u32,
     has_spaces: bool,
     first_page: Option<u32>,
     /// The pages of the document, and of the present section.
@@ -213,6 +217,8 @@ impl Reader {
             is_thick: false,
             widow_control: false,
             options: Kept::default(),
+            typed_marks: Vec::new(),
+            footnotes: 0,
             has_spaces: false,
             first_page: None,
             pages: SectionProps::default(),
@@ -303,8 +309,11 @@ impl Reader {
                 if !self.story().has_just_ended_table() {
                     self.end_paragraph(None)?;
                 }
-                let blocks = self.end_story()?;
-                self.document.notes[id.0 as usize].blocks = blocks;
+                let mut blocks = self.end_story()?;
+                self.settle_mark(id, &mut blocks);
+                let note = &mut self.document.notes[id.0 as usize];
+                note.blocks = blocks;
+                self.footnotes += u32::from(note.kind == NoteKind::Footnote);
             }
             End::Band { is_footer, pages } => {
                 let blocks = self.end_story()?;
@@ -779,17 +788,35 @@ impl Reader {
 
     fn start_note(&mut self) -> Result<(), Error> {
         let reference = self.story().reference.take();
-        if reference.is_none() {
-            // Its mark is not a number, and stands in the text as what it is.
-            self.lose(What::Note, How::Approximated);
-        }
-        self.budget.memory(size_of::<Note>())?;
+        self.budget.memory(size_of::<Note>() + size_of::<Own>() + size_of::<NoteId>())?;
         let id = NoteId(self.document.notes.len() as u32);
+        if reference.is_none() {
+            self.typed_marks.push(id);
+        }
         self.document.notes.push(Note::default());
         let chars = reference.unwrap_or_else(|| self.state.chars.clone());
         let story = self.stories.last_mut().expect("the main text stays");
         self.budget.memory(story.put(InlineKind::Note(id), chars))?;
         self.start_story(End::Note(id))
+    }
+
+    /// The mark of a note without a `\chftn` is the text before it. If that is the number that the note has anyway, and it
+    /// stands in the note as well, both are taken for that number. Any other mark stays in the text.
+    fn settle_mark(&mut self, id: NoteId, blocks: &mut [Block]) {
+        let Ok(at) = self.typed_marks.binary_search(&id) else { return };
+        let is_plain = |(word, n): (&str, Option<i32>)| match word {
+            "ftnstart" => n == Some(1),
+            _ => !word.starts_with("ftn") || matches!(word, "ftntj" | "ftnlytwnine"),
+        };
+        if self.document.notes[id.0 as usize].kind == NoteKind::Footnote && self.options.iter().all(is_plain)
+        {
+            let number = (self.footnotes + 1).to_string();
+            if self.story().take_number(&number, blocks) {
+                self.typed_marks.remove(at);
+                return;
+            }
+        }
+        self.lose(What::Note, How::Approximated);
     }
 
     /// Words that say something of the document as a whole.
