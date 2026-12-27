@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use docmeleon_core::{Color, Error, How, Length, What};
-use docmeleon_text::{Alignment, Block, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
+use docmeleon_text::{Alignment, Block, Border, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
 
 use super::said::{Said, color, line, old_shade, room, shade, twips};
 use super::story::End;
@@ -174,6 +174,21 @@ impl<'a> Writer<'a> {
         }
         for (code, colors) in (0xd61a..).zip(lines) {
             said.list(code, &colors);
+        }
+        // Later versions say a line and its colour at once, for cells next to each other. LibreOffice knows only that.
+        for bit in 0..4 {
+            let side = |all: &Sides<Option<Border>>| [all.top, all.left, all.bottom, all.right][bit];
+            let mut first = 0;
+            for same in cells.chunk_by(|a, b| side(&a.borders) == side(&b.borders)) {
+                let border = side(&same[0].borders);
+                let next = first + same.len();
+                if border.is_some_and(|border| border.color != Color::Auto) {
+                    let mut all = vec![first as u8, next as u8, 1 << bit];
+                    all.extend(line(border, 0, What::Table, &mut Vec::new()).1);
+                    said.list(0xd62f, &all);
+                }
+                first = next;
+            }
         }
         said
     }

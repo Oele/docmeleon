@@ -218,9 +218,16 @@ impl Stretch {
 }
 
 impl ParaAt {
-    /// The number of its style.
+    /// The number of its style. A file that was saved fast may say another one with the piece.
     pub(super) fn style(&self, records: &Records) -> u16 {
-        self.run.map_or(0, |run| records.paras[run].style)
+        let own = self.run.map_or(0, |run| records.paras[run].style);
+        self.of_piece(records).prls().fold(own, |style, prl| match prl.code {
+            0x4600 => prl.word(),
+            0x2602 if matches!(style, 1..=9) => {
+                style.saturating_add_signed((prl.byte() as i8).into()).clamp(1, 9)
+            }
+            _ => style,
+        })
     }
 
     /// What is said of it.

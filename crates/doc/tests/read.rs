@@ -260,6 +260,34 @@ fn a_file_that_was_saved_fast() {
 }
 
 #[test]
+fn a_piece_that_gives_another_style() {
+    let centered = prl(0x2403, &[1]);
+    let mut made = Made::new(vec![
+        Part { paras: centered.clone(), ..part("one\r") },
+        Part { paras: centered.clone(), ..part("two\r") },
+        Part { style: 1, paras: centered, ..part("three\r") },
+    ]);
+    // Another style, with which goes what the paragraph said; and a heading that goes two levels down.
+    made.parts[1].piece = 1;
+    made.said = vec![[prl(0x4600, &[1, 0]), prl(0x2406, &[1])].concat()];
+    made.parts[2].piece = (4 << 1) | (2 << 8);
+    made.styles = (0..4)
+        .map(|n| match n {
+            0 => style("Normal", 0, None, &[], &[]),
+            n => style(&format!("heading {n}"), n, Some(0), &[], &[]),
+        })
+        .collect();
+    let (document, losses) = made.open();
+    assert!(losses.is_empty(), "{losses:?}");
+    let all: Vec<_> = paragraphs(&document)
+        .iter()
+        .map(|p| (p.style.map(|style| style.0), p.props.alignment, p.props.keep_with_next))
+        .collect();
+    let center = Some(Alignment::Center);
+    assert_eq!(all, [(Some(0), center, None), (Some(1), None, Some(true)), (Some(3), center, None)]);
+}
+
+#[test]
 fn what_was_changed_is_as_if_accepted() {
     let gone = prl(0x0800, &[1]);
     let new = prl(0x0801, &[1]);
@@ -301,6 +329,16 @@ fn styles_and_what_is_said_twice() {
     assert_eq!(p.style, Some(StyleId(1)));
     let bold = |inline: &Inline| inline.props.bold.unwrap_or(true);
     assert_eq!(p.inlines.iter().map(bold).collect::<Vec<_>>(), [true, false, true]);
+}
+
+#[test]
+fn a_section_without_a_text_is_no_damage() {
+    let mut made = Made::new(vec![part("a\r")]);
+    let section = [&[0; 2][..], &[0xff; 4], &[0; 6]].concat();
+    made.tables = vec![(6, [longs([0, 0, 2]), section.repeat(2)].concat())];
+    let (document, losses) = made.open();
+    assert_eq!((document.sections.len(), main_text(&document)), (1, "a".to_owned()));
+    assert!(losses.is_empty(), "{losses:?}");
 }
 
 #[test]

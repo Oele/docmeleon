@@ -317,7 +317,13 @@ pub(super) fn read_chars<'b>(
             // A marker pen lies over a shade.
             0x4866 => props.background = Some(old_shade(prl.word())),
             0xca71 => props.background = shade(prl.operand).or(props.background),
-            0x486d | 0x4873 => props.language = language_of(prl.word()),
+            0x486d | 0x4873 => {
+                props.language = language_of(prl.word());
+                // Two numbers say that it is in no language.
+                if props.language.is_none() && !matches!(prl.word(), 0 | 0x00ff | 0x0400) {
+                    lost.push((What::Language, How::Dropped));
+                }
+            }
             0x486e | 0x4874 => chars.east.language = language_of(prl.word()),
             0x485f => chars.complex.language = language_of(prl.word()),
             0x085a | 0x0882 => {

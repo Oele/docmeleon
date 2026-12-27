@@ -179,6 +179,11 @@ fn write_level(
         let says = ParaProps { tabs: None, borders: None, ..says.clone() };
         para = Said::default();
         paras(&mut para, &says, &[], says.right_to_left == Some(true), lost);
+    } else if says.tabs.as_ref().is_some_and(|tabs| tabs.len() == 1)
+        && let Some(kind @ 0) = para.0.last_mut()
+    {
+        // A list has a kind of its own for the stop behind the number, and LibreOffice goes by it. Tabs are said last.
+        *kind = 6;
     }
 
     let alignment = match level.alignment {

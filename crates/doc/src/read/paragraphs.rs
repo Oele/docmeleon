@@ -102,13 +102,18 @@ impl Reader<'_> {
         let (mut own, mut place) = (Paras::default(), Place::default());
         let without_style = self.sheet.said_without_style(number);
         let all_below = without_style.over(&below);
-        for said in with_long_ones(records, para.said(records)) {
+        // Another style with the piece takes the place of all that was said before it.
+        let of_piece = para.of_piece(records).prls();
+        let said_before = of_piece.clone().zip(1..).filter(|(prl, _)| prl.code == 0x4600).last();
+        let said_before = said_before.map_or(0, |(_, count)| count);
+        let said = if said_before == 0 { para.said(records) } else { &[] };
+        for said in with_long_ones(records, said) {
             self.budget.work(1 + said.len())?;
             let (more, of) = read_paras(prls(said), &all_below, &mut self.lost);
             own = more.over(&own);
             place = merged(place, of);
         }
-        let (more, of) = read_paras(para.of_piece(records).prls(), &all_below, &mut self.lost);
+        let (more, of) = read_paras(of_piece.skip(said_before), &all_below, &mut self.lost);
         own = more.over(&own);
         place = merged(place, of);
         if matches!(number, 1..=9) {

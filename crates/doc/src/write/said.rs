@@ -303,14 +303,12 @@ fn say_tabs(out: &mut Said, own: &[TabStop], already: &[TabStop], lost: &mut Los
         already.iter().map(place).filter(|at| !own.iter().any(|tab| place(tab) == *at)).collect();
     gone.sort_unstable();
     gone.dedup();
-    for gone in gone.chunks(TABS_AT_ONCE) {
+    // All in one where it fits, as in LibreOffice a second one takes the place of the first.
+    let fits = gone.len() <= TABS_AT_ONCE && new.len() <= TABS_AT_ONCE;
+    let mut say = |gone: &[i16], new: &[&TabStop]| {
         let mut bytes = vec![gone.len() as u8];
         bytes.extend(gone.iter().flat_map(|at| at.to_le_bytes()));
-        bytes.push(0);
-        out.list(0xc60d, &bytes);
-    }
-    for new in new.chunks(TABS_AT_ONCE) {
-        let mut bytes = vec![0, new.len() as u8];
+        bytes.push(new.len() as u8);
         bytes.extend(new.iter().flat_map(|tab| place(tab).to_le_bytes()));
         for tab in new {
             let (byte, is_all) = byte_of_tab(tab.kind, tab.leader);
@@ -320,7 +318,15 @@ fn say_tabs(out: &mut Said, own: &[TabStop], already: &[TabStop], lost: &mut Los
             bytes.push(byte);
         }
         out.list(0xc60d, &bytes);
+    };
+    if fits {
+        if !gone.is_empty() || !new.is_empty() {
+            say(&gone, &new);
+        }
+        return;
     }
+    gone.chunks(TABS_AT_ONCE).for_each(|gone| say(gone, &[]));
+    new.chunks(TABS_AT_ONCE).for_each(|new| say(&[], new));
 }
 
 // What Word makes of it.
@@ -407,7 +413,7 @@ mod tests {
         let mut out = Said::default();
         say_tabs(&mut out, &[at(1), at(3)], &[at(1), at(2)], &mut Lost::new());
         let all: Vec<Vec<u8>> = prls(&out.0).map(|prl| prl.operand.to_vec()).collect();
-        assert_eq!(all, [vec![1, 40, 0, 0], vec![0, 1, 60, 0, 0]]);
+        assert_eq!(all, [vec![1, 40, 0, 1, 60, 0, 0]]);
         let mut out = Said::default();
         say_tabs(&mut out, &[at(1)], &[at(1)], &mut Lost::new());
         assert!(out.0.is_empty());
