@@ -1,0 +1,769 @@
+//! From a document to an RTF file.
+//!
+//! RTF repeats in the text what its styles say, for programs without styles. So the writer gives every run and every
+//! paragraph all that it comes to.
+
+mod properties;
+mod table;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, Rgb, What};
+use docmeleon_packing::{charset, language};
+use docmeleon_text::{
+    Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind,
+    Paragraph, PictureKind, PlacedPicture, Section, SectionStart, Style, StyleId, StyleKind,
+};
+
+use crate::File;
+use crate::file::Tokens;
+
+/// Writes a document as an RTF file, and says what of it is not in the file.
+pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
+    let mut writer = Writer {
+        document,
+        out: Tokens::default(),
+        budget: Budget::new(limits),
+        losses: Losses::new(),
+        paragraph: 0,
+        depth: 0,
+        fonts: Vec::new(),
+        font_numbers: HashMap::new(),
+        colors: Vec::new(),
+        color_numbers: HashMap::new(),
+        style_chars: Vec::new(),
+        used_notes: 0,
+        paid: 0,
+    };
+    writer.collect()?;
+    writer.document()?;
+    Ok((writer.out.file(), writer.losses))
+}
+
+/// How a block ends, or that it is in a cell and how.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EndWith {
+    Paragraph,
+    Section,
+    Cell,
+    /// By the end of its group: after a `\par` a note would have another paragraph.
+    Note,
+}
+
+struct Writer<'a> {
+    document: &'a Document,
+    out: Tokens,
+    budget: Budget,
+    losses: Losses,
+    /// The number of the paragraph being written.
+    paragraph: u64,
+    /// How deep notes, tables and fields are in each other.
+    depth: usize,
+    /// Fonts by name and whether it is for codes that only the font can show.
+    fonts: Vec<(Arc<str>, bool)>,
+    font_numbers: HashMap<(Arc<str>, bool), i32>,
+    colors: Vec<Rgb>,
+    color_numbers: HashMap<Rgb, i32>,
+    /// What each style comes to, without the document's defaults.
+    style_chars: Vec<CharProps>,
+    used_notes: usize,
+    /// How many tokens are paid for.
+    paid: usize,
+}
+
+/// About how much memory a token takes.
+const TOKEN: usize = 48;
+
+/// Whether only its font can show a character: a code of a font of signs.
+fn is_sign(c: char) -> bool {
+    matches!(c, '\u{f020}'..='\u{f0ff}')
+}
+
+/// Twips, as a control word can have them.
+fn twips(length: Length) -> i32 {
+    length.in_units(docmeleon_core::Unit::TWIP).clamp(i64::from(-i32::MAX), i64::from(i32::MAX)) as i32
+}
+
+impl Writer<'_> {
+    fn lose(&mut self, what: What, how: How) {
+        self.losses.add(what, how, Place::Paragraph(self.paragraph));
+    }
+
+    /// Goes into something that may have others like it in it. [`Writer::leave`] goes out.
+    fn enter(&mut self) -> Result<(), Error> {
+        self.depth += 1;
+        self.budget.depth(self.depth)
+    }
+
+    fn leave(&mut self) {
+        self.depth -= 1;
+    }
+
+    // The fonts and colours, which have to be known before the text.
+
+    fn collect(&mut self) -> Result<(), Error> {
+        let document = self.document;
+        self.collect_chars(&document.default_chars, false);
+        for (i, style) in document.styles.iter().enumerate() {
+            self.budget.work(1)?;
+            self.budget.memory(size_of::<CharProps>())?;
+            self.collect_chars(&style.chars, false);
+            let chars = document.chars_of_style(Some(StyleId(i as u32)));
+            self.style_chars.push(chars);
+        }
+        for section in &document.sections {
+            for bands in [&section.headers, &section.footers] {
+                for blocks in [&bands.first, &bands.other, &bands.even].into_iter().flatten() {
+                    self.collect_blocks(blocks)?;
+                }
+            }
+            self.collect_blocks(&section.blocks)?;
+        }
+        document.notes.iter().try_for_each(|note| self.collect_blocks(&note.blocks))
+    }
+
+    fn collect_blocks(&mut self, blocks: &[Block]) -> Result<(), Error> {
+        self.enter()?;
+        for block in blocks {
+            self.budget.work(1)?;
+            match block {
+                Block::Paragraph(p) => {
+                    self.collect_chars(&p.mark, false);
+                    self.collect_inlines(&p.inlines, p.style)?;
+                }
+                Block::Table(table) => {
+                    for cell in table.rows.iter().flat_map(|row| &row.cells) {
+                        let sides =
+                            [cell.borders.top, cell.borders.right, cell.borders.bottom, cell.borders.left];
+                        sides.into_iter().flatten().for_each(|border| self.collect_color(border.color));
+                        self.collect_color(cell.fill);
+                        self.collect_blocks(&cell.blocks)?;
+                    }
+                }
+            }
+        }
+        self.leave();
+        Ok(())
+    }
+
+    fn collect_inlines(&mut self, inlines: &[Inline], style: Option<StyleId>) -> Result<(), Error> {
+        self.enter()?;
+        for inline in inlines {
+            self.budget.work(1)?;
+            self.collect_chars(&inline.props, false);
+            match &inline.kind {
+                InlineKind::Text(text) if text.contains(is_sign) => {
+                    let chars = self.chars_at(&inline.props, inline.style, style);
+                    self.collect_chars(&chars, true);
+                }
+                InlineKind::Field(field) => self.collect_inlines(&field.result, style)?,
+                _ => {}
+            }
+        }
+        self.leave();
+        Ok(())
+    }
+
+    fn collect_chars(&mut self, chars: &CharProps, has_signs: bool) {
+        if let Some(name) = &chars.font {
+            let key = (name.clone(), has_signs);
+            if !self.font_numbers.contains_key(&key) {
+                self.font_numbers.insert(key.clone(), self.fonts.len() as i32);
+                self.fonts.push(key);
+            }
+        }
+        [chars.color, chars.background].into_iter().flatten().for_each(|color| self.collect_color(color));
+    }
+
+    fn collect_color(&mut self, color: Color) {
+        if let Color::Rgb(rgb) = color
+            && !self.color_numbers.contains_key(&rgb)
+        {
+            self.colors.push(rgb);
+            // The first entry of the table is the colour that a program takes by itself.
+            self.color_numbers.insert(rgb, self.colors.len() as i32);
+        }
+    }
+
+    fn color(&self, color: Color) -> i32 {
+        match color {
+            Color::Auto => 0,
+            Color::Rgb(rgb) => self.color_numbers.get(&rgb).copied().unwrap_or(0),
+        }
+    }
+
+    /// What characters come to in styles that are at hand.
+    fn chars_at(&self, own: &CharProps, style: Option<StyleId>, paragraph: Option<StyleId>) -> CharProps {
+        let of = |id: Option<StyleId>| id.and_then(|id| self.style_chars.get(id.0 as usize));
+        [of(style), of(paragraph), Some(&self.document.default_chars)]
+            .into_iter()
+            .flatten()
+            .fold(own.clone(), |props, below| props.over(below))
+    }
+
+    // The start of the file.
+
+    fn document(&mut self) -> Result<(), Error> {
+        let document = self.document;
+        self.out.open();
+        self.out.number("rtf", 1);
+        self.out.word("ansi");
+        self.out.number("ansicpg", i32::from(charset::WINDOWS_WEST));
+        let default_font = document.default_chars.font.clone();
+        if let Some(number) = default_font.and_then(|name| self.font_numbers.get(&(name, false)).copied()) {
+            self.out.number("deff", number);
+        }
+        let default_language = document.default_chars.language.as_deref().and_then(language::number);
+        if let Some(number) = default_language {
+            self.out.number("deflang", number.into());
+        }
+        self.out.number("uc", 1);
+        self.out.line();
+        self.fonts_and_colors();
+        self.defaults();
+        self.styles();
+        self.info();
+        self.pages();
+        for (i, section) in document.sections.iter().enumerate() {
+            self.section(section, i + 1 == document.sections.len())?;
+        }
+        if document.sections.is_empty() {
+            self.out.word("par");
+        }
+        self.out.close();
+        self.out.line();
+        if document.notes.len() > self.used_notes {
+            self.lose(What::Note, How::Dropped);
+        }
+        for own in document.own.iter().chain(document.sections.iter().flat_map(|section| &section.own)) {
+            if own.format != "rtf" {
+                self.losses.add(What::Own, How::Dropped, Place::Document);
+            }
+        }
+        Ok(())
+    }
+
+    fn fonts_and_colors(&mut self) {
+        if !self.fonts.is_empty() {
+            self.out.open();
+            self.out.word("fonttbl");
+            for (i, (name, has_signs)) in std::mem::take(&mut self.fonts).into_iter().enumerate() {
+                self.out.open();
+                self.out.number("f", i as i32);
+                self.out.word("fnil");
+                self.out.number("fcharset", if has_signs { 2 } else { 0 });
+                self.name(&name, What::Font);
+                self.out.close();
+            }
+            self.out.close();
+            self.out.line();
+        }
+        if !self.colors.is_empty() {
+            self.out.open();
+            self.out.word("colortbl");
+            self.out.text(b";");
+            for rgb in std::mem::take(&mut self.colors) {
+                let bytes = rgb.to_bytes();
+                if Rgb::from_bytes(bytes) != rgb {
+                    self.lose(What::CharacterFormat, How::Approximated);
+                }
+                for (name, part) in ["red", "green", "blue"].into_iter().zip(bytes) {
+                    self.out.number(name, part.into());
+                }
+                self.out.text(b";");
+            }
+            self.out.close();
+            self.out.line();
+        }
+    }
+
+    /// A name in a table, and the semicolon that ends it.
+    fn name(&mut self, name: &str, what: What) {
+        if name.contains(';') {
+            self.lose(what, How::Approximated);
+        }
+        // A word before it would take its first letter.
+        self.plain_text(&name.replace(';', ","));
+        self.out.text(b";");
+    }
+
+    fn defaults(&mut self) {
+        let document = self.document;
+        // What is said here already is in `\deff` and `\deflang`.
+        let chars = CharProps { font: None, language: None, ..document.default_chars.clone() };
+        if !chars.is_empty() {
+            self.out.open();
+            self.out.star();
+            self.out.word("defchp");
+            self.chars(&chars, true);
+            self.out.close();
+        }
+        if !document.default_paras.is_empty() {
+            self.out.open();
+            self.out.star();
+            self.out.word("defpap");
+            self.paras(&document.default_paras, true);
+            self.out.close();
+        }
+        self.out.line();
+    }
+
+    fn styles(&mut self) {
+        let document = self.document;
+        if document.styles.is_empty() {
+            return;
+        }
+        self.out.open();
+        self.out.word("stylesheet");
+        for (i, style) in document.styles.iter().enumerate() {
+            self.out.line();
+            self.style(i, style);
+        }
+        self.out.close();
+        self.out.line();
+    }
+
+    /// The number of a style. 0 would be that of all paragraphs that name none.
+    fn number_of(&self, id: StyleId) -> Option<i32> {
+        i32::try_from(id.0).ok().filter(|&n| (n as usize) < self.document.styles.len()).map(|n| n + 1)
+    }
+
+    fn style(&mut self, i: usize, style: &Style) {
+        let document = self.document;
+        let number = i as i32 + 1;
+        self.out.open();
+        match style.kind {
+            StyleKind::Character => {
+                self.out.star();
+                self.out.number("cs", number);
+                self.out.word("additive");
+                let chars = self.style_chars[i].clone();
+                self.chars(&chars, true);
+            }
+            StyleKind::Paragraph => {
+                self.out.number("s", number);
+                let paras = document.paras_at(&Default::default(), Some(StyleId(i as u32)));
+                self.paras(&paras, false);
+                let chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
+                self.chars(&chars, false);
+            }
+        }
+        let same_kind = |id: &StyleId| document.style(*id).is_some_and(|other| other.kind == style.kind);
+        if let Some(base) = style.based_on.filter(same_kind).and_then(|id| self.number_of(id)) {
+            self.out.number("sbasedon", base);
+        }
+        let next = style.next.filter(same_kind).and_then(|id| self.number_of(id));
+        if style.kind == StyleKind::Paragraph {
+            self.out.number("snext", next.unwrap_or(number));
+        }
+        self.name(&style.name, What::Style);
+        self.out.close();
+    }
+
+    fn info(&mut self) {
+        let info = &self.document.info;
+        let parts = [
+            ("title", &info.title),
+            ("subject", &info.subject),
+            ("author", &info.author),
+            ("keywords", &info.keywords),
+            ("doccomm", &info.comment),
+        ];
+        if parts.iter().all(|(_, text)| text.is_none()) {
+            return;
+        }
+        self.out.open();
+        self.out.word("info");
+        for (word, text) in parts {
+            if let Some(text) = text {
+                self.out.open();
+                self.out.word(word);
+                self.plain_text(text);
+                self.out.close();
+            }
+        }
+        self.out.close();
+        self.out.line();
+    }
+
+    /// The pages of the document, which are those of the first section.
+    fn pages(&mut self) {
+        let document = self.document;
+        if let Some(section) = document.sections.first() {
+            let page = &section.page;
+            for (word, length) in [
+                ("paperw", page.width),
+                ("paperh", page.height),
+                ("margl", page.margins.left),
+                ("margr", page.margins.right),
+                ("margt", page.margins.top),
+                ("margb", page.margins.bottom),
+                ("gutter", page.gutter),
+            ] {
+                self.out.number(word, twips(length));
+            }
+            if page.width > page.height {
+                self.out.word("landscape");
+            }
+        }
+        if let Some(tab) = document.default_tab {
+            self.out.number("deftab", twips(tab));
+        }
+        if document.even_pages_differ {
+            self.out.word("facingp");
+        }
+        if document.mirrored_margins {
+            self.out.word("margmirror");
+        }
+        self.out.word("ftnbj");
+        self.out.line();
+    }
+
+    // Sections.
+
+    fn section(&mut self, section: &Section, is_last: bool) -> Result<(), Error> {
+        self.out.word("sectd");
+        self.out.word(match section.start {
+            SectionStart::Page => "sbkpage",
+            SectionStart::Continuous => "sbknone",
+            SectionStart::Column => "sbkcol",
+            SectionStart::EvenPage => "sbkeven",
+            SectionStart::OddPage => "sbkodd",
+        });
+        let (page, first) = (&section.page, &self.document.sections[0].page);
+        for (word, length, same) in [
+            ("pgwsxn", page.width, first.width),
+            ("pghsxn", page.height, first.height),
+            ("marglsxn", page.margins.left, first.margins.left),
+            ("margrsxn", page.margins.right, first.margins.right),
+            ("margtsxn", page.margins.top, first.margins.top),
+            ("margbsxn", page.margins.bottom, first.margins.bottom),
+            ("guttersxn", page.gutter, first.gutter),
+        ] {
+            if length != same {
+                self.out.number(word, twips(length));
+            }
+        }
+        if page.width > page.height {
+            self.out.word("lndscpsxn");
+        }
+        self.out.number("headery", twips(page.header));
+        self.out.number("footery", twips(page.footer));
+        self.out.number("cols", section.columns.count.max(1).into());
+        self.out.number("colsx", twips(section.columns.gap));
+        if section.columns.line {
+            self.out.word("linebetcol");
+        }
+        if let Some(n) = section.first_page {
+            self.out.word("pgnrestart");
+            self.out.number("pgnstarts", i32::try_from(n).unwrap_or(i32::MAX));
+        }
+        if section.first_page_differs {
+            self.out.word("titlepg");
+        }
+        self.out.line();
+        self.bands(&section.headers, "header")?;
+        self.bands(&section.footers, "footer")?;
+        self.blocks(&section.blocks, if is_last { EndWith::Paragraph } else { EndWith::Section }, 0)
+    }
+
+    fn bands(&mut self, bands: &Bands, word: &str) -> Result<(), Error> {
+        let other = if self.document.even_pages_differ { "r" } else { "" };
+        for (blocks, pages) in [(&bands.first, "f"), (&bands.other, other), (&bands.even, "l")] {
+            if let Some(blocks) = blocks {
+                self.out.open();
+                self.out.word(&format!("{word}{pages}"));
+                self.blocks(blocks, EndWith::Paragraph, 0)?;
+                self.out.close();
+                self.out.line();
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes blocks that are in so many tables, of which the last ends so.
+    fn blocks(&mut self, blocks: &[Block], end: EndWith, tables: usize) -> Result<(), Error> {
+        self.enter()?;
+        for (i, block) in blocks.iter().enumerate() {
+            let is_last = i + 1 == blocks.len();
+            match block {
+                Block::Paragraph(p) => {
+                    self.paragraph(p, if is_last { end } else { EndWith::Paragraph }, tables)?;
+                }
+                Block::Table(table) => {
+                    if matches!(blocks.get(i + 1), Some(Block::Table(_))) {
+                        // Without anything between them they are one.
+                        self.lose(What::Table, How::Approximated);
+                    }
+                    self.table(table, tables + 1)?;
+                }
+            }
+        }
+        // Only a paragraph can end a cell or a section.
+        let is_needed = matches!(end, EndWith::Cell | EndWith::Section);
+        if is_needed && !matches!(blocks.last(), Some(Block::Paragraph(_))) {
+            if !blocks.is_empty() {
+                self.lose(What::ParagraphFormat, How::Approximated);
+            }
+            self.paragraph(&Paragraph::default(), end, tables)?;
+        } else if blocks.is_empty() {
+            self.paragraph(&Paragraph::default(), end, tables)?;
+        }
+        self.leave();
+        Ok(())
+    }
+
+    // Paragraphs.
+
+    fn paragraph(&mut self, p: &Paragraph, end: EndWith, tables: usize) -> Result<(), Error> {
+        self.budget.work(1)?;
+        self.budget.memory(64)?;
+        self.out.word("pard");
+        self.out.word("plain");
+        if tables > 0 {
+            self.out.word("intbl");
+            self.out.number("itap", i32::try_from(tables).unwrap_or(i32::MAX));
+        }
+        if p.style.is_some_and(|id| self.document.style(id).is_none_or(|s| s.kind != StyleKind::Paragraph)) {
+            self.lose(What::Style, How::Dropped);
+        }
+        let style =
+            p.style.filter(|&id| self.document.style(id).is_some_and(|s| s.kind == StyleKind::Paragraph));
+        if let Some(number) = style.and_then(|id| self.number_of(id)) {
+            self.out.number("s", number);
+        }
+        self.paras(&self.document.paras_at(&p.props, style), false);
+        self.chars(&self.chars_at(&p.mark, None, style), false);
+        self.inlines(&p.inlines, style)?;
+        if p.own.iter().any(|own| own.format != "rtf") {
+            self.lose(What::Own, How::Dropped);
+        }
+        match (end, tables) {
+            (EndWith::Paragraph, _) => self.out.word("par"),
+            (EndWith::Section, _) => self.out.word("sect"),
+            (EndWith::Cell, 1) => self.out.word("cell"),
+            (EndWith::Cell, _) => self.out.word("nestcell"),
+            (EndWith::Note, _) => return self.paid(),
+        }
+        self.out.line();
+        self.paid()
+    }
+
+    /// Counts a paragraph, and what was written since the one before.
+    fn paid(&mut self) -> Result<(), Error> {
+        let written = self.out.len() - std::mem::replace(&mut self.paid, self.out.len());
+        self.budget.memory(written * TOKEN)?;
+        self.paragraph += 1;
+        Ok(())
+    }
+
+    fn inlines(&mut self, inlines: &[Inline], paragraph: Option<StyleId>) -> Result<(), Error> {
+        self.enter()?;
+        for inline in inlines {
+            self.budget.work(1)?;
+            let is_char =
+                |id: &StyleId| self.document.style(*id).is_some_and(|s| s.kind == StyleKind::Character);
+            let style = inline.style.filter(is_char);
+            if inline.style != style {
+                self.lose(What::Style, How::Dropped);
+            }
+            if inline.own.iter().any(|own| own.format != "rtf") {
+                self.lose(What::Own, How::Dropped);
+            }
+            let chars = self.chars_at(&inline.props, style, paragraph);
+            self.out.open();
+            self.out.word("plain");
+            if let Some(number) = style.and_then(|id| self.number_of(id)) {
+                self.out.number("cs", number);
+            }
+            self.chars(&chars, false);
+            match &inline.kind {
+                InlineKind::Text(text) => self.text(text, &chars)?,
+                InlineKind::Tab => self.out.word("tab"),
+                InlineKind::LineBreak => self.out.word("line"),
+                InlineKind::Break(Break::Page) => self.out.word("page"),
+                InlineKind::Break(Break::Column) => self.out.word("column"),
+                InlineKind::NoteNumber => self.out.word("chftn"),
+                InlineKind::Note(id) => self.note(*id)?,
+                InlineKind::Picture(placed) => self.picture(placed)?,
+                InlineKind::Field(field) => self.field(field, paragraph)?,
+                _ => self.lose(What::Unknown, How::Dropped),
+            }
+            self.out.close();
+        }
+        self.leave();
+        Ok(())
+    }
+
+    fn note(&mut self, id: NoteId) -> Result<(), Error> {
+        let Some(note) = self.document.notes.get(id.0 as usize) else {
+            self.lose(What::Note, How::Dropped);
+            return Ok(());
+        };
+        self.used_notes += 1;
+        self.out.word("chftn");
+        self.out.open();
+        self.out.word("footnote");
+        if note.kind == NoteKind::Endnote {
+            self.out.word("ftnalt");
+        }
+        self.blocks(&note.blocks, EndWith::Note, 0)?;
+        self.out.close();
+        Ok(())
+    }
+
+    fn field(&mut self, field: &Field, paragraph: Option<StyleId>) -> Result<(), Error> {
+        let (short, instruction) = match &field.kind {
+            FieldKind::PageNumber => (Some("chpgn"), "PAGE".to_owned()),
+            FieldKind::SectionNumber => (Some("sectnum"), "SECTION".to_owned()),
+            FieldKind::Date => (Some("chdate"), "DATE".to_owned()),
+            FieldKind::Time => (Some("chtime"), "TIME".to_owned()),
+            FieldKind::PageCount => (None, "NUMPAGES".to_owned()),
+            FieldKind::Link(to) => {
+                let to = to.replace('"', "%22");
+                (
+                    None,
+                    to.strip_prefix('#')
+                        .map_or(format!("HYPERLINK \"{to}\""), |to| format!("HYPERLINK \\l \"{to}\"")),
+                )
+            }
+            FieldKind::Word(instruction) => (None, instruction.clone()),
+            _ => {
+                self.lose(What::Field, How::Replaced);
+                return self.inlines(&field.result, paragraph);
+            }
+        };
+        if let Some(word) = short.filter(|_| field.result.is_empty()) {
+            self.out.word(word);
+            return Ok(());
+        }
+        self.out.open();
+        self.out.word("field");
+        self.out.open();
+        self.out.star();
+        self.out.word("fldinst");
+        self.plain_text(&instruction);
+        self.out.close();
+        self.out.open();
+        self.out.word("fldrslt");
+        self.inlines(&field.result, paragraph)?;
+        self.out.close();
+        self.out.close();
+        Ok(())
+    }
+
+    fn picture(&mut self, placed: &PlacedPicture) -> Result<(), Error> {
+        let Some(picture) = self.document.pictures.get(placed.picture.0 as usize) else {
+            self.lose(What::Picture, How::Dropped);
+            return Ok(());
+        };
+        // Mapping mode 8: as wide and as high as is said.
+        let (word, number) = match picture.kind {
+            PictureKind::Png => ("pngblip", None),
+            PictureKind::Jpeg => ("jpegblip", None),
+            PictureKind::Pict => ("macpict", None),
+            PictureKind::Wmf => ("wmetafile", Some(8)),
+            PictureKind::Emf => ("emfblip", None),
+            PictureKind::Dib => ("dibitmap", Some(0)),
+            _ => {
+                self.lose(What::Picture, How::Dropped);
+                return Ok(());
+            }
+        };
+        self.budget.memory(picture.data.len().saturating_mul(3))?;
+        self.budget.work(picture.data.len())?;
+        self.out.open();
+        self.out.word("pict");
+        match number {
+            Some(n) => self.out.number(word, n),
+            None => self.out.word(word),
+        }
+        let crop = &placed.crop;
+        let whole = |shown: Length, ends: [Length; 2]| twips(shown + ends[0] + ends[1]);
+        if let Some(width) = placed.width {
+            self.out.number("picwgoal", whole(width, [crop.left, crop.right]));
+        }
+        if let Some(height) = placed.height {
+            self.out.number("pichgoal", whole(height, [crop.top, crop.bottom]));
+        }
+        for (word, length) in [
+            ("piccropl", crop.left),
+            ("piccropr", crop.right),
+            ("piccropt", crop.top),
+            ("piccropb", crop.bottom),
+        ] {
+            if length != Length::ZERO {
+                self.out.number(word, twips(length));
+            }
+        }
+        for line in picture.data.chunks(64) {
+            self.out.line();
+            let digit = |n: u8| char::from_digit(n.into(), 16).unwrap_or('0') as u8;
+            let digits: Vec<u8> = line.iter().flat_map(|b| [digit(b >> 4), digit(b & 15)]).collect();
+            self.out.text(&digits);
+        }
+        self.out.close();
+        Ok(())
+    }
+
+    // Characters.
+
+    /// Text in a font, with another number for the font where it has signs.
+    fn text(&mut self, text: &str, chars: &CharProps) -> Result<(), Error> {
+        self.budget.work(text.len())?;
+        // A character takes up to twelve bytes, and a token of its own if it is not plain.
+        self.budget.memory(text.len().saturating_mul(3))?;
+        let mut rest = text;
+        while let Some(first) = rest.chars().next() {
+            let end = rest.find(|c| is_sign(c) != is_sign(first)).unwrap_or(rest.len());
+            let (part, after) = rest.split_at(end);
+            let number = chars.font.clone().and_then(|name| self.font_numbers.get(&(name, true)).copied());
+            match number.filter(|_| is_sign(first)) {
+                Some(number) => {
+                    self.out.open();
+                    self.out.number("f", number);
+                    self.plain_text(part);
+                    self.out.close();
+                }
+                None => self.plain_text(part),
+            }
+            rest = after;
+        }
+        Ok(())
+    }
+
+    /// Characters as RTF has them: bytes of Windows in the West, or their numbers.
+    fn plain_text(&mut self, text: &str) {
+        let mut plain = Vec::new();
+        for c in text.chars() {
+            if matches!(c, ' '..='~') && !matches!(c, '\\' | '{' | '}') {
+                plain.push(c as u8);
+                continue;
+            }
+            self.out.text(&std::mem::take(&mut plain));
+            match c {
+                '\\' | '{' | '}' => self.out.symbol(c as u8),
+                '\u{a0}' => self.out.symbol(b'~'),
+                '\u{ad}' => self.out.symbol(b'-'),
+                '\u{2011}' => self.out.symbol(b'_'),
+                c if c.is_control() => self.lose(What::Character, How::Dropped),
+                c if is_sign(c) => {
+                    self.out.number("u", c as i32 - 0x1_0000);
+                    self.out.hex((c as u32 & 0xff) as u8);
+                }
+                c => match charset::windows_west(c) {
+                    Some(b) => self.out.hex(b),
+                    None => {
+                        for unit in c.encode_utf16(&mut [0; 2]) {
+                            // As numbers of 16 bits with a sign, which all programs take.
+                            self.out.number("u", (*unit as i16).into());
+                            self.out.text(b"?");
+                        }
+                    }
+                },
+            }
+        }
+        self.out.text(&plain);
+    }
+}

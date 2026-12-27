@@ -1,0 +1,427 @@
+//! What control words say of characters, paragraphs, rows and pages.
+
+use std::sync::Arc;
+
+use docmeleon_core::{Color, Error, How, Length, Unit, What};
+use docmeleon_packing::language;
+use docmeleon_text::{
+    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Columns, LineSpacing, Lines, Page,
+    ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind, TabLeader, TabStop,
+    Underline, VerticalAlign,
+};
+
+use super::story::RowProps;
+use super::{Dest, Reader};
+
+/// How characters look, as far as the file has said it since the last `\plain`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Chars {
+    pub(super) props: CharProps,
+    /// The number of the font, which says what bytes mean.
+    pub(super) font: Option<i32>,
+    pub(super) style: Option<i32>,
+    /// It was taken out of the text while changes were tracked.
+    pub(super) is_deleted: bool,
+}
+
+/// How paragraphs stand, as far as the file has said it since the last `\pard`.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Para {
+    said: ParaProps,
+    pub(super) tabs: Vec<TabStop>,
+    /// What is said of the next tab stop.
+    tab: TabStop,
+    spacing: Option<i32>,
+    is_multiple: bool,
+    pub(super) style: Option<i32>,
+    pub(super) in_table: bool,
+    pub(super) nesting: usize,
+}
+
+impl Para {
+    pub(super) fn props(&self) -> ParaProps {
+        let mut tabs = self.tabs.clone();
+        tabs.sort_by_key(|tab| tab.position);
+        tabs.dedup_by_key(|tab| tab.position);
+        let line_spacing = self.spacing.map(|n| match n {
+            0 => LineSpacing::default(),
+            n if self.is_multiple => LineSpacing::Multiple(Lines::new(n.unsigned_abs(), 240)),
+            1.. => LineSpacing::AtLeast(Length::twips(n.into())),
+            n => LineSpacing::Exactly(-Length::twips(n.into())),
+        });
+        ParaProps { tabs: (!tabs.is_empty()).then_some(tabs), line_spacing, ..self.said.clone() }
+    }
+}
+
+/// Which line the words about lines are of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Edge {
+    None,
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+/// What a file says of pages.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SectionProps {
+    start: Option<SectionStart>,
+    width: Option<Length>,
+    height: Option<Length>,
+    top: Option<Length>,
+    right: Option<Length>,
+    bottom: Option<Length>,
+    left: Option<Length>,
+    gutter: Option<Length>,
+    header: Option<Length>,
+    footer: Option<Length>,
+    columns: Option<u16>,
+    gap: Option<Length>,
+    line: bool,
+    is_titled: bool,
+    first_page: Option<u32>,
+    pub(super) restart: Option<()>,
+}
+
+impl SectionProps {
+    /// The section, where `document` holds for what is not said.
+    pub(super) fn section(&self, document: &SectionProps) -> Section {
+        let twips = |n| Length::twips(n);
+        let page = Page {
+            width: self.width.or(document.width).unwrap_or(twips(12_240)),
+            height: self.height.or(document.height).unwrap_or(twips(15_840)),
+            margins: Sides {
+                top: self.top.or(document.top).unwrap_or(twips(1440)),
+                right: self.right.or(document.right).unwrap_or(twips(1800)),
+                bottom: self.bottom.or(document.bottom).unwrap_or(twips(1440)),
+                left: self.left.or(document.left).unwrap_or(twips(1800)),
+            },
+            gutter: self.gutter.or(document.gutter).unwrap_or(Length::ZERO),
+            header: self.header.unwrap_or(twips(720)),
+            footer: self.footer.unwrap_or(twips(720)),
+        };
+        let columns = Columns {
+            count: self.columns.unwrap_or(1).max(1),
+            gap: self.gap.unwrap_or(twips(720)),
+            line: self.line,
+        };
+        Section {
+            start: self.start.unwrap_or_default(),
+            page,
+            columns,
+            first_page: self.restart.map(|()| self.first_page.unwrap_or(1)),
+            first_page_differs: self.is_titled,
+            ..Section::default()
+        }
+    }
+}
+
+impl Reader {
+    fn color_at(&mut self, n: Option<i32>) -> Color {
+        let color = usize::try_from(n.unwrap_or(0)).ok().and_then(|n| self.colors.get(n)).copied();
+        color.unwrap_or_default()
+    }
+
+    /// A word about characters. Whether it was one.
+    pub(super) fn char_word(&mut self, name: &str, n: Option<i32>) -> bool {
+        let on = n != Some(0);
+        let number = n.unwrap_or(0);
+        let color = matches!(name, "cf" | "cb" | "chcbpat" | "highlight").then(|| self.color_at(n));
+        let underlined = |kind| Some(if on { kind } else { Underline::None });
+        let raised = |sign: i64| {
+            let n = sign * i64::from(n.unwrap_or(6));
+            Some(if n == 0 { Position::Normal } else { Position::Raised(Length::new(n, Unit::HALF_POINT)) })
+        };
+        let props = &mut self.state.chars.props;
+        match name {
+            "plain" => {
+                self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() }
+            }
+            "f" => {
+                let font =
+                    self.fonts.get(&number).map(|font| font.name.clone()).filter(|name| !name.is_empty());
+                self.state.chars.font = Some(number);
+                if font.is_none() {
+                    self.lose(What::Font, How::Dropped);
+                }
+                self.state.chars.props.font = font;
+            }
+            "fs" => props.size = n.filter(|&n| n > 0).map(|n| Length::new(n.into(), Unit::HALF_POINT)),
+            "cs" => self.state.chars.style = n,
+            "b" => props.bold = Some(on),
+            "i" => props.italic = Some(on),
+            "outl" => props.outline = Some(on),
+            "shad" => props.shadow = Some(on),
+            "v" => props.hidden = Some(on),
+            "strike" => props.strike = Some(if on { Strike::Single } else { Strike::None }),
+            "striked" => props.strike = Some(if on { Strike::Double } else { Strike::None }),
+            "caps" => props.capitals = Some(if on { Capitals::All } else { Capitals::None }),
+            "scaps" => props.capitals = Some(if on { Capitals::Small } else { Capitals::None }),
+            "ul" => props.underline = underlined(Underline::Single),
+            "ulnone" => props.underline = Some(Underline::None),
+            "ulw" => props.underline = underlined(Underline::Words),
+            "uldb" | "ululdbwave" => props.underline = underlined(Underline::Double),
+            "ulth" => props.underline = underlined(Underline::Thick),
+            "uld" | "ulthd" => props.underline = underlined(Underline::Dotted),
+            "uldash" | "ulthdash" | "ulldash" | "ulthldash" => {
+                props.underline = underlined(Underline::Dashed)
+            }
+            "uldashd" | "ulthdashd" => props.underline = underlined(Underline::DashDot),
+            "uldashdd" | "ulthdashdd" => props.underline = underlined(Underline::DashDotDot),
+            "ulwave" | "ulhwave" => props.underline = underlined(Underline::Wave),
+            "cf" => props.color = color,
+            "cb" | "chcbpat" | "highlight" => props.background = color,
+            "super" => props.position = Some(if on { Position::Super } else { Position::Normal }),
+            "sub" => props.position = Some(if on { Position::Sub } else { Position::Normal }),
+            "nosupersub" => props.position = Some(Position::Normal),
+            "up" => props.position = raised(1),
+            "dn" => props.position = raised(-1),
+            "expnd" => props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT)),
+            "expndtw" => props.spacing = Some(Length::twips(number.into())),
+            // 1024 is text that is not checked, whatever its language.
+            "lang" if number != 1024 => {
+                props.language = u16::try_from(number).ok().and_then(language::name).map(Arc::from);
+                if props.language.is_none() {
+                    self.lose(What::Language, How::Dropped);
+                }
+            }
+            "deleted" => self.state.chars.is_deleted = on,
+            "embo" | "impr" | "animtext" | "charscalex" | "chshdng" | "chbrdr" | "fittext" | "ulc" if on => {
+                self.lose(What::CharacterFormat, How::Dropped);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// A word about paragraphs. Whether it was one.
+    pub(super) fn para_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
+        let on = n != Some(0);
+        let length = Length::twips(n.unwrap_or(0).into());
+        let para = &mut self.state.para;
+        let said = &mut para.said;
+        match name {
+            "pard" => {
+                *para = Para::default();
+                self.story().has_pard = true;
+            }
+            "s" => para.style = n,
+            "intbl" => para.in_table = on,
+            "itap" => para.nesting = usize::try_from(n.unwrap_or(1)).unwrap_or(0),
+            "ql" => said.alignment = Some(Alignment::Left),
+            "qc" => said.alignment = Some(Alignment::Center),
+            "qr" => said.alignment = Some(Alignment::Right),
+            "qj" => said.alignment = Some(Alignment::Justify),
+            "qd" | "qt" | "qk" => {
+                said.alignment = Some(Alignment::Justify);
+                self.lose(What::ParagraphFormat, How::Approximated);
+            }
+            "li" | "lin" => said.left = Some(length),
+            "ri" | "rin" => said.right = Some(length),
+            "fi" => said.first_line = Some(length),
+            "sb" => said.above = Some(length),
+            "sa" => said.below = Some(length),
+            "contextualspace" => said.none_between_same = Some(on),
+            "sl" => (para.spacing, para.is_multiple) = (n, false),
+            "slmult" => para.is_multiple = n == Some(1),
+            "keep" => said.keep_together = Some(on),
+            "keepn" => said.keep_with_next = Some(on),
+            "pagebb" => said.page_break_before = Some(on),
+            "widctlpar" => said.widow_control = Some(on),
+            "nowidctlpar" => said.widow_control = Some(false),
+            // Counted from 0 there; 9 is text.
+            "outlinelevel" => {
+                said.outline_level =
+                    Some(n.and_then(|n| u8::try_from(n).ok()).filter(|&n| n < 9).map_or(0, |n| n + 1));
+            }
+            "rtlpar" => said.right_to_left = Some(true),
+            "ltrpar" => said.right_to_left = Some(false),
+            "tqc" => para.tab.kind = TabKind::Center,
+            "tqr" => para.tab.kind = TabKind::Right,
+            "tqdec" => para.tab.kind = TabKind::Decimal,
+            "tldot" => para.tab.leader = TabLeader::Dots,
+            "tlmdot" => para.tab.leader = TabLeader::MiddleDots,
+            "tlhyph" => para.tab.leader = TabLeader::Hyphens,
+            "tlul" => para.tab.leader = TabLeader::Line,
+            "tlth" => para.tab.leader = TabLeader::ThickLine,
+            "tleq" => para.tab.leader = TabLeader::Equals,
+            "tx" | "tb" => {
+                let tab = std::mem::take(&mut para.tab);
+                let kind = if name == "tb" { TabKind::Bar } else { tab.kind };
+                para.tabs.push(TabStop { position: length, kind, ..tab });
+                self.budget.memory(2 * size_of::<TabStop>())?;
+            }
+            "brdrt" | "brdrb" | "brdrl" | "brdrr" | "box" | "brdrbtw" | "brdrbar" => {
+                self.edge = Edge::None;
+                self.lose(What::ParagraphFormat, How::Dropped);
+            }
+            "cbpat" | "shading" | "posx" | "posy" | "absw" | "dropcapli" if n.is_some_and(|n| n != 0) => {
+                self.lose(What::ParagraphFormat, How::Dropped);
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn row(&mut self) -> &mut RowProps {
+        let is_nested = self.state.dest == Dest::RowProps;
+        let story = self.story();
+        if is_nested { &mut story.nested_row } else { &mut story.row }
+    }
+
+    /// A word about tables. Whether it was one.
+    pub(super) fn table_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
+        let number = n.unwrap_or(0);
+        let length = Length::twips(number.into());
+        let nesting = self.state.para.nesting.max(2);
+        match name {
+            "cell" => return self.end_cell(1).map(|()| true),
+            "row" => return self.end_row(1).map(|()| true),
+            "nestcell" => return self.end_cell(nesting).map(|()| true),
+            "nestrow" => return self.end_row(nesting).map(|()| true),
+            "cellx" => {
+                self.budget.memory(2 * size_of::<super::story::CellProps>())?;
+                let row = self.row();
+                let cell = std::mem::take(&mut row.cell);
+                row.cells.push(super::story::CellProps { right: length, ..cell });
+                self.edge = Edge::None;
+                return Ok(true);
+            }
+            "clcbpat" => {
+                let color = self.color_at(n);
+                self.row().cell.fill = color;
+                return Ok(true);
+            }
+            "clbrdrt" => self.edge = Edge::Top,
+            "clbrdrr" => self.edge = Edge::Right,
+            "clbrdrb" => self.edge = Edge::Bottom,
+            "clbrdrl" => self.edge = Edge::Left,
+            "trbrdrt" | "trbrdrr" | "trbrdrb" | "trbrdrl" | "trbrdrh" | "trbrdrv" => {
+                self.edge = Edge::None;
+                self.row().has_borders = true;
+            }
+            _ if name.starts_with("brdr") => return Ok(self.border_word(name, n)),
+            _ => {}
+        }
+        let row = self.row();
+        match name {
+            "trowd" => *row = RowProps::default(),
+            "trql" => row.alignment = Alignment::Left,
+            "trqc" => row.alignment = Alignment::Center,
+            "trqr" => row.alignment = Alignment::Right,
+            "trleft" => row.left = length,
+            "trgaph" => row.padding = length,
+            "trrh" => {
+                row.height = match number {
+                    0 => RowHeight::Auto,
+                    1.. => RowHeight::AtLeast(length),
+                    _ => RowHeight::Exactly(-length),
+                }
+            }
+            "trhdr" => row.heading = true,
+            "trkeep" => row.keep_together = true,
+            "clmrg" => row.cell.goes_on = true,
+            "clvmgf" => row.cell.join = CellJoin::First,
+            "clvmrg" => row.cell.join = CellJoin::WithAbove,
+            "clvertalt" => row.cell.align = VerticalAlign::Top,
+            "clvertalc" => row.cell.align = VerticalAlign::Middle,
+            "clvertalb" => row.cell.align = VerticalAlign::Bottom,
+            _ => return Ok(name.starts_with("clbrdr") || name.starts_with("trbrdr")),
+        }
+        Ok(true)
+    }
+
+    /// A word about a line. Whether it was one.
+    fn border_word(&mut self, name: &str, n: Option<i32>) -> bool {
+        let edge = self.edge;
+        let color = self.color_at(n);
+        let borders = &mut self.row().cell.borders;
+        let border = match edge {
+            // Lines of paragraphs and rows are counted as lost where they are named.
+            Edge::None => {
+                return !matches!(name, "brdrt" | "brdrb" | "brdrl" | "brdrr" | "brdrbtw" | "brdrbar");
+            }
+            Edge::Top => &mut borders.top,
+            Edge::Right => &mut borders.right,
+            Edge::Bottom => &mut borders.bottom,
+            Edge::Left => &mut borders.left,
+        };
+        let kind = match name {
+            "brdrw" => {
+                border.get_or_insert_default().width = Length::twips(n.unwrap_or(0).into());
+                return true;
+            }
+            "brdrcf" => {
+                border.get_or_insert_default().color = color;
+                return true;
+            }
+            "brdrnone" | "brdrnil" | "brdrtbl" => {
+                *border = None;
+                // What is still said of it is of no line.
+                self.edge = Edge::None;
+                return true;
+            }
+            "brdrsp" => return true,
+            "brdrt" | "brdrb" | "brdrl" | "brdrr" | "brdrbtw" | "brdrbar" => {
+                self.edge = Edge::None;
+                return false;
+            }
+            "brdrs" | "brdrth" | "brdrhair" => Some(BorderKind::Single),
+            "brdrdb" => Some(BorderKind::Double),
+            "brdrdot" => Some(BorderKind::Dotted),
+            "brdrdash" | "brdrdashsm" => Some(BorderKind::Dashed),
+            _ => None,
+        };
+        *border = Some(Border { kind: kind.unwrap_or_default(), ..border.unwrap_or_default() });
+        if kind.is_none() {
+            self.lose(What::Table, How::Approximated);
+        }
+        true
+    }
+
+    /// A word about pages. Whether it was one.
+    pub(super) fn page_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
+        let number = n.unwrap_or(0);
+        let length = Some(Length::twips(number.into()));
+        let count = u32::try_from(number).ok();
+        let (pages, section) = (&mut self.pages, &mut self.section);
+        match name {
+            "paperw" => pages.width = length,
+            "paperh" => pages.height = length,
+            "margt" => pages.top = length,
+            "margr" => pages.right = length,
+            "margb" => pages.bottom = length,
+            "margl" => pages.left = length,
+            "gutter" => pages.gutter = length,
+            // 1 is what all have.
+            "pgnstart" => self.first_page = count.filter(|&n| n != 1),
+            "sectd" => *section = SectionProps::default(),
+            "sbknone" => section.start = Some(SectionStart::Continuous),
+            "sbkcol" => section.start = Some(SectionStart::Column),
+            "sbkpage" => section.start = Some(SectionStart::Page),
+            "sbkeven" => section.start = Some(SectionStart::EvenPage),
+            "sbkodd" => section.start = Some(SectionStart::OddPage),
+            "pgwsxn" => section.width = length,
+            "pghsxn" => section.height = length,
+            "margtsxn" => section.top = length,
+            "margrsxn" => section.right = length,
+            "margbsxn" => section.bottom = length,
+            "marglsxn" => section.left = length,
+            "guttersxn" => section.gutter = length,
+            "headery" => section.header = length,
+            "footery" => section.footer = length,
+            "cols" => section.columns = u16::try_from(number).ok(),
+            "colsx" => section.gap = length,
+            "linebetcol" => section.line = true,
+            "titlepg" => section.is_titled = true,
+            "pgnrestart" => section.restart = Some(()),
+            "pgnstarts" => section.first_page = count,
+            "colno" | "linemod" | "vertalc" | "vertalb" | "vertalj" if n != Some(0) => {
+                self.lose(What::Section, How::Dropped);
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}

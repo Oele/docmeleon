@@ -1,0 +1,856 @@
+//! From an RTF file to a document.
+
+mod picture;
+mod properties;
+mod sheet;
+mod story;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
+use docmeleon_packing::{charset, language};
+use docmeleon_text::{
+    Bands, Block, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind, ParaProps,
+    StyleId,
+};
+
+use crate::{File, Kind};
+use picture::PictureBuild;
+use properties::{Chars, Edge, Para, SectionProps};
+use sheet::{Entry, Flat, Font};
+use story::{Frame, Story};
+
+/// Reads the document in a file, and says what of the file is not in it.
+pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Error> {
+    let mut reader = Reader::new(limits);
+    for token in &file.tokens {
+        reader.token(token.kind())?;
+        reader.at += token.bytes().len() as u64;
+        if reader.is_done {
+            break;
+        }
+    }
+    reader.finish()
+}
+
+/// Where the text of a group goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dest {
+    /// In the text of the document, or of a part of it.
+    Text,
+    /// Nowhere, and neither what groups in it have.
+    Skip,
+    Fonts,
+    Colors,
+    Styles,
+    /// A style in the style sheet: what is not formatting is its name.
+    Style,
+    /// What the document says where nothing is said.
+    Defaults,
+    Info,
+    InfoText(InfoText),
+    Generator,
+    Picture,
+    /// A field, of which the groups count.
+    Field,
+    Instruction,
+    /// The same text twice, for old programs and in Unicode.
+    Upr,
+    /// A drawing or an object: only a picture, a text or a result in it counts.
+    Object,
+    /// The properties of a row of a table in a table.
+    RowProps,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InfoText {
+    Title,
+    Subject,
+    Author,
+    Keywords,
+    Comment,
+}
+
+/// What has to be done when a group ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    Nothing,
+    Font,
+    Style,
+    DefaultChars,
+    DefaultParas,
+    Generator,
+    Picture,
+    Field,
+    Result,
+    Note(NoteId),
+    Band { is_footer: bool, pages: Pages },
+    TextBox,
+}
+
+/// The pages a header or footer is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pages {
+    Other,
+    First,
+    Even,
+}
+
+/// What a group has, and gets back when a group in it ends.
+#[derive(Clone, Debug)]
+struct State {
+    dest: Dest,
+    end: End,
+    chars: Chars,
+    para: Para,
+    /// How many characters after a `\u` stand for it in programs without Unicode.
+    fallback: usize,
+}
+
+/// A section while it is read.
+struct RawSection {
+    props: SectionProps,
+    headers: Bands,
+    footers: Bands,
+    blocks: Vec<Block>,
+}
+
+struct Reader {
+    budget: Budget,
+    losses: Losses,
+    /// How far in the file.
+    at: u64,
+    is_done: bool,
+    state: State,
+    stack: Vec<State>,
+    /// The last token was `\*`.
+    starred: bool,
+    /// Characters still to skip after a `\u`, and the first half of one that takes two.
+    skip: usize,
+    half: Option<u16>,
+    /// Text that is not decoded yet: a character may take two bytes.
+    bytes: Vec<u8>,
+    page: u16,
+    generator: String,
+    default_font: Option<i32>,
+    default_language: Option<Arc<str>>,
+    said_chars: CharProps,
+    said_paras: ParaProps,
+    fonts: BTreeMap<i32, Font>,
+    /// The font being defined, and its name so far.
+    font: Option<i32>,
+    name: String,
+    colors: Vec<Color>,
+    color: [Option<u8>; 3],
+    entries: Vec<Entry>,
+    /// The styles as the file has them, once they are needed.
+    flat: Option<Flat>,
+    stories: Vec<Story>,
+    document: Document,
+    picture: Option<PictureBuild>,
+    edge: Edge,
+    widow_control: bool,
+    first_page: Option<u32>,
+    /// The pages of the document, and of the present section.
+    pages: SectionProps,
+    section: SectionProps,
+    headers: Bands,
+    footers: Bands,
+    sections: Vec<RawSection>,
+}
+
+impl Reader {
+    fn new(limits: &Limits) -> Reader {
+        let state = State {
+            dest: Dest::Text,
+            end: End::Nothing,
+            chars: Chars::default(),
+            para: Para::default(),
+            fallback: 1,
+        };
+        Reader {
+            budget: Budget::new(limits),
+            losses: Losses::new(),
+            at: 0,
+            is_done: false,
+            state,
+            stack: Vec::new(),
+            starred: false,
+            skip: 0,
+            half: None,
+            bytes: Vec::new(),
+            page: charset::WINDOWS_WEST,
+            generator: String::new(),
+            default_font: None,
+            default_language: None,
+            said_chars: CharProps::default(),
+            said_paras: ParaProps::default(),
+            fonts: BTreeMap::new(),
+            font: None,
+            name: String::new(),
+            colors: Vec::new(),
+            color: [None; 3],
+            entries: Vec::new(),
+            flat: None,
+            stories: vec![Story::default()],
+            document: Document::default(),
+            picture: None,
+            edge: Edge::None,
+            widow_control: false,
+            first_page: None,
+            pages: SectionProps::default(),
+            section: SectionProps::default(),
+            headers: Bands::default(),
+            footers: Bands::default(),
+            sections: Vec::new(),
+        }
+    }
+
+    fn lose(&mut self, what: What, how: How) {
+        self.losses.add(what, how, Place::Byte(self.at));
+    }
+
+    fn story(&mut self) -> &mut Story {
+        self.stories.last_mut().expect("the main text stays")
+    }
+
+    fn token(&mut self, kind: Kind<'_>) -> Result<(), Error> {
+        self.budget.work(1)?;
+        match kind {
+            Kind::Nothing => return Ok(()),
+            Kind::Text(text) => return self.text(text),
+            Kind::Hex(b) => return self.text(&[b]),
+            _ => self.flush()?,
+        }
+        if self.skip > 0 && !matches!(kind, Kind::Open | Kind::Close) {
+            self.skip -= 1;
+            return Ok(());
+        }
+        let starred = std::mem::take(&mut self.starred);
+        match kind {
+            Kind::Open => self.open(),
+            Kind::Close => self.close(),
+            _ if self.stack.is_empty() || self.state.dest == Dest::Skip => Ok(()),
+            Kind::Word(name, n) => self.word(name, n, starred),
+            Kind::Symbol(b) => self.symbol(b),
+            Kind::Binary(data) => match &mut self.picture {
+                Some(picture) if self.state.dest == Dest::Picture => {
+                    self.budget.memory(data.len())?;
+                    picture.data.extend_from_slice(data);
+                    Ok(())
+                }
+                _ => Ok(()),
+            },
+            Kind::Nothing | Kind::Text(_) | Kind::Hex(_) => Ok(()),
+        }
+    }
+
+    // Groups.
+
+    fn open(&mut self) -> Result<(), Error> {
+        self.skip = 0;
+        self.budget.depth(self.stack.len() + 1)?;
+        self.budget.work(self.state.para.tabs.len())?;
+        self.stack.push(self.state.clone());
+        self.state.end = End::Nothing;
+        match self.state.dest {
+            Dest::Fonts => self.state.end = End::Font,
+            Dest::Styles => {
+                (self.state.dest, self.state.end) = (Dest::Style, End::Style);
+                (self.state.chars, self.state.para) = (Chars::default(), Para::default());
+                self.budget.memory(size_of::<Entry>())?;
+                self.entries.push(Entry::default());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn close(&mut self) -> Result<(), Error> {
+        self.skip = 0;
+        match self.state.end {
+            End::Nothing => {}
+            End::Font => self.end_font(),
+            End::Style => self.end_style(),
+            End::DefaultChars => self.said_chars = self.state.chars.props.clone(),
+            End::DefaultParas => self.said_paras = self.state.para.props(),
+            End::Generator => self.generator.make_ascii_lowercase(),
+            End::Picture => self.end_picture()?,
+            End::Field => self.end_field()?,
+            End::Result => {
+                self.settle_reference()?;
+                self.end_result();
+            }
+            End::Note(id) => {
+                // In a note `\par` stands between paragraphs, not after each: programs show an empty one after it.
+                if !self.story().has_just_ended_table() {
+                    self.end_paragraph(None)?;
+                }
+                let blocks = self.end_story()?;
+                self.document.notes[id.0 as usize].blocks = blocks;
+            }
+            End::Band { is_footer, pages } => {
+                let blocks = self.end_story()?;
+                let bands = if is_footer { &mut self.footers } else { &mut self.headers };
+                *match pages {
+                    Pages::Other => &mut bands.other,
+                    Pages::First => &mut bands.first,
+                    Pages::Even => &mut bands.even,
+                } = Some(blocks);
+            }
+            End::TextBox => {
+                let blocks = self.end_story()?;
+                self.story().after.extend(blocks);
+            }
+        }
+        match self.stack.pop() {
+            Some(state) if !self.stack.is_empty() => self.state = state,
+            // Whatever follows is no part of the document.
+            _ => self.is_done = true,
+        }
+        Ok(())
+    }
+
+    /// The text of this group is a part of the document by itself, which starts without any formatting.
+    fn start_story(&mut self, end: End) -> Result<(), Error> {
+        self.budget.memory(size_of::<Story>())?;
+        self.stories.push(Story::default());
+        (self.state.dest, self.state.end) = (Dest::Text, end);
+        (self.state.chars, self.state.para) = (Chars::default(), Para::default());
+        Ok(())
+    }
+
+    fn end_story(&mut self) -> Result<Vec<Block>, Error> {
+        if self.story().has_text() {
+            self.end_paragraph(None)?;
+        }
+        self.enter(0)?;
+        // A table may have come to nothing.
+        if self.story().is_empty() {
+            self.end_paragraph(Some(0))?;
+        }
+        Ok(self.stories.pop().map(|story| story.blocks).unwrap_or_default())
+    }
+
+    // Text.
+
+    fn text(&mut self, text: &[u8]) -> Result<(), Error> {
+        self.starred = false;
+        let skipped = self.skip.min(text.len());
+        self.skip -= skipped;
+        let text = &text[skipped..];
+        if text.is_empty() || self.stack.is_empty() {
+            return Ok(());
+        }
+        self.budget.work(text.len())?;
+        match self.state.dest {
+            Dest::Skip
+            | Dest::Field
+            | Dest::Upr
+            | Dest::Object
+            | Dest::RowProps
+            | Dest::Info
+            | Dest::Styles
+            | Dest::Defaults => {}
+            Dest::Picture => {
+                self.budget.memory(text.len() / 2 + 1)?;
+                self.picture.iter_mut().for_each(|picture| picture.digits(text));
+            }
+            _ => {
+                // Once as bytes and once as text, which may take three times as much.
+                self.budget.memory(4 * text.len())?;
+                self.bytes.extend_from_slice(text);
+            }
+        }
+        Ok(())
+    }
+
+    /// Decodes the text that waits for it.
+    fn flush(&mut self) -> Result<(), Error> {
+        if self.bytes.is_empty() {
+            return Ok(());
+        }
+        let bytes = std::mem::take(&mut self.bytes);
+        let number = match self.state.dest {
+            Dest::Fonts => self.font,
+            Dest::Text => self.state.chars.font.or(self.default_font),
+            // Names are in the document's own set, whatever font is spoken of.
+            _ => None,
+        };
+        let font = number.and_then(|n| self.fonts.get(&n));
+        if self.state.dest == Dest::Text && font.is_some_and(|font| font.has_signs) {
+            // Only the font knows what these codes show.
+            let sign = |&b: &u8| match b {
+                0x21.. => char::from_u32(0xf000 + u32::from(b)).unwrap_or(charset::UNKNOWN),
+                b => char::from(b),
+            };
+            let text: String = bytes.iter().map(sign).collect();
+            return self.put(&text);
+        }
+        let page = font.and_then(|font| font.page).unwrap_or(self.page);
+        let text = charset::decode(page, &bytes);
+        for _ in 0..text.matches(charset::UNKNOWN).count() {
+            self.lose(What::Character, How::Replaced);
+        }
+        self.put(&text)
+    }
+
+    /// Puts characters where the text of the group goes.
+    fn put(&mut self, text: &str) -> Result<(), Error> {
+        if self.half.take().is_some() {
+            self.lose(What::Character, How::Replaced);
+            self.put(charset::UNKNOWN.encode_utf8(&mut [0; 4]))?;
+        }
+        match self.state.dest {
+            Dest::Text => return self.put_text(text),
+            Dest::Fonts => {
+                for c in text.chars() {
+                    if c == ';' { self.end_font() } else { self.name.push(c) }
+                }
+            }
+            Dest::Colors => {
+                for _ in text.matches(';') {
+                    self.end_color()?;
+                }
+            }
+            Dest::Style => {
+                if let Some(entry) = self.entries.last_mut().filter(|entry| !entry.is_named) {
+                    let (name, end) = text.split_once(';').map_or((text, false), |(name, _)| (name, true));
+                    entry.name.push_str(name);
+                    entry.is_named = end;
+                }
+            }
+            Dest::InfoText(which) => {
+                let info = &mut self.document.info;
+                let place = match which {
+                    InfoText::Title => &mut info.title,
+                    InfoText::Subject => &mut info.subject,
+                    InfoText::Author => &mut info.author,
+                    InfoText::Keywords => &mut info.keywords,
+                    InfoText::Comment => &mut info.comment,
+                };
+                let is_text = |c: &char| !c.is_control();
+                place.get_or_insert_default().extend(text.chars().filter(is_text));
+            }
+            Dest::Generator => self.generator.push_str(text),
+            Dest::Instruction => {
+                if let Some(frame) = self.story().frames.last_mut() {
+                    frame.instruction.push_str(text);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn put_text(&mut self, text: &str) -> Result<(), Error> {
+        if self.state.chars.is_deleted {
+            self.lose(What::Revision, How::Dropped);
+            return Ok(());
+        }
+        for (i, part) in
+            text.split(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')).enumerate()
+        {
+            if i > 0 {
+                // Which character it was that parts them.
+                let at = part.as_ptr() as usize - text.as_ptr() as usize;
+                match text[..at].chars().next_back() {
+                    Some('\t') => self.put_inline(InlineKind::Tab)?,
+                    Some('\u{2028}' | '\u{2029}') => self.put_inline(InlineKind::LineBreak)?,
+                    _ => self.lose(What::Character, How::Dropped),
+                }
+            }
+            if !part.is_empty() {
+                self.settle_reference()?;
+                let State { chars, .. } = &self.state;
+                let story = self.stories.last_mut().expect("the main text stays");
+                self.budget.memory(story.put_text(part, chars))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_inline(&mut self, kind: InlineKind) -> Result<(), Error> {
+        self.settle_reference()?;
+        let chars = self.state.chars.clone();
+        self.budget.memory(self.stories.last_mut().expect("the main text stays").put(kind, chars))
+    }
+
+    /// A `\chftn` that no note follows is the number of the note that the text is in.
+    fn settle_reference(&mut self) -> Result<(), Error> {
+        match self.story().reference.take() {
+            Some(chars) => {
+                let story = self.stories.last_mut().expect("the main text stays");
+                self.budget.memory(story.put(InlineKind::NoteNumber, chars))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// A unit of UTF-16, or a whole character of a program that did not know better.
+    fn unit(&mut self, n: i32) -> Result<(), Error> {
+        self.skip = self.state.fallback;
+        if let Some(c) = u32::try_from(n).ok().filter(|&n| n > 0xffff).and_then(char::from_u32) {
+            return self.put(c.encode_utf8(&mut [0; 4]));
+        }
+        let unit = (n & 0xffff) as u16;
+        let c = match (self.half, unit) {
+            (None, 0xd800..=0xdbff) => {
+                self.half = Some(unit);
+                return Ok(());
+            }
+            (Some(half), 0xdc00..=0xdfff) => {
+                self.half = None;
+                char::decode_utf16([half, unit]).next().and_then(Result::ok)
+            }
+            _ => char::from_u32(u32::from(unit)),
+        };
+        if c.is_none() {
+            self.lose(What::Character, How::Replaced);
+        }
+        self.put(c.unwrap_or(charset::UNKNOWN).encode_utf8(&mut [0; 4]))
+    }
+
+    fn symbol(&mut self, b: u8) -> Result<(), Error> {
+        match b {
+            b'*' => self.starred = true,
+            b'~' => return self.put("\u{a0}"),
+            b'-' => return self.put("\u{ad}"),
+            b'_' => return self.put("\u{2011}"),
+            b'{' => return self.put("{"),
+            b'}' => return self.put("}"),
+            b'\\' => return self.put("\\"),
+            b'\t' => return self.word("tab", None, false),
+            b'\r' | b'\n' => return self.word("par", None, false),
+            // A subentry of an index, and the start of a formula.
+            b':' | b'|' => {}
+            _ => self.lose(What::Damage, How::Dropped),
+        }
+        Ok(())
+    }
+
+    // Control words.
+
+    fn word(&mut self, name: &str, n: Option<i32>, starred: bool) -> Result<(), Error> {
+        if self.destination(name, starred)? {
+            return Ok(());
+        }
+        let dest = self.state.dest;
+        let has_text = matches!(dest, Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction);
+        match dest {
+            Dest::Fonts => self.font_word(name, n),
+            Dest::Colors => self.color_word(name, n),
+            Dest::Picture => {
+                self.picture.iter_mut().for_each(|picture| picture.word(name, n));
+            }
+            Dest::Style if self.style_word(name, n, starred) => return Ok(()),
+            _ => {}
+        }
+        if matches!(dest, Dest::Text | Dest::RowProps) && self.table_word(name, n)? {
+            return Ok(());
+        }
+        if has_text && (self.char_word(name, n) || self.para_word(name, n)?) {
+            return Ok(());
+        }
+        if dest == Dest::Text && (self.text_word(name, n)? || self.page_word(name, n)?) {
+            return Ok(());
+        }
+        // Characters, which any text can have.
+        let text = match name {
+            "u" => return self.unit(n.unwrap_or(0)),
+            "uc" => {
+                self.state.fallback = usize::try_from(n.unwrap_or(1)).unwrap_or(0);
+                return Ok(());
+            }
+            "emdash" => "—",
+            "endash" => "–",
+            "bullet" => "•",
+            "lquote" => "‘",
+            "rquote" => "’",
+            "ldblquote" => "“",
+            "rdblquote" => "”",
+            "emspace" => "\u{2003}",
+            "enspace" => "\u{2002}",
+            "qmspace" => "\u{2005}",
+            "ltrmark" => "\u{200e}",
+            "rtlmark" => "\u{200f}",
+            "zwj" => "\u{200d}",
+            "zwnj" => "\u{200c}",
+            "zwbo" => "\u{200b}",
+            "zwnbo" => "\u{2060}",
+            "tab" => "\t",
+            _ => return self.document_word(name, n),
+        };
+        self.put(text)
+    }
+
+    /// Words that say where the text of their group goes. Whether it was one.
+    fn destination(&mut self, name: &str, starred: bool) -> Result<bool, Error> {
+        let dest = self.state.dest;
+        let is_text = matches!(dest, Dest::Text);
+        let (to, end) = match name {
+            "fonttbl" => (Dest::Fonts, End::Font),
+            "colortbl" => (Dest::Colors, End::Nothing),
+            "stylesheet" => (Dest::Styles, End::Nothing),
+            "defchp" | "defpap" => {
+                (self.state.chars, self.state.para) = (Chars::default(), Para::default());
+                (Dest::Defaults, if name == "defchp" { End::DefaultChars } else { End::DefaultParas })
+            }
+            "generator" => (Dest::Generator, End::Generator),
+            "info" => (Dest::Info, End::Nothing),
+            "title" if dest == Dest::Info => (Dest::InfoText(InfoText::Title), End::Nothing),
+            "subject" if dest == Dest::Info => (Dest::InfoText(InfoText::Subject), End::Nothing),
+            "author" if dest == Dest::Info => (Dest::InfoText(InfoText::Author), End::Nothing),
+            "keywords" if dest == Dest::Info => (Dest::InfoText(InfoText::Keywords), End::Nothing),
+            "doccomm" if dest == Dest::Info => (Dest::InfoText(InfoText::Comment), End::Nothing),
+            "upr" => (Dest::Upr, End::Nothing),
+            // Where the text would go without the group around it.
+            "ud" => {
+                let around = self.stack.iter().rev().map(|state| state.dest).find(|&dest| dest != Dest::Upr);
+                (around.unwrap_or(Dest::Skip), End::Nothing)
+            }
+            _ if dest == Dest::Upr => (Dest::Skip, End::Nothing),
+            "pict" if matches!(dest, Dest::Text | Dest::Object) => {
+                self.picture = Some(PictureBuild::default());
+                (Dest::Picture, End::Picture)
+            }
+            "shppict" => return Ok(true),
+            "shp" | "shpgrp" | "do" | "object" if is_text => {
+                self.lose(What::Object, How::Replaced);
+                (Dest::Object, End::Nothing)
+            }
+            "shp" | "shpgrp" | "shpinst" | "sp" | "sv" if dest == Dest::Object => return Ok(true),
+            "result" if dest == Dest::Object => (Dest::Text, End::Nothing),
+            "shptxt" | "dptxbxtext" if dest == Dest::Object => {
+                self.start_story(End::TextBox)?;
+                return Ok(true);
+            }
+            "field" if is_text => {
+                self.settle_reference()?;
+                self.budget.memory(size_of::<Frame>())?;
+                self.story().frames.push(Frame::default());
+                (Dest::Field, End::Field)
+            }
+            "field" => {
+                self.lose(What::Field, How::Dropped);
+                (Dest::Skip, End::Nothing)
+            }
+            "fldinst" if dest == Dest::Field => (Dest::Instruction, End::Nothing),
+            "fldrslt" if dest == Dest::Field => {
+                self.start_result();
+                (Dest::Text, End::Result)
+            }
+            "footnote" if is_text => {
+                self.start_note()?;
+                return Ok(true);
+            }
+            "header" | "headerr" | "headerl" | "headerf" | "footer" | "footerr" | "footerl" | "footerf"
+                if is_text =>
+            {
+                let pages = match name.as_bytes()[6..] {
+                    [b'f'] => Pages::First,
+                    [b'l'] => Pages::Even,
+                    _ => Pages::Other,
+                };
+                self.start_story(End::Band { is_footer: name.starts_with('f'), pages })?;
+                return Ok(true);
+            }
+            "nesttableprops" => (Dest::RowProps, End::Nothing),
+            "listtext" | "pntext" if is_text => {
+                self.lose(What::List, How::Replaced);
+                return Ok(true);
+            }
+            "bkmkstart" => {
+                self.lose(What::Bookmark, How::Dropped);
+                (Dest::Skip, End::Nothing)
+            }
+            "annotation" => {
+                self.lose(What::Comment, How::Dropped);
+                (Dest::Skip, End::Nothing)
+            }
+            // What says the same as something else that is read, or says nothing of the document.
+            "nonshppict" | "nonesttables" | "shprslt" | "bkmkend" | "atnid" | "atnauthor" | "atnref"
+            | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
+            | "fontfile" | "fname" | "panose" | "pn" | "pnseclvl" | "listtable" | "listoverridetable"
+            | "rsidtbl" | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping"
+            | "datastore" | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background"
+            | "ftnsep" | "ftnsepc" | "ftncn" | "aftnsep" | "aftnsepc" | "aftncn" | "datafield"
+            | "blipuid" | "picprop" | "keycode" | "userprops" | "operator" | "category" | "manager"
+            | "company" | "hlinkbase" | "creatim" | "revtim" | "printim" | "buptim" | "txe" | "rxe"
+            | "objdata" | "objclass" | "objname" | "objalias" | "objsect" | "oleclsid" => {
+                (Dest::Skip, End::Nothing)
+            }
+            "xe" | "tc" | "tcn" => {
+                self.lose(What::Field, How::Dropped);
+                (Dest::Skip, End::Nothing)
+            }
+            "cs" | "ts" | "ds" if starred && dest == Dest::Style => return Ok(false),
+            _ if starred => {
+                self.lose(What::Unknown, How::Dropped);
+                (Dest::Skip, End::Nothing)
+            }
+            _ => return Ok(false),
+        };
+        self.state.dest = to;
+        // A group in the font table ends its font also if it is something else itself.
+        if end != End::Nothing {
+            self.state.end = end;
+        }
+        Ok(true)
+    }
+
+    /// Words that stand for something in the text.
+    fn text_word(&mut self, name: &str, n: Option<i32>) -> Result<bool, Error> {
+        if self.state.chars.is_deleted && matches!(name, "tab" | "line" | "page" | "column") {
+            self.lose(What::Revision, How::Dropped);
+            return Ok(true);
+        }
+        let field = |kind| InlineKind::Field(docmeleon_text::Field { kind, result: Vec::new() });
+        let kind = match name {
+            "par" => {
+                self.end_paragraph(None)?;
+                return Ok(true);
+            }
+            "sect" => {
+                self.end_section()?;
+                return Ok(true);
+            }
+            "tab" => InlineKind::Tab,
+            "line" => InlineKind::LineBreak,
+            // A `\line` follows it.
+            "lbr" => return Ok(true),
+            "page" => InlineKind::Break(Break::Page),
+            "column" => InlineKind::Break(Break::Column),
+            "chpgn" => field(FieldKind::PageNumber),
+            "sectnum" => field(FieldKind::SectionNumber),
+            "chdate" | "chdpl" | "chdpa" => field(FieldKind::Date),
+            "chtime" => field(FieldKind::Time),
+            "chftn" => {
+                self.settle_reference()?;
+                let chars = self.state.chars.clone();
+                self.story().reference = Some(chars);
+                return Ok(true);
+            }
+            "ftnalt" => {
+                if let End::Note(id) = self.state.end {
+                    self.document.notes[id.0 as usize].kind = NoteKind::Endnote;
+                }
+                return Ok(true);
+            }
+            "revised" if n != Some(0) => {
+                self.lose(What::Revision, How::Approximated);
+                return Ok(true);
+            }
+            _ => return Ok(false),
+        };
+        self.put_inline(kind)?;
+        Ok(true)
+    }
+
+    fn start_note(&mut self) -> Result<(), Error> {
+        let reference = self.story().reference.take();
+        if reference.is_none() {
+            // Its mark is not a number, and stands in the text as what it is.
+            self.lose(What::Note, How::Approximated);
+        }
+        self.budget.memory(size_of::<Note>())?;
+        let id = NoteId(self.document.notes.len() as u32);
+        self.document.notes.push(Note::default());
+        let chars = reference.unwrap_or_else(|| self.state.chars.clone());
+        let story = self.stories.last_mut().expect("the main text stays");
+        self.budget.memory(story.put(InlineKind::Note(id), chars))?;
+        self.start_story(End::Note(id))
+    }
+
+    /// Words that say something of the document as a whole.
+    fn document_word(&mut self, name: &str, n: Option<i32>) -> Result<(), Error> {
+        let number = n.unwrap_or(0);
+        match name {
+            "ansi" => self.page = charset::WINDOWS_WEST,
+            "mac" => self.page = charset::MAC_ROMAN,
+            "pc" => self.page = 437,
+            "pca" => self.page = 850,
+            "ansicpg" => match u16::try_from(number).ok().filter(|&page| charset::is_known(page)) {
+                Some(page) => self.page = page,
+                // Some programs write 0 where they mean none.
+                None if number == 0 => {}
+                None => self.lose(What::Character, How::Approximated),
+            },
+            "deff" => self.default_font = Some(number),
+            "deflang" => {
+                self.default_language = u16::try_from(number).ok().and_then(language::name).map(Arc::from);
+            }
+            "deftab" => self.document.default_tab = Some(Length::twips(number.into())),
+            "facingp" => self.document.even_pages_differ = n != Some(0),
+            "margmirror" => self.document.mirrored_margins = n != Some(0),
+            "widowctrl" => self.widow_control = n != Some(0),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // The end.
+
+    fn finish(mut self) -> Result<(Document, Losses), Error> {
+        self.flush()?;
+        while !self.is_done && !self.stack.is_empty() {
+            if self.stack.len() == 1 {
+                self.lose(What::Damage, How::Approximated);
+            }
+            self.close()?;
+        }
+        if self.story().has_text() {
+            self.end_paragraph(None)?;
+        }
+        self.enter(0)?;
+        if self.story().is_empty() && self.sections.is_empty() {
+            self.end_paragraph(Some(0))?;
+        }
+        // What comes after the last `\sect` is a section, if there is anything.
+        if !self.story().is_empty() {
+            self.push_section()?;
+        }
+        let (pages, first_page) = (self.pages, self.first_page);
+        let raw = std::mem::take(&mut self.sections);
+        let sections = raw.into_iter().enumerate().map(|(i, raw)| {
+            let mut section = raw.props.section(&pages);
+            (section.headers, section.footers, section.blocks) = (raw.headers, raw.footers, raw.blocks);
+            if i == 0 {
+                section.first_page = section.first_page.or(first_page);
+            }
+            section
+        });
+        self.document.sections = sections.collect();
+        Ok((self.document, self.losses))
+    }
+
+    fn end_section(&mut self) -> Result<(), Error> {
+        if self.stories.len() > 1 {
+            // There are no sections in a header or a note.
+            self.lose(What::Section, How::Dropped);
+            return self.end_paragraph(None);
+        }
+        self.state.para.in_table = false;
+        self.end_paragraph(Some(0))?;
+        self.push_section()
+    }
+
+    fn push_section(&mut self) -> Result<(), Error> {
+        self.budget.memory(size_of::<docmeleon_text::Section>())?;
+        let blocks = std::mem::take(&mut self.story().blocks);
+        let (headers, footers) = (std::mem::take(&mut self.headers), std::mem::take(&mut self.footers));
+        self.sections.push(RawSection { props: self.section, headers, footers, blocks });
+        self.section.restart = None;
+        Ok(())
+    }
+
+    fn style_of(&mut self, number: Option<i32>, is_char: bool) -> Option<StyleId> {
+        let flat = self.flat.as_ref()?;
+        let found = flat.numbers.get(&(is_char, number.unwrap_or(0))).copied();
+        if found.is_none() && number.is_some_and(|n| n != 0) {
+            self.lose(What::Style, How::Dropped);
+        }
+        found
+    }
+}
