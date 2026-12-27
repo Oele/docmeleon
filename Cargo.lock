@@ -80,6 +80,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-writenow"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "encoding_rs"
 version = "0.8.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
