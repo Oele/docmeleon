@@ -281,6 +281,11 @@ fn pictures_and_drawings() {
     assert_eq!((placed.width, placed.height), (Some(Length::twips(100)), Some(Length::twips(100))));
     assert_eq!(what, [(What::Picture, How::Approximated)]);
 
+    // Too large to be written again as it is.
+    let document = read(br"{\rtf1{\pict\pngblip\piccropt2000000000\picscaley200 00}}");
+    let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };
+    assert_eq!(placed.crop.top, Length::twips((i32::MAX / 8).into()));
+
     // Some program writes these with a capital.
     let document = read(br"{\rtf1{\pict\wmetafile1\picw366\pich47\picwGoal5490\pichGoal705 01}}");
     let InlineKind::Picture(placed) = &paragraphs(&document)[0].inlines[0].kind else { panic!() };

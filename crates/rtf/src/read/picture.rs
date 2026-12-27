@@ -71,8 +71,11 @@ impl PictureBuild {
             n => 10 * i64::from(n.filter(|&n| n > 0).unwrap_or(100)),
         };
         let ends = ends.map(|end| Length::twips(end.into()));
-        // In whole twips, as the file has all its lengths.
-        let scaled = |length: Length| Length::twips(length.scaled(thousandths, 1000).in_units(Unit::TWIP));
+        // In whole twips, as the file has all its lengths, and so that twice the sum of three still fits when it is written.
+        const MOST: i64 = i32::MAX as i64 / 8;
+        let scaled = |length: Length| {
+            Length::twips(length.scaled(thousandths, 1000).in_units(Unit::TWIP).clamp(-MOST, MOST))
+        };
         let shown = whole.map(|whole| scaled(whole - ends[0] - ends[1]));
         (shown.filter(|&shown| shown > Length::ZERO), ends.map(scaled))
     }
