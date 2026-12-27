@@ -54,6 +54,8 @@ enum PieceKind {
 #[derive(Default)]
 pub(super) struct Frame {
     pub(super) instruction: String,
+    /// How the instruction looks: programs show a result so that is not in the file.
+    pub(super) looks: Option<Chars>,
     /// What the paragraph had before the field's result.
     outer: Option<Vec<Piece>>,
     result: Vec<Piece>,
@@ -216,8 +218,9 @@ impl Reader {
         }
         self.settle_reference()?;
         self.budget.memory(size_of::<Piece>() + size_of::<Inline>())?;
+        let looks = frame.looks.filter(|_| frame.result.is_empty());
+        let chars = looks.unwrap_or_else(|| self.state.chars.clone());
         let kind = PieceKind::Field(kind_of(&frame.instruction), frame.result);
-        let chars = self.state.chars.clone();
         self.story().pieces.push(Piece { chars, kind });
         Ok(())
     }
@@ -250,7 +253,10 @@ impl Reader {
         let number = self.state.para.style;
         let style = self.style_of(number, false);
         let own = self.state.para.props();
-        self.budget.memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()))?;
+        let kept = self.state.para.own();
+        let size = size_of_val(&kept[..]) + kept.iter().map(|own| own.data.len()).sum::<usize>();
+        self.budget
+            .memory(size_of::<Block>() + size_of_val(own.tabs.as_deref().unwrap_or_default()) + size)?;
         let mark = self.state.chars.props.clone();
         let flat = self.flat.as_ref().expect("made before the first paragraph");
         let (below, unsaid) = flat.paras(style);
@@ -260,7 +266,7 @@ impl Reader {
         let (below, unsaid) = flat.chars(None, style);
         let mark = mark.beyond(&below, &unsaid);
         let inlines = self.inlines(pieces, style, &(below, unsaid));
-        Ok(Paragraph { style, props, inlines, mark, own: Vec::new() })
+        Ok(Paragraph { style, props, inlines, mark, own: kept })
     }
 
     /// What of these pieces is not said by the paragraph's style, in which characters stand as `plain` says.

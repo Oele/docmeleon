@@ -5,13 +5,14 @@ use std::sync::Arc;
 use docmeleon_core::{Color, Error, How, Length, Unit, What};
 use docmeleon_packing::language;
 use docmeleon_text::{
-    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Columns, LineSpacing, Lines, Page,
+    Alignment, Border, BorderKind, Capitals, CellJoin, CharProps, Columns, LineSpacing, Lines, Own, Page,
     ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind, TabLeader, TabStop,
     Underline, VerticalAlign,
 };
 
 use super::story::RowProps;
 use super::{Dest, Reader};
+use crate::kept::{self, Kept};
 
 /// How characters look, as far as the file has said it since the last `\plain`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,9 +37,27 @@ pub(super) struct Para {
     pub(super) style: Option<i32>,
     pub(super) in_table: bool,
     pub(super) nesting: usize,
+    /// Where it stands, if that is not in the flow of the text.
+    frame: Kept,
+    /// The room above and below it is up to the program.
+    auto: [bool; 2],
 }
 
 impl Para {
+    /// What it says that only RTF has.
+    pub(super) fn own(&self) -> Vec<Own> {
+        let mut spacing = Kept::default();
+        for (word, length, is_auto) in
+            [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
+        {
+            if is_auto {
+                spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
+            }
+        }
+        let all = [(&self.frame, &kept::FRAME), (&spacing, &kept::SPACING)];
+        all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
+    }
+
     pub(super) fn props(&self) -> ParaProps {
         let mut tabs = self.tabs.clone();
         tabs.sort_by_key(|tab| tab.position);
@@ -64,7 +83,7 @@ pub(super) enum Edge {
 }
 
 /// What a file says of pages.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct SectionProps {
     start: Option<SectionStart>,
     width: Option<Length>,
@@ -82,6 +101,9 @@ pub(super) struct SectionProps {
     is_titled: bool,
     first_page: Option<u32>,
     pub(super) restart: Option<()>,
+    /// What the model has no place for, and the widths of its columns.
+    kept: Kept,
+    widths: Kept,
 }
 
 impl SectionProps {
@@ -106,7 +128,20 @@ impl SectionProps {
             gap: self.gap.unwrap_or(twips(720)),
             line: self.line,
         };
+        let mut kept = self.kept.clone();
+        // Words that say nothing without another.
+        let (has_lines, has_grid) =
+            (kept.has("linemod"), kept.iter().any(|(word, _)| word.starts_with("sectspecify")));
+        let has_heading = kept.has("pgnhn");
+        kept.retain(|word| match word {
+            "linex" | "linestarts" | "linerestart" | "lineppage" => has_lines,
+            "sectexpand" | "sectlinegrid" => has_grid,
+            _ => has_heading || !word.starts_with("pgnhns"),
+        });
+        let own = [(&kept, &kept::SECTION), (&self.widths, &kept::COLUMNS)];
+        let own = own.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list));
         Section {
+            own: own.collect(),
             start: self.start.unwrap_or_default(),
             page,
             columns,
@@ -222,6 +257,8 @@ impl Reader {
             "fi" => said.first_line = Some(length),
             "sb" => said.above = Some(length),
             "sa" => said.below = Some(length),
+            "sbauto" => para.auto[0] = n == Some(1),
+            "saauto" => para.auto[1] = n == Some(1),
             "contextualspace" => said.none_between_same = Some(on),
             "sl" => (para.spacing, para.is_multiple) = (n, false),
             "slmult" => para.is_multiple = n == Some(1),
@@ -256,10 +293,11 @@ impl Reader {
                 self.edge = Edge::None;
                 self.lose(What::ParagraphFormat, How::Dropped);
             }
-            "cbpat" | "shading" | "posx" | "posy" | "absw" | "dropcapli" if n.is_some_and(|n| n != 0) => {
+            "cbpat" | "shading" if n.is_some_and(|n| n != 0) => {
                 self.lose(What::ParagraphFormat, How::Dropped);
             }
-            _ => return Ok(false),
+            "abslock" | "absnoovrlp" if !on => {}
+            _ => return Ok(para.frame.keep(&kept::FRAME, name, n)),
         }
         Ok(true)
     }
@@ -417,10 +455,17 @@ impl Reader {
             "titlepg" => section.is_titled = true,
             "pgnrestart" => section.restart = Some(()),
             "pgnstarts" => section.first_page = count,
-            "colno" | "linemod" | "vertalc" | "vertalb" | "vertalj" if n != Some(0) => {
-                self.lose(What::Section, How::Dropped);
+            "colno" | "colw" | "colsr" => {
+                let word = match name {
+                    "colno" => "colno",
+                    "colw" => "colw",
+                    _ => "colsr",
+                };
+                section.widths.push(word, n);
+                self.budget.memory(64)?;
             }
-            _ => return Ok(false),
+            "linemod" | "pgnhn" if n == Some(0) => section.kept.retain(|word| word != name),
+            _ => return Ok(section.kept.keep(&kept::SECTION, name, n)),
         }
         Ok(true)
     }

@@ -15,6 +15,7 @@ use docmeleon_text::{
     StyleId,
 };
 
+use crate::kept::{self, EAST, Kept, PLAIN};
 use crate::{File, Kind};
 use picture::PictureBuild;
 use properties::{Chars, Edge, Para, SectionProps};
@@ -134,6 +135,8 @@ struct Reader {
     page: u16,
     generator: String,
     default_font: Option<i32>,
+    /// The default font for letters of East Asia.
+    east_font: Option<i32>,
     default_language: Option<Arc<str>>,
     said_chars: CharProps,
     said_paras: ParaProps,
@@ -151,6 +154,9 @@ struct Reader {
     picture: Option<PictureBuild>,
     edge: Edge,
     widow_control: bool,
+    /// Options for the layout and the like, and whether a space follows a space, which one of them is about.
+    options: Kept,
+    has_spaces: bool,
     first_page: Option<u32>,
     /// The pages of the document, and of the present section.
     pages: SectionProps,
@@ -183,6 +189,7 @@ impl Reader {
             page: charset::WINDOWS_WEST,
             generator: String::new(),
             default_font: None,
+            east_font: None,
             default_language: None,
             said_chars: CharProps::default(),
             said_paras: ParaProps::default(),
@@ -198,6 +205,8 @@ impl Reader {
             picture: None,
             edge: Edge::None,
             widow_control: false,
+            options: Kept::default(),
+            has_spaces: false,
             first_page: None,
             pages: SectionProps::default(),
             section: SectionProps::default(),
@@ -428,8 +437,12 @@ impl Reader {
             }
             Dest::Generator => self.generator.push_str(text),
             Dest::Instruction => {
-                if let Some(frame) = self.story().frames.last_mut() {
+                let story = self.stories.last_mut().expect("the main text stays");
+                if let Some(frame) = story.frames.last_mut() {
                     frame.instruction.push_str(text);
+                    if frame.looks.is_none() && !text.trim().is_empty() {
+                        frame.looks = Some(self.state.chars.clone());
+                    }
                 }
             }
             _ => {}
@@ -466,6 +479,7 @@ impl Reader {
                 }
             }
             if !part.is_empty() {
+                self.has_spaces |= part.contains("  ");
                 self.settle_reference()?;
                 let State { chars, .. } = &self.state;
                 let story = self.stories.last_mut().expect("the main text stays");
@@ -786,6 +800,7 @@ impl Reader {
                 None => self.lose(What::Character, How::Approximated),
             },
             "deff" => self.default_font = Some(number),
+            "stshfdbch" => self.east_font = Some(number),
             "deflang" => {
                 self.default_language = u16::try_from(number).ok().and_then(language::name).map(Arc::from);
             }
@@ -793,6 +808,15 @@ impl Reader {
             "facingp" => self.document.even_pages_differ = n != Some(0),
             "margmirror" => self.document.mirrored_margins = n != Some(0),
             "widowctrl" => self.widow_control = n != Some(0),
+            // By the specification this is the same.
+            "nofeaturethrottle" if number == 1 => {
+                self.options.keep(&kept::DOCUMENT, "nouicompat", None);
+            }
+            // The first note has this number anyway.
+            "ftnstart" | "aftnstart" if number == 1 => {}
+            _ if n != Some(0) => {
+                self.options.keep(&kept::DOCUMENT, name, n);
+            }
             _ => {}
         }
         Ok(())
@@ -819,7 +843,7 @@ impl Reader {
         if !self.story().is_empty() {
             self.push_section()?;
         }
-        let (pages, first_page) = (self.pages, self.first_page);
+        let (pages, first_page) = (std::mem::take(&mut self.pages), self.first_page);
         let raw = std::mem::take(&mut self.sections);
         let sections = raw.into_iter().enumerate().map(|(i, raw)| {
             let mut section = raw.props.section(&pages);
@@ -830,7 +854,37 @@ impl Reader {
             section
         });
         self.document.sections = sections.collect();
+        self.keep_options();
         Ok((self.document, self.losses))
+    }
+
+    /// Keeps what the file says of the document that has no other place, unless it goes without saying.
+    fn keep_options(&mut self) {
+        let mut options = std::mem::take(&mut self.options);
+        let has_notes = |kind| self.document.notes.iter().any(|note| note.kind == kind);
+        let (footnotes, endnotes) = (has_notes(NoteKind::Footnote), has_notes(NoteKind::Endnote));
+        options.retain(|word| match word {
+            "ftnlytwnine" => true,
+            "aendnotes" => endnotes,
+            "enddoc" | "endnotes" => footnotes,
+            _ if word.starts_with("aftn") => endnotes,
+            _ if word.starts_with("ftn") => footnotes,
+            _ => true,
+        });
+        if !options.has(PLAIN) {
+            let name = |n: Option<i32>| self.fonts.get(&n?).map(|font| &font.name);
+            if self.has_spaces && self.east_font.is_some() && name(self.east_font) == name(self.default_font)
+            {
+                options.push(EAST, None);
+            }
+            if options.is_empty() && !self.has_spaces {
+                // Then it does not show.
+                return;
+            }
+        } else if options.iter().count() == 1 {
+            return;
+        }
+        self.document.own.push(options.own(&kept::DOCUMENT));
     }
 
     fn end_section(&mut self) -> Result<(), Error> {
@@ -848,7 +902,7 @@ impl Reader {
         self.budget.memory(size_of::<docmeleon_text::Section>())?;
         let blocks = std::mem::take(&mut self.story().blocks);
         let (headers, footers) = (std::mem::take(&mut self.headers), std::mem::take(&mut self.footers));
-        self.sections.push(RawSection { props: self.section, headers, footers, blocks });
+        self.sections.push(RawSection { props: self.section.clone(), headers, footers, blocks });
         self.section.restart = None;
         Ok(())
     }

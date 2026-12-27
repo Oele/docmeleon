@@ -12,13 +12,14 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, Rgb, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind,
+    Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, NoteId, NoteKind, Own,
     ParaProps, Paragraph, PictureKind, PlacedPicture, Section, SectionStart, Sides, Style, StyleId,
     StyleKind,
 };
 
-use crate::File;
 use crate::file::Tokens;
+use crate::kept::{self, EAST, Kept, List};
+use crate::{File, NAME};
 
 /// Writes a document as an RTF file, and says what of it is not in the file.
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
@@ -33,10 +34,12 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         font_numbers: HashMap::new(),
         colors: Vec::new(),
         color_numbers: HashMap::new(),
-        full: Vec::new(),
+        full: Arc::from([]),
         used_notes: 0,
+        options: Kept::default(),
         paid: 0,
     };
+    writer.options = writer.kept_with(&document.own, &kept::DOCUMENT)?.unwrap_or_else(Kept::plain);
     writer.collect()?;
     writer.document()?;
     Ok((writer.out.file(), writer.losses))
@@ -67,8 +70,10 @@ struct Writer<'a> {
     colors: Vec<Rgb>,
     color_numbers: HashMap<Rgb, i32>,
     /// What each style comes to, without the document's defaults.
-    full: Vec<(CharProps, ParaProps)>,
+    full: Arc<[(CharProps, ParaProps)]>,
     used_notes: usize,
+    /// Word's options for the layout.
+    options: Kept,
     /// How many tokens are paid for.
     paid: usize,
 }
@@ -106,7 +111,7 @@ impl Writer<'_> {
     fn collect(&mut self) -> Result<(), Error> {
         let document = self.document;
         self.collect_chars(&document.default_chars, false);
-        self.full = document.styles_in_full(&mut self.budget)?;
+        self.full = document.styles_in_full(&mut self.budget)?.into();
         for style in &document.styles {
             self.budget.work(1)?;
             self.collect_chars(&style.chars, false);
@@ -201,6 +206,15 @@ impl Writer<'_> {
             .fold(own.clone(), |props, below| props.over(below))
     }
 
+    /// What only the styles say of characters.
+    fn chars_of_styles(&self, style: Option<StyleId>, paragraph: Option<StyleId>) -> CharProps {
+        let of = |id: Option<StyleId>| Some(&self.full.get(id?.0 as usize)?.0);
+        [of(style), of(paragraph)]
+            .into_iter()
+            .flatten()
+            .fold(CharProps::default(), |props, below| props.over(below))
+    }
+
     /// How a paragraph stands.
     fn paras_at(&self, own: &ParaProps, style: Option<StyleId>) -> ParaProps {
         let below = style.and_then(|id| self.full.get(id.0 as usize)).map(|full| own.over(&full.1));
@@ -218,6 +232,9 @@ impl Writer<'_> {
         let default_font = document.default_chars.font.clone();
         if let Some(number) = default_font.and_then(|name| self.font_numbers.get(&(name, false)).copied()) {
             self.out.number("deff", number);
+            if self.options.has(EAST) {
+                self.out.number(EAST, number);
+            }
         }
         let default_language = document.default_chars.language.as_deref().and_then(language::number);
         if let Some(number) = default_language {
@@ -227,7 +244,7 @@ impl Writer<'_> {
         self.out.line();
         self.fonts_and_colors();
         self.defaults();
-        self.styles();
+        self.styles()?;
         self.info();
         self.pages();
         for (i, section) in document.sections.iter().enumerate() {
@@ -242,7 +259,7 @@ impl Writer<'_> {
             self.lose(What::Note, How::Dropped);
         }
         for own in document.own.iter().chain(document.sections.iter().flat_map(|section| &section.own)) {
-            if own.format != "rtf" {
+            if own.format != NAME {
                 self.losses.add(What::Own, How::Dropped, Place::Document);
             }
         }
@@ -301,32 +318,33 @@ impl Writer<'_> {
             self.out.open();
             self.out.star();
             self.out.word("defchp");
-            self.chars(&chars, true);
+            self.chars(&chars, None);
             self.out.close();
         }
         if !document.default_paras.is_empty() {
             self.out.open();
             self.out.star();
             self.out.word("defpap");
-            self.paras(&document.default_paras, true);
+            self.paras(&document.default_paras, None);
             self.out.close();
         }
         self.out.line();
     }
 
-    fn styles(&mut self) {
+    fn styles(&mut self) -> Result<(), Error> {
         let document = self.document;
         if document.styles.is_empty() {
-            return;
+            return Ok(());
         }
         self.out.open();
         self.out.word("stylesheet");
         for (i, style) in document.styles.iter().enumerate() {
             self.out.line();
-            self.style(i, style);
+            self.style(i, style)?;
         }
         self.out.close();
         self.out.line();
+        Ok(())
     }
 
     /// The number of a style. 0 would be that of all paragraphs that name none.
@@ -334,9 +352,14 @@ impl Writer<'_> {
         i32::try_from(id.0).ok().filter(|&n| (n as usize) < self.document.styles.len()).map(|n| n + 1)
     }
 
-    fn style(&mut self, i: usize, style: &Style) {
+    fn style(&mut self, i: usize, style: &Style) -> Result<(), Error> {
         let document = self.document;
         let number = i as i32 + 1;
+        let same_kind = |id: &StyleId| document.style(*id).is_some_and(|other| other.kind == style.kind);
+        let base = style.based_on.filter(same_kind);
+        let full = self.full.clone();
+        let nothing = Default::default();
+        let (base_chars, base_paras) = base.and_then(|id| full.get(id.0 as usize)).unwrap_or(&nothing);
         self.out.open();
         match style.kind {
             StyleKind::Character => {
@@ -344,18 +367,18 @@ impl Writer<'_> {
                 self.out.number("cs", number);
                 self.out.word("additive");
                 let chars = self.full[i].0.clone();
-                self.chars(&chars, true);
+                self.chars(&chars, None);
             }
             StyleKind::Paragraph => {
                 self.out.number("s", number);
                 let paras = self.paras_at(&ParaProps::default(), Some(StyleId(i as u32)));
-                self.paras(&paras, false);
+                self.paras(&paras, Some(base_paras));
+                self.kept_of_paragraph(&style.own, &paras)?;
                 let chars = self.chars_at(&CharProps::default(), None, Some(StyleId(i as u32)));
-                self.chars(&chars, false);
+                self.chars(&chars, Some(base_chars));
             }
         }
-        let same_kind = |id: &StyleId| document.style(*id).is_some_and(|other| other.kind == style.kind);
-        if let Some(base) = style.based_on.filter(same_kind).and_then(|id| self.number_of(id)) {
+        if let Some(base) = base.and_then(|id| self.number_of(id)) {
             self.out.number("sbasedon", base);
         }
         let next = style.next.filter(same_kind).and_then(|id| self.number_of(id));
@@ -364,6 +387,7 @@ impl Writer<'_> {
         }
         self.name(&style.name, What::Style);
         self.out.close();
+        Ok(())
     }
 
     fn info(&mut self) {
@@ -421,8 +445,48 @@ impl Writer<'_> {
         if document.mirrored_margins {
             self.out.word("margmirror");
         }
-        self.out.word("ftnbj");
+        let options = std::mem::take(&mut self.options);
+        // Notes stand where the model says, unless the file they come from said it otherwise.
+        if !["ftntj", "enddoc", "endnotes"].iter().any(|word| options.has(word)) {
+            self.out.word("ftnbj");
+        }
+        if !["aendnotes", "aftnbj", "aftntj"].iter().any(|word| options.has(word)) {
+            self.out.word("aenddoc");
+        }
+        self.kept(&options);
         self.out.line();
+    }
+
+    /// The words of a list that go along with something.
+    fn kept_with(&mut self, own: &[Own], list: &List) -> Result<Option<Kept>, Error> {
+        for own in own {
+            self.budget.work(own.data.len())?;
+            self.budget.memory(own.data.len().saturating_mul(16))?;
+        }
+        Ok(Kept::of(own, list))
+    }
+
+    /// Words of RTF that the document came with.
+    fn kept(&mut self, kept: &Kept) {
+        for (word, n) in kept.iter().filter(|&(word, _)| word != EAST) {
+            match n {
+                Some(n) => self.out.number(word, n),
+                None => self.out.word(word),
+            }
+        }
+    }
+
+    /// What a paragraph or a style says that only RTF has, if it still fits how that stands now.
+    fn kept_of_paragraph(&mut self, own: &[Own], paras: &ParaProps) -> Result<(), Error> {
+        let frame = self.kept_with(own, &kept::FRAME)?.unwrap_or_default();
+        self.kept(&frame);
+        for (word, n) in self.kept_with(own, &kept::SPACING)?.unwrap_or_default().iter() {
+            let length = if word == "sbauto" { paras.above } else { paras.below };
+            if n == Some(twips(length.unwrap_or_default())) {
+                self.out.number(word, 1);
+            }
+        }
+        Ok(())
     }
 
     // Sections.
@@ -466,6 +530,12 @@ impl Writer<'_> {
         }
         if section.first_page_differs {
             self.out.word("titlepg");
+        }
+        let kept = self.kept_with(&section.own, &kept::SECTION)?.unwrap_or_default();
+        self.kept(&kept);
+        let widths = self.kept_with(&section.own, &kept::COLUMNS)?.unwrap_or_default();
+        if widths.iter().filter(|&(word, _)| word == "colno").count() == usize::from(section.columns.count) {
+            self.kept(&widths);
         }
         self.out.line();
         self.bands(&section.headers, "header")?;
@@ -538,10 +608,15 @@ impl Writer<'_> {
         if let Some(number) = style.and_then(|id| self.number_of(id)) {
             self.out.number("s", number);
         }
-        self.paras(&self.paras_at(&p.props, style), false);
-        self.chars(&self.chars_at(&p.mark, None, style), false);
+        let full = self.full.clone();
+        let nothing = Default::default();
+        let (chars, paras) = style.and_then(|id| full.get(id.0 as usize)).unwrap_or(&nothing);
+        let props = self.paras_at(&p.props, style);
+        self.paras(&props, Some(paras));
+        self.kept_of_paragraph(&p.own, &props)?;
+        self.chars(&self.chars_at(&p.mark, None, style), Some(chars));
         self.inlines(&p.inlines, style)?;
-        if p.own.iter().any(|own| own.format != "rtf") {
+        if p.own.iter().any(|own| own.format != NAME) {
             self.lose(What::Own, How::Dropped);
         }
         match (end, tables) {
@@ -573,7 +648,7 @@ impl Writer<'_> {
             if inline.style != style {
                 self.lose(What::Style, How::Dropped);
             }
-            if inline.own.iter().any(|own| own.format != "rtf") {
+            if inline.own.iter().any(|own| own.format != NAME) {
                 self.lose(What::Own, How::Dropped);
             }
             let chars = self.chars_at(&inline.props, style, paragraph);
@@ -582,7 +657,7 @@ impl Writer<'_> {
             if let Some(number) = style.and_then(|id| self.number_of(id)) {
                 self.out.number("cs", number);
             }
-            self.chars(&chars, false);
+            self.chars(&chars, Some(&self.chars_of_styles(style, paragraph)));
             match &inline.kind {
                 InlineKind::Text(text) => self.text(text, &chars)?,
                 InlineKind::Tab => self.out.word("tab"),

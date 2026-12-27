@@ -6,7 +6,7 @@ use std::sync::Arc;
 use docmeleon_core::{Color, Error, How, Length, Rgb, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{
-    Alignment, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, Style, StyleId, StyleKind,
+    Alignment, Capitals, CharProps, LineSpacing, Own, ParaProps, Position, Strike, Style, StyleId, StyleKind,
     Underline,
 };
 
@@ -35,6 +35,7 @@ pub(super) struct Entry {
     next: Option<i32>,
     chars: CharProps,
     paras: ParaProps,
+    own: Vec<Own>,
 }
 
 /// The styles with all that they come to, as RTF repeats it in the text.
@@ -179,6 +180,7 @@ impl Reader {
         if let Some(entry) = self.entries.last_mut() {
             entry.chars = self.state.chars.props.clone();
             entry.paras = self.state.para.props();
+            entry.own = self.state.para.own();
             entry.name.truncate(entry.name.trim_end().len());
         }
         if self.entries.last().is_some_and(|entry| entry.is_other) {
@@ -260,7 +262,7 @@ impl Reader {
                 based_on: based_on[i],
                 chars: entry.chars,
                 paras: if entry.kind == StyleKind::Paragraph { entry.paras } else { ParaProps::default() },
-                own: Vec::new(),
+                own: if entry.kind == StyleKind::Paragraph { entry.own } else { Vec::new() },
             })
             .collect();
         // RTF says in each style all that it comes to, but LibreOffice only what differs from the one it is based on.
