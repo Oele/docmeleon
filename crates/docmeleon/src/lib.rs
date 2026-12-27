@@ -21,6 +21,8 @@
 
 pub use docmeleon_core as core;
 pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "docx")]
+pub use docmeleon_docx as docx;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "rtf")]
@@ -36,6 +38,9 @@ pub use docmeleon_writenow as writenow;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Format {
+    /// Word's .docx, which Word 2007 and later have. What is saved is as Word 2013 and later have it.
+    #[cfg(feature = "docx")]
+    Docx,
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
@@ -67,6 +72,8 @@ pub enum Match {
 impl Format {
     /// All formats that are on.
     pub const ALL: &[Format] = &[
+        #[cfg(feature = "docx")]
+        Format::Docx,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
         #[cfg(feature = "rtf")]
@@ -82,6 +89,8 @@ impl Format {
     /// The name to call it by.
     pub fn name(self) -> &'static str {
         match self {
+            #[cfg(feature = "docx")]
+            Format::Docx => "Word 2007 and later",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "rtf")]
@@ -98,6 +107,8 @@ impl Format {
     /// How the names of its files end. It never decides what a file is.
     pub fn extension(self) -> &'static str {
         match self {
+            #[cfg(feature = "docx")]
+            Format::Docx => "docx",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
             #[cfg(feature = "rtf")]
@@ -116,6 +127,10 @@ impl Format {
         // Not used if every format is off.
         let _ = data;
         match self {
+            #[cfg(feature = "docx")]
+            Format::Docx if docmeleon_docx::is_docx(data) => Match::Sure,
+            #[cfg(feature = "docx")]
+            Format::Docx => Match::No,
             #[cfg(feature = "macwrite")]
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
@@ -186,6 +201,11 @@ pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
 pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
     let _ = (data, limits);
     match format {
+        #[cfg(feature = "docx")]
+        Format::Docx => {
+            let (document, losses) = docmeleon_docx::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "macwrite")]
         Format::MacWrite => {
             let (document, losses) = docmeleon_macwrite::open(data, limits)?;
@@ -216,6 +236,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
 pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Saved, Error> {
     let _ = (document, limits);
     match format {
+        #[cfg(feature = "docx")]
+        Format::Docx => {
+            let (data, losses) = docmeleon_docx::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
         #[cfg(feature = "macwrite")]
         Format::MacWrite => {
             let (data, losses) = docmeleon_macwrite::save(document, limits)?;

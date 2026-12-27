@@ -7,7 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["macwrite", "rtf", "wordperfect", "writenow"]
+default = ["docx", "macwrite", "rtf", "wordperfect", "writenow"]
+# Word's .docx, of 2007 and later.
+docx = ["dep:docmeleon-docx"]
 # MacWrite 1 to 5.
 macwrite = ["dep:docmeleon-macwrite"]
 # Rich Text Format.
@@ -19,6 +21,7 @@ writenow = ["dep:docmeleon-writenow"]
 
 [dependencies]
 docmeleon-core.workspace = true
+docmeleon-docx = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-text.workspace = true
