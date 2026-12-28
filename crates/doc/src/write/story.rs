@@ -142,7 +142,8 @@ impl<'a> Writer<'a> {
         let below = self.styles.standing.paras_at(&p.props, style);
         (self.style, self.is_backward) = (style, below.right_to_left == Some(true));
 
-        let numbered = self.story.counts.count(document, &mut self.numbers, p);
+        // Word has a file say nothing of the language that numbers are written out in, so that they are in English here.
+        let numbered = self.story.counts.count(document, &mut self.numbers, p, None);
         if let Some(label) = p.label.as_ref().filter(|label| label.item.is_some()) {
             let plain = document.default_chars.over(&PLAIN);
             match &numbered {
@@ -156,19 +157,13 @@ impl<'a> Writer<'a> {
                 None => self.lose(What::List, How::Replaced),
             }
         }
-        // A paragraph is an item by its style alone if the level belongs to that.
         let of_style = self.styles.standing.item(style);
-        let is_said = |list: u16, item: docmeleon_text::Item| {
-            of_style.is_some_and(|(of, is_linked)| {
-                is_linked && (self.numbers.first(of.list), of.level) == (list, item.level)
-            })
-        };
         let mut said = Said::default();
         let level = match &numbered {
-            Some(own) if is_said(own.list, own.item) => None,
+            Some(own) if self.numbers.is_by_style(own, of_style) => None,
             Some(own) => {
                 said.byte(0x260a, own.item.level);
-                said.word(0x460b, own.list);
+                said.word(0x460b, own.list as u16);
                 self.numbers.level(own.item)
             }
             None => {

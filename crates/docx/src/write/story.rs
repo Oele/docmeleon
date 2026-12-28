@@ -108,15 +108,9 @@ impl<'a> Writer<'a> {
                 None => self.lose(What::List, How::Replaced),
             }
         }
-        // A paragraph is an item by its style alone if the level belongs to that.
         let of_style = self.styles.standing.item(style);
-        let is_said = |list: usize, item: docmeleon_text::Item| {
-            of_style.is_some_and(|(of, is_linked)| {
-                is_linked && (self.numbers.first(of.list), of.level) == (list, item.level)
-            })
-        };
         let (item, level) = match &numbered {
-            Some(own) if is_said(own.list, own.item) => (None, None),
+            Some(own) if self.numbers.is_by_style(own, of_style) => (None, None),
             Some(own) => (Some((own.list, usize::from(own.item.level))), self.numbers.level(own.item)),
             None => (of_style.map(|_| (0, 0)), None),
         };

@@ -6,12 +6,13 @@ use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{Document, ParaProps, StyleId, StyleKind};
 use docmeleon_word::Lost;
+use docmeleon_word::write::lists::Numbers;
 use docmeleon_word::write::paras::to_say;
 use docmeleon_word::write::styles::{NO_LEVEL, Standing, in_order, usual_paras};
 
 use super::HEAD;
+use super::MAIN;
 use super::properties::{Said, chars, paras, put};
-use super::{MAIN, lists};
 use crate::names::NO_STYLE;
 use crate::read::styles::file_name;
 
@@ -75,7 +76,7 @@ pub(super) struct Styles {
 impl Styles {
     pub(super) fn new(
         document: &Document,
-        numbers: &mut lists::Numbers,
+        numbers: &mut Numbers,
         lost: &mut Lost,
         budget: &mut Budget,
     ) -> Result<Styles, Error> {
@@ -140,7 +141,7 @@ impl Styles {
     fn all(
         &mut self,
         document: &Document,
-        numbers: &mut lists::Numbers,
+        numbers: &mut Numbers,
         lost: &mut Lost,
         budget: &mut Budget,
     ) -> Result<(), Error> {
@@ -163,7 +164,7 @@ impl Styles {
         document: &Document,
         at: usize,
         base: Option<usize>,
-        numbers: &mut lists::Numbers,
+        numbers: &mut Numbers,
         lost: &mut Lost,
     ) -> String {
         let style = &document.styles[at];
@@ -191,7 +192,7 @@ impl Styles {
         }
         out.push_str("<w:qFormat/>");
         if is_paragraph {
-            let item = style.item.and_then(|item| Some((item, numbers.link(item, id)?)));
+            let item = style.item.and_then(|item| Some((item, numbers.link(item, StyleId(at as u32))?)));
             let level = item.and_then(|(item, _)| numbers.level(item));
             let (says, tabs) = self.standing.style(at, base, &style.paras, item, level);
             let item_there = item.map(|(item, _)| (numbers.first(item.list), usize::from(item.level)));

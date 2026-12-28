@@ -9,6 +9,9 @@ use docmeleon_text::{Block, Capitals, CharProps, Strike};
 /// The name of what belongs to both formats, for what is their own in a document.
 pub const NAME: &str = "word";
 
+/// How many levels Word's lists have.
+pub const LEVELS: usize = 9;
+
 /// What is lost of what was read or written last, and has not been told yet.
 pub type Lost = Vec<(What, How)>;
 

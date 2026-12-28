@@ -6,10 +6,10 @@ use std::collections::{HashMap, HashSet};
 use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_text::{Document, ParaProps, StyleId, StyleKind, TabStop};
 use docmeleon_word::Lost;
+use docmeleon_word::write::lists::Numbers;
 use docmeleon_word::write::paras::to_say;
 use docmeleon_word::write::styles::{NO_LEVEL, Standing, in_order, usual_paras};
 
-use super::lists::Numbers;
 use super::said::{Said, chars, paras};
 use super::{Fonts, put_text};
 use crate::names::{NO_STYLE, file_name, known_style, shown_name};
@@ -157,12 +157,12 @@ impl Styles {
             // A style that is based on none says what holds for all text too.
             let own =
                 if base.is_some() { style.paras.clone() } else { style.paras.over(&self.standing.none) };
-            let item = style.item.and_then(|item| Some((item, numbers.link(item, number)?)));
+            let item = style.item.and_then(|item| Some((item, numbers.link(item, StyleId(at as u32))?)));
             let level = item.and_then(|(item, _)| numbers.level(item));
             let (says, tabs) = self.standing.style(at, base, &own, item, level);
             if let Some((item, _)) = item {
                 said.byte(0x260a, item.level);
-                said.word(0x460b, numbers.first(item.list));
+                said.word(0x460b, numbers.first(item.list) as u16);
             }
             let there = self.standing.there(at);
             paras(&mut said, &says, &tabs, there.right_to_left == Some(true), lost);

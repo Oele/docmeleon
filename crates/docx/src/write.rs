@@ -19,10 +19,10 @@ use docmeleon_packing::{windows_font, xml::escape};
 use docmeleon_text::{Document, Info, StyleId};
 use docmeleon_word::Lost;
 use docmeleon_word::layout::Layout;
+use docmeleon_word::write::lists::{Counts, Numbers};
 use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
-use lists::{Counts, Numbers};
 use pictures::Media;
 use properties::{attribute, put};
 use story::Within;
@@ -43,7 +43,7 @@ const WORD_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordproce
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let mut lost = Lost::new();
-    let mut numbers = Numbers::new(document);
+    let mut numbers = Numbers::new(document, usize::MAX, usize::MAX);
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
@@ -273,7 +273,7 @@ impl<'a> Writer<'a> {
         let document = self.document;
         let settings = self.settings();
         let mut texts = vec![("styles", self.styles.part(document, &mut self.lost)), ("settings", settings)];
-        let numbers = self.numbers.part(document, &mut self.fonts, &mut self.lost);
+        let numbers = lists::part(&self.numbers, &self.styles, document, &mut self.fonts, &mut self.lost);
         texts.extend(numbers.map(|text| ("numbering", text)));
         texts.extend(self.fonts.part().map(|text| ("fontTable", text)));
         self.tell_all();

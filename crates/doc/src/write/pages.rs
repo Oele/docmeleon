@@ -4,7 +4,7 @@
 use docmeleon_core::{Error, What};
 
 use super::said::Said;
-use super::{Part, Writer, put_text};
+use super::{Part, Writer, lists, put_text};
 use crate::fib::{MARK, WORD_97, table};
 
 /// Where the text starts: behind the head of a file of Word 2000, which is as long as this.
@@ -197,8 +197,9 @@ impl Writer<'_> {
         tables.extend(places_of(&parts, firsts, total as u32));
 
         let mut heads = None;
-        if let Some((looks, len, lists)) = self.numbers.tables(self.document, &mut self.fonts, &mut self.lost)
-        {
+        let of_lists =
+            lists::tables(&self.numbers, &self.styles, self.document, &mut self.fonts, &mut self.lost);
+        if let Some((looks, len, lists)) = of_lists {
             heads = Some(len);
             tables.push((table::LISTS, looks));
             tables.push((table::OVERRIDES, lists));

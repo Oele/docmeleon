@@ -22,12 +22,12 @@ use docmeleon_core::{Budget, Error, How, Limits, Losses, Place as LossPlace, Wha
 use docmeleon_packing::charset;
 use docmeleon_text::{CharProps, Document, StyleId};
 use docmeleon_word::Lost;
+use docmeleon_word::write::lists::{Counts, Numbers};
 use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
 use crate::file::MAIN;
 use crate::names::SIGN_FONTS;
-use lists::{Counts, Numbers};
 use said::Said;
 use story::{End, Within};
 use styles::Styles;
@@ -40,7 +40,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let usual = document.default_chars.font.clone();
     fonts.number(usual.as_deref().unwrap_or(USUAL_FONT), &mut lost);
     fonts.usual = usual.filter(|font| !has_signs(font));
-    let mut numbers = Numbers::new(document);
+    let mut numbers = Numbers::new(document, lists::MOST, lists::HIGHEST);
     let styles = Styles::new(document, &mut numbers, &mut fonts, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
