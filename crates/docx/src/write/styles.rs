@@ -6,9 +6,11 @@ use std::rc::Rc;
 use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{CharProps, Document, Item, ParaProps, StyleId, StyleKind, TabStop};
+use docmeleon_word::Lost;
+use docmeleon_word::write::paras::to_say;
 
 use super::HEAD;
-use super::properties::{Lost, Said, chars, paras, put, to_say};
+use super::properties::{Said, chars, paras, put};
 use super::{MAIN, lists};
 use crate::names::NO_STYLE;
 use crate::read::styles::{file_name, toggle};

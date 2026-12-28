@@ -4,10 +4,10 @@ use docmeleon_core::{Error, How, Length, Place, What};
 use docmeleon_text::{
     Block, Columns, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart, VerticalAlign,
 };
-
 use docmeleon_word::layout::Layout;
+use docmeleon_word::write::paras::{room, twips};
 
-use super::said::{Said, room, twips};
+use super::said::Said;
 use super::story::{End, Within};
 use super::{Story, Writer};
 use crate::layout::put_layout;

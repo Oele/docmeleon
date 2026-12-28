@@ -8,8 +8,10 @@ use docmeleon_text::{
     Counter, Document, Inline, InlineKind, Item, LabelEnd, LabelPart, Level, ListId, NumberKind, ParaProps,
     Paragraph,
 };
+use docmeleon_word::Lost;
+use docmeleon_word::write::paras::to_say;
 
-use super::properties::{Lost, Said, alignment, chars, number_kind, paras, put, to_say};
+use super::properties::{Said, alignment, chars, number_kind, paras, put};
 use super::{Fonts, HEAD, MAIN};
 
 /// Word's lists have nine levels.

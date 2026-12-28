@@ -5,9 +5,11 @@ use std::collections::HashMap;
 
 use docmeleon_core::{Color, Error, How, Length, What};
 use docmeleon_text::{Alignment, Block, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
+use docmeleon_word::shows;
+use docmeleon_word::write::paras::{room, twips};
 
 use super::Writer;
-use super::properties::{alignment, border, put, room, shade, twips};
+use super::properties::{alignment, border, put, shade};
 
 /// A row with the places where its cells begin and end, in twips from the edge of the text.
 struct Placed<'a> {
@@ -223,12 +225,4 @@ fn edges(row: &Row) -> Vec<i64> {
         edges.push(twips(at).max(last + 1));
     }
     edges
-}
-
-/// Whether a block shows anything.
-fn shows(block: &Block) -> bool {
-    match block {
-        Block::Paragraph(p) => !p.is_empty(),
-        Block::Table(_) => true,
-    }
 }

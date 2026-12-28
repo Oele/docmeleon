@@ -17,13 +17,15 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
 use docmeleon_packing::{windows_font, xml::escape};
 use docmeleon_text::{Document, Info, StyleId};
+use docmeleon_word::Lost;
 use docmeleon_word::layout::Layout;
+use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
 use lists::{Counts, Numbers};
 use pictures::Media;
-use properties::{Lost, attribute, put};
-use story::{Names, Within};
+use properties::{attribute, put};
+use story::Within;
 use styles::Styles;
 
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -169,14 +171,6 @@ struct Fonts {
 /// Whether Word shows signs for the letters in a font.
 fn has_signs(font: &str) -> bool {
     windows_font::has_signs(font.trim())
-}
-
-/// The font of text that nothing says a font of.
-const USUAL_FONT: &str = "Times New Roman";
-
-/// Whether only its font can show a character: a code of a font of signs.
-fn is_sign(c: char) -> bool {
-    matches!(c, '\u{f020}'..='\u{f0ff}')
 }
 
 /// Whether a font of signs has another sign for a letter.

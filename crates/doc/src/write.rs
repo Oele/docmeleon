@@ -21,13 +21,15 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place as LossPlace, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{CharProps, Document, StyleId};
+use docmeleon_word::Lost;
+use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
 use crate::file::MAIN;
 use crate::names::SIGN_FONTS;
 use lists::{Counts, Numbers};
-use said::{Lost, Said};
-use story::{End, Names, Within};
+use said::Said;
+use story::{End, Within};
 use styles::Styles;
 
 /// Writes a document as a file, and says what was lost.
@@ -148,19 +150,12 @@ struct Notes {
     places: Vec<(u32, bool)>,
 }
 
-/// The font of text that nothing says a font of.
-const USUAL_FONT: &str = "Times New Roman";
 /// Names of fonts are not longer.
 const LONGEST_FONT: usize = 64;
 
 /// Whether Word shows signs for the letters in a font.
 fn has_signs(font: &str) -> bool {
     SIGN_FONTS.iter().any(|name| name.eq_ignore_ascii_case(font.trim()))
-}
-
-/// Whether only its font can show a character: a code of a font of signs.
-fn is_sign(c: char) -> bool {
-    matches!(c, '\u{f020}'..='\u{f0ff}')
 }
 
 /// Whether a font of signs has another sign for a letter.

@@ -5,8 +5,9 @@ use docmeleon_text::{
     Block, Columns, Document, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart,
     VerticalAlign,
 };
+use docmeleon_word::write::paras::{room, twips};
 
-use super::properties::{number_kind, put, room, switch, twips};
+use super::properties::{number_kind, put, switch};
 use super::story::Within;
 use super::{HEAD, MAIN, Part, RELATIONS, Story, Writer};
 use crate::layout::write_layout;

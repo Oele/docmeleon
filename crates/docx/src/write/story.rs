@@ -1,17 +1,15 @@
 //! The text: paragraphs, and what is in them.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-
-use docmeleon_core::{Color, Error, How, Length, What};
+use docmeleon_core::{Error, How, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{
-    Block, Bookmark, Break, Capitals, CharProps, Field, FieldKind, Inline, InlineKind, Note, NoteId,
-    NoteKind, Paragraph, Position, Strike, StyleId, StyleKind, Underline,
+    Block, Bookmark, Break, CharProps, Field, FieldKind, Inline, InlineKind, Note, NoteId, NoteKind,
+    Paragraph, StyleId, StyleKind,
 };
+use docmeleon_word::write::text::{MARK, PLAIN, USUAL_FONT, pieces};
 
 use super::properties::{Said, attribute, chars, paras, put};
-use super::{Part, RELATIONS, Story, USUAL_FONT, Writer, is_sign};
+use super::{Part, RELATIONS, Story, Writer};
 
 /// What a text is.
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,68 +23,12 @@ pub(super) enum Within<'a> {
     Note(NoteKind, Option<&'a str>),
 }
 
-/// The names of places in the file, which have no more than forty letters.
-#[derive(Debug, Default)]
-pub(super) struct Names {
-    known: HashMap<Arc<str>, String>,
-    /// In small letters, as capitals make no difference.
-    taken: HashSet<String>,
-    /// Those of places that are in the file.
-    used: HashSet<Arc<str>>,
-    count: usize,
-}
-
-impl Names {
-    /// The name in the file.
-    fn get(&mut self, name: &str) -> String {
-        if let Some(known) = self.known.get(name) {
-            return known.clone();
-        }
-        // Word itself makes names of letters, digits and "_" only, but goes to others too. In a field they have to be one word.
-        let is_good = |c: char| !c.is_whitespace() && !c.is_control() && !matches!(c, '"' | '\\');
-        let mut new: String = name.chars().map(|c| if is_good(c) { c } else { '_' }).take(40).collect();
-        if new.is_empty() {
-            new.push('_');
-        }
-        let start: String = new.chars().take(30).collect();
-        let mut n = 1;
-        while !self.taken.insert(new.to_lowercase()) {
-            n += 1;
-            new = format!("{start}_{n}");
-        }
-        self.known.insert(name.into(), new.clone());
-        new
-    }
-}
-
 /// How text looks, with its style.
 struct Looks {
     style: Option<StyleId>,
     /// What it says in the file.
     says: CharProps,
 }
-
-/// What nothing being said comes to.
-const PLAIN: CharProps = CharProps {
-    font: None,
-    size: None,
-    bold: Some(false),
-    italic: Some(false),
-    underline: Some(Underline::None),
-    strike: Some(Strike::None),
-    outline: Some(false),
-    shadow: Some(false),
-    capitals: Some(Capitals::None),
-    hidden: Some(false),
-    color: Some(Color::Auto),
-    background: Some(Color::Auto),
-    position: Some(Position::Normal),
-    spacing: Some(Length::ZERO),
-    language: None,
-};
-
-/// The mark of a note that has none of its own, where Word can have no note.
-const MARK: &str = "*";
 
 impl<'a> Writer<'a> {
     /// Writes blocks, of which the last is a paragraph in the file, and says there that a section `ends`.
@@ -284,15 +226,8 @@ impl<'a> Writer<'a> {
         self.budget.work(text.len())?;
         // A character takes up to some thirty bytes, but nearly all take one.
         self.budget.memory(text.len())?;
-        let ways = ways(text, self.is_backward);
-        let is_rtl = |at: usize| ways.as_ref().is_some_and(|ways| ways.get(at) == Some(&true));
-        let of = |(at, (_, c)): (usize, (usize, char))| (is_sign(c), is_rtl(at) && !is_sign(c));
-        let mut letters = text.char_indices().enumerate().peekable();
-        while let Some(first) = letters.next() {
-            let (from, kind) = (first.1.0, of(first));
-            while letters.next_if(|next| of(*next) == kind).is_some() {}
-            let end = letters.peek().map_or(text.len(), |(_, (at, _))| *at);
-            self.piece(&text[from..end], looks, kind)?;
+        for (piece, kind) in pieces(text, self.is_backward) {
+            self.piece(piece, looks, kind)?;
         }
         self.pay()
     }
@@ -363,15 +298,13 @@ impl<'a> Writer<'a> {
             Bookmark::Start(name) => {
                 self.budget.memory(4 * name.len() + 128)?;
                 let own = self.names.get(name);
-                if !self.names.used.insert(name.clone()) {
+                let Some(id) = self.names.place(name) else {
                     self.lose(What::Bookmark, How::Dropped);
                     return Ok(());
-                }
+                };
                 if own != **name {
                     self.lose(What::Bookmark, How::Approximated);
                 }
-                let id = self.names.count;
-                self.names.count += 1;
                 self.story.open.push((name.clone(), id));
                 put!(self.part.text, "<w:bookmarkStart w:id=\"{id}\" w:name=\"{own}\"/>");
             }
@@ -490,68 +423,9 @@ fn address(to: &str) -> String {
     out
 }
 
-/// Which characters of a text go from right to left; none if all go as usual. Signs and spaces go with the letters at both sides,
-/// or as the paragraph does.
-fn ways(text: &str, is_backward: bool) -> Option<Vec<bool>> {
-    let way = |c: char| match c {
-        '\u{590}'..='\u{8ff}'
-        | '\u{fb1d}'..='\u{fdff}'
-        | '\u{fe70}'..='\u{fefc}'
-        | '\u{10800}'..='\u{10fff}'
-        | '\u{1e800}'..='\u{1efff}' => Some(true),
-        c if c.is_alphabetic() => Some(false),
-        _ => None,
-    };
-    if !is_backward && !text.chars().any(|c| way(c) == Some(true)) {
-        return None;
-    }
-    let mut ways: Vec<bool> = Vec::new();
-    let mut last = None;
-    let mut open = 0;
-    for c in text.chars() {
-        match way(c) {
-            Some(own) => {
-                let between = if last == Some(own) { own } else { is_backward };
-                ways.extend(std::iter::repeat_n(between, open));
-                ways.push(own);
-                (last, open) = (Some(own), 0);
-            }
-            None => open += 1,
-        }
-    }
-    ways.extend(std::iter::repeat_n(is_backward, open));
-    Some(ways)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_of_places() {
-        let mut names = Names::default();
-        assert_eq!(names.get("one"), "one");
-        assert_eq!(names.get("One"), "One_2");
-        assert_eq!(names.get("a b"), "a_b");
-        assert_eq!(names.get("a\"b"), "a_b_2");
-        assert_eq!(names.get("a-b"), "a-b");
-        assert_eq!(names.get("a b"), "a_b");
-        assert_eq!(names.get("1"), "1");
-        assert_eq!(names.get(""), "_");
-        assert_eq!(names.get(&"x".repeat(50)).len(), 40);
-    }
-
-    #[test]
-    fn from_right_to_left() {
-        let show = |text, is_backward| {
-            let ways = ways(text, is_backward);
-            ways.map(|ways| ways.into_iter().map(|way| if way { '<' } else { '>' }).collect::<String>())
-        };
-        assert_eq!(show("abc 1", false), None);
-        assert_eq!(show("a אב ג.", false).unwrap(), ">><<<<>");
-        assert_eq!(show("a אב ג.", true).unwrap(), "><<<<<<");
-        assert_eq!(show("1.", true).unwrap(), "<<");
-    }
 
     #[test]
     fn addresses() {

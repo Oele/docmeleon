@@ -4,10 +4,12 @@ use std::collections::HashMap;
 
 use docmeleon_core::{Color, Error, How, Length, What};
 use docmeleon_text::{Alignment, Block, Border, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
+use docmeleon_word::shows;
+use docmeleon_word::write::paras::{room, twips};
 
-use super::said::{Said, color, line, old_shade, room, shade, twips};
+use super::Writer;
+use super::said::{Said, color, line, old_shade, shade};
 use super::story::End;
-use super::{Writer, story::shows};
 
 /// A row has no more cells.
 const MOST: usize = 63;

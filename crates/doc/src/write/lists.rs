@@ -8,9 +8,11 @@ use docmeleon_text::{
     Alignment, Counter, Document, Inline, InlineKind, Item, LabelEnd, LabelPart, Level, ListId, NumberKind,
     ParaProps, Paragraph,
 };
+use docmeleon_word::Lost;
+use docmeleon_word::write::paras::to_say;
 
 use super::Fonts;
-use super::said::{Lost, Said, chars, paras, tabs_of_level, to_say};
+use super::said::{Said, chars, paras, tabs_of_level};
 use crate::names::number_of_kind;
 use crate::read::BULLET;
 use crate::records::{LEVELS, NO_STYLE};
