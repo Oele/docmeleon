@@ -911,3 +911,154 @@ fn hostile_files_stop_at_a_limit() {
         }
     }
 }
+
+/// Before 2009 a level said how much room there is before its label and how wide that is, beyond the margin of the paragraph.
+#[test]
+fn lists_of_the_older_kind() {
+    let level = "<text:list-level-style-number text:level=\"1\" style:num-suffix=\".\" style:num-format=\"1\"><style:list-level-properties text:space-before=\"20pt\" text:min-label-width=\"15pt\"/></text:list-level-style-number>";
+    let read = |said: &str| {
+        let automatic = format!(
+            "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties {said}/></style:style><text:list-style style:name=\"L\">{level}</text:list-style>"
+        );
+        let text = "<text:list text:style-name=\"L\"><text:list-item><text:p text:style-name=\"P\">a</text:p><text:p text:style-name=\"P\">b</text:p></text:list-item></text:list>";
+        let document = read(&styles("", &automatic), text);
+        let of = |p: &Paragraph| {
+            [p.props.left, p.props.first_line].map(|length| length.unwrap_or_default().in_units(Unit::POINT))
+        };
+        [of(paragraphs(&document)[0]), of(paragraphs(&document)[1])]
+    };
+    assert_eq!(read(""), [[35, -15], [35, 0]]);
+    assert_eq!(read("fo:margin-left=\"50pt\""), [[85, -15], [85, 0]]);
+    assert_eq!(read("fo:margin-left=\"50pt\" fo:text-indent=\"-5pt\""), [[85, -20], [85, 0]]);
+}
+
+/// Whether an item begins where its paragraph says is up to the settings, and to there being any.
+#[test]
+fn first_lines_of_items() {
+    let list = "<text:list-style style:name=\"L\"><text:list-level-style-number text:level=\"1\" style:num-suffix=\".\" style:num-format=\"1\"><style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment text:label-followed-by=\"listtab\" fo:text-indent=\"-15pt\" fo:margin-left=\"35pt\"/></style:list-level-properties></text:list-level-style-number></text:list-style>";
+    let automatic = format!(
+        "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties fo:text-indent=\"30pt\"/></style:style>{list}"
+    );
+    let text = "<text:list text:style-name=\"L\"><text:list-item><text:p text:style-name=\"P\">a</text:p></text:list-item></text:list>";
+    let first = |settings: Option<&str>| {
+        let settings = settings.map(|said| {
+            format!("<office:settings><config:config-item-set config:name=\"ooo:configuration-settings\"><config:config-item config:name=\"AddParaTableSpacing\" config:type=\"boolean\">true</config:config-item>{said}</config:config-item-set></office:settings>")
+        });
+        let document = read(&(settings.unwrap_or_default() + &styles("", &automatic)), text);
+        paragraphs(&document)[0].props.first_line
+    };
+    let said = |value: &str| {
+        format!(
+            "<config:config-item config:name=\"IgnoreFirstLineIndentInNumbering\" config:type=\"boolean\">{value}</config:config-item>"
+        )
+    };
+    assert_eq!(first(None), Some(Length::points(30)));
+    assert_eq!(first(Some("")), Some(Length::ZERO));
+    assert_eq!(first(Some(&said("true"))), Some(Length::ZERO));
+    assert_eq!(first(Some(&said("false"))), Some(Length::points(30)));
+}
+
+/// A list may count all its levels in one row. Then the document says the numbers that would be others.
+#[test]
+fn levels_in_one_row() {
+    let level = |n: u32| {
+        format!(
+            "<text:list-level-style-number text:level=\"{n}\" style:num-suffix=\".\" style:num-format=\"1\"><style:list-level-properties/></text:list-level-style-number>"
+        )
+    };
+    let text = "<text:list text:style-name=\"L\"><text:list-item><text:p>a</text:p><text:list><text:list-item><text:p>b</text:p></text:list-item><text:list-item><text:p>c</text:p></text:list-item></text:list></text:list-item><text:list-item><text:p>d</text:p></text:list-item></text:list>";
+    let labels = |is_one_row: bool| {
+        let automatic = format!(
+            "<text:list-style style:name=\"L\" text:consecutive-numbering=\"{is_one_row}\">{}{}</text:list-style>",
+            level(1),
+            level(2)
+        );
+        let (lost, document) = lost(&styles("", &automatic), text);
+        (body(&document), lost)
+    };
+    let row = vec![(What::List, How::Approximated)];
+    assert_eq!(labels(false), ("1.·a¶1.·b¶2.·c¶2.·d¶".to_owned(), vec![]));
+    assert_eq!(labels(true), ("1.·a¶2.·b¶3.·c¶4.·d¶".to_owned(), row));
+}
+
+/// Columns without a width are as wide as each other, and a table without one takes all that is there.
+#[test]
+fn columns_without_a_width() {
+    let widths = |said: &str, columns: &str| {
+        let automatic = format!(
+            "<style:style style:name=\"T\" style:family=\"table\"><style:table-properties {said}/></style:style><style:style style:name=\"C\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"50pt\"/></style:style>"
+        );
+        let inner = "<table:table><table:table-column table:number-columns-repeated=\"2\"/><table:table-row><table:table-cell/><table:table-cell/></table:table-row></table:table>";
+        let text = format!(
+            "<table:table table:style-name=\"T\">{columns}<table:table-row><table:table-cell/><table:table-cell>{inner}</table:table-cell></table:table-row></table:table>"
+        );
+        let document = read(&styles("", &automatic), &text);
+        let page = &document.sections[0].page;
+        let whole = page.width - page.margins.left - page.margins.right;
+        let cells = &table(&document).rows[0].cells;
+        let Block::Table(inner) = &cells[1].blocks[0] else { panic!("no table") };
+        let part = |cell: &Cell| cell.width.scaled(1000, whole.smallest()).smallest();
+        (
+            cells[0].width.in_units(Unit::POINT),
+            part(&cells[0]),
+            part(&cells[1]),
+            part(&inner.rows[0].cells[0]),
+        )
+    };
+    let (none, both) = (
+        "<table:table-column/><table:table-column/>",
+        "<table:table-column table:style-name=\"C\" table:number-columns-repeated=\"2\"/>",
+    );
+    for columns in ["", none, both] {
+        let (_, one, other, inner) = widths("", columns);
+        assert_eq!((one, other), (500, 500), "{columns}");
+        assert!(columns.is_empty() || inner == 250, "{columns}: {inner}");
+    }
+    for columns in [none, both] {
+        assert_eq!(widths("style:width=\"200pt\" table:align=\"left\"", columns).0, 100, "{columns}");
+    }
+}
+
+/// Room between lines goes into their height, which is told.
+#[test]
+fn room_between_lines() {
+    let automatic = "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-spacing=\"20pt\"/><style:text-properties fo:font-size=\"10pt\"/></style:style>";
+    let (lost, document) = lost(&styles("", automatic), "<text:p text:style-name=\"P\">a</text:p>");
+    assert_eq!(
+        paragraphs(&document)[0].props.line_spacing,
+        Some(LineSpacing::AtLeast(Length::points(20) + Length::points(10).scaled(115, 100)))
+    );
+    assert_eq!(lost, [(What::ParagraphFormat, How::Approximated)]);
+}
+
+/// A first page with a header of its own may be of another kind, with other margins, as long as its text begins at the same place. It may
+/// end with a page break, and that starts no other section.
+#[test]
+fn first_pages_of_another_kind() {
+    let layout = |name: &str, top: u32, header: &str| {
+        format!(
+            "<style:page-layout style:name=\"{name}\"><style:page-layout-properties fo:margin-top=\"{top}pt\"/>{header}</style:page-layout>"
+        )
+    };
+    let header = "<style:header-style><style:header-footer-properties fo:min-height=\"30pt\" fo:margin-bottom=\"0pt\"/></style:header-style>";
+    let masters = "<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"one\" style:next-style-name=\"Next\"><style:header><text:p>h</text:p></style:header></style:master-page><style:master-page style:name=\"Next\" style:page-layout-name=\"two\"/></office:master-styles>";
+    let read = |top: u32, end: &str| {
+        let automatic = format!(
+            "{}{}<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\"/></style:style>",
+            layout("one", 40, header),
+            layout("two", top, "")
+        );
+        lost(&format!("{}{masters}", styles("", &automatic)), &format!("<text:p>a</text:p>{end}"))
+    };
+    let end = "<text:p text:style-name=\"P\">b</text:p>";
+    let (what, document) = read(70, end);
+    assert_eq!((what.len(), document.sections.len()), (0, 1));
+    let section = &document.sections[0];
+    assert!(section.first_page_differs && section.headers.first.is_some() && section.headers.other.is_none());
+    assert_eq!((section.page.margins.top, section.page.header), (Length::points(70), Length::points(40)));
+    // Other pages are another section, if the text says where these begin.
+    let (what, document) = read(100, end);
+    assert_eq!((what.len(), document.sections.len()), (0, 2));
+    let (what, document) = read(100, "");
+    assert_eq!((what, document.sections.len()), (vec![(What::Section, How::Approximated)], 1));
+}

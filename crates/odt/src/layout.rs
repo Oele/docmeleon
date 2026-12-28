@@ -24,10 +24,14 @@ const FROM_INDENT: &str = "TabsRelativeToIndent";
 /// A setting that goes with the way in which this library writes labels, whatever a document has of its own.
 const FOLLOW: &str = "NoNumberingShowFollowBy";
 
+/// Another one: whether an item of a list begins where its list says, even if its paragraph says that its first line begins elsewhere. It is
+/// so in files with settings that do not say this.
+pub(crate) const NO_FIRST_LINE: &str = "IgnoreFirstLineIndentInNumbering";
+
 /// The others, for documents that come from elsewhere, as LibreOffice has them itself for documents of other word processors. There is no more
 /// room between two paragraphs than they both ask for, a tab stop beyond the margin counts, and so on. Without a word of them it takes a file
 /// for one of OpenOffice 1, and lays it out as that did. Other programs do not look at these.
-const USUAL: [(&str, bool); 46] = [
+const USUAL: [(&str, bool); 45] = [
     ("AddExternalLeading", true),
     ("AddFrameOffsets", true),
     ("AddParaLineSpacingToTableCells", true),
@@ -51,7 +55,6 @@ const USUAL: [(&str, bool); 46] = [
     ("HeaderSpacingBelowLastPara", true),
     ("HiddenParagraphMarkPerLineProperties", true),
     ("HyphenateURLs", false),
-    ("IgnoreFirstLineIndentInNumbering", false),
     ("IgnoreHiddenCharsForLineCalculation", true),
     ("IgnoreTabsAndBlanksForLineCalculation", true),
     ("MathBaselineAlignment", true),
@@ -77,7 +80,7 @@ const USUAL: [(&str, bool); 46] = [
 ];
 
 /// What LibreOffice takes for a file without any settings, where it takes something else if a file has settings and does not say these.
-const UNSAID: [(&str, &str); 23] = [
+const UNSAID: [(&str, &str); 22] = [
     ("AddExternalLeading", "true"),
     ("AddParaLineSpacingToTableCells", "true"),
     ("AddParaSpacingToTableCells", "true"),
@@ -89,7 +92,6 @@ const UNSAID: [(&str, &str); 23] = [
     ("DropCapPunctuation", "true"),
     ("EmptyDbFieldHidesPara", "true"),
     ("HyphenateURLs", "false"),
-    ("IgnoreFirstLineIndentInNumbering", "false"),
     ("IgnoreHiddenCharsForLineCalculation", "true"),
     (PRINTER, "high-resolution"),
     ("PropLineSpacingShrinksFirstLine", "true"),
@@ -125,7 +127,11 @@ impl Layout {
     /// Takes a setting of a file, whose value comes next.
     pub(crate) fn take(&mut self, name: &str, kind: &str, xml: &mut Xml<Of>) {
         let is_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric());
-        if self.said.len() > 500 || name.len() > 100 || !is_name || [FROM_INDENT, FOLLOW].contains(&name) {
+        if self.said.len() > 500
+            || name.len() > 100
+            || !is_name
+            || [FROM_INDENT, FOLLOW, NO_FIRST_LINE].contains(&name)
+        {
             return;
         }
         let value = xml.text();
@@ -180,7 +186,8 @@ impl Layout {
     /// All settings to be written: their names, kinds and values.
     pub(crate) fn settings(&self) -> impl Iterator<Item = (&str, &str, &str)> {
         let from_indent = if self.has_tabs_from_indent { "true" } else { "false" };
-        let ours = [(FROM_INDENT, "boolean", from_indent), (FOLLOW, "boolean", "true")].into_iter();
+        let ours = [(FROM_INDENT, from_indent), (FOLLOW, "true"), (NO_FIRST_LINE, "false")];
+        let ours = ours.into_iter().map(|(name, value)| (name, "boolean", value));
         let said = self.said.iter().map(|(name, value)| {
             (name.as_str(), if name == PRINTER { "string" } else { "boolean" }, value.as_str())
         });

@@ -360,6 +360,21 @@ fn pages() {
     assert!(written.styles.contains("style:page-usage=\"left\""));
 }
 
+/// A kind of pages has a header or has none: an empty one would take room.
+#[test]
+fn a_header_on_the_first_page_only() {
+    let mut document = document(vec![plain("a")]);
+    let section = &mut document.sections[0];
+    section.first_page_differs = true;
+    section.headers.first = Some(vec![plain("h")]);
+    let written = written(&document);
+    let masters = between(&written.styles, "<office:master-styles>", "</office:master-styles>");
+    assert_eq!(masters.matches("<style:header>").count(), 1);
+    assert!(
+        masters.contains("style:next-style-name=\"Standard_after\"") && !masters.contains("header-first")
+    );
+}
+
 #[test]
 fn pictures() {
     // The start of a picture of 200 by 100 dots.

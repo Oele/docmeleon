@@ -11,7 +11,7 @@ use super::Reader;
 use super::pages::Turn;
 use super::paras::{borders, padding};
 use super::sheet::Family;
-use super::story::Flow;
+use super::story::{Flow, Room, Where};
 use crate::names::Of;
 use crate::units::{self, HUNDRED};
 use crate::write::has_text;
@@ -21,9 +21,10 @@ const MOST_COLUMNS: usize = 5000;
 
 /// A table that is being read.
 struct Grid {
-    /// How wide it is as a whole, where it says that by the page.
+    /// How wide it is as a whole. None if neither it nor its place says that.
     width: Option<Length>,
-    /// How wide the columns are.
+    /// What it says of its columns, and how wide they are.
+    columns: Vec<Column>,
     widths: Vec<Length>,
     alignment: Alignment,
     left: Length,
@@ -32,6 +33,23 @@ struct Grid {
     /// document has of them.
     above: Vec<Option<(usize, usize, Cell)>>,
     is_heading: bool,
+}
+
+/// Where a table says that it stands.
+#[derive(Clone, Copy)]
+enum Align {
+    Is(Alignment),
+    /// From one margin to the other.
+    Margins,
+}
+
+/// How wide a column says that it is.
+#[derive(Clone, Copy)]
+enum Column {
+    Is(Length),
+    /// A part of what is there.
+    Part(i64),
+    Unsaid,
 }
 
 impl<'a> Reader<'a> {
@@ -58,36 +76,62 @@ impl<'a> Reader<'a> {
             let turn = Turn { master, number, is_break: is_break == Some(true) };
             is_break = Some(self.turn(out, turn)?);
         }
-        let alignment = self.sheet.find(Family::Table, name, |said| {
-            Some(match said.get_in(Of::Table, "align")? {
-                "center" => Alignment::Center,
-                "right" => Alignment::Right,
-                _ => Alignment::Left,
-            })
-        });
         let margin = |side: &'static str| {
             let of = |said: &Node<Of>| {
                 said.get_in(Of::Fo, side).or(said.get_in(Of::Fo, "margin")).and_then(units::length)
             };
             self.sheet.find(Family::Table, name, of).unwrap_or_default()
         };
-        let left = margin("margin-left");
         let has_room = margin("margin-top") > Length::ZERO || margin("margin-bottom") > Length::ZERO;
-        // It says how much it takes of the width that is there, or its alignment says that it takes all but its margins.
-        let is_all = |said: &Node<Of>| Some(said.get_in(Of::Table, "align")? == "margins");
-        let part = |said: &Node<Of>| said.get("rel-width").and_then(units::percent);
-        let whole = if flow.is_on_pages() { self.whole_width() } else { None };
-        let width = whole.and_then(|whole| match self.sheet.find(Family::Table, name, is_all) {
-            Some(true) => Some(whole - left - margin("margin-right")),
-            _ => self.sheet.find(Family::Table, name, part).map(|part| whole.scaled(part, HUNDRED)),
+        let whole = match flow.room {
+            Room::Page if flow.place == Where::Body => self.whole_width(),
+            Room::Is(width) => Some(width),
+            _ => None,
+        };
+        let align = self.sheet.find(Family::Table, name, |said| {
+            Some(match said.get_in(Of::Table, "align")? {
+                "center" => Align::Is(Alignment::Center),
+                "right" => Align::Is(Alignment::Right),
+                "margins" => Align::Margins,
+                _ => Align::Is(Alignment::Left),
+            })
         });
+        let own = self.sheet.find(Family::Table, name, |said| said.get("width").and_then(units::length));
+        let part =
+            self.sheet.find(Family::Table, name, |said| said.get("rel-width").and_then(units::percent));
+        let part = part.filter(|part| *part > 0);
+        let (left, right) = (margin("margin-left"), margin("margin-right"));
+        // A part of the width that is there goes before a width. LibreOffice lets a table take all of it that says neither, or not
+        // where it stands.
+        let (width, alignment, left) = match (whole, align) {
+            (Some(whole), None) => (Some(whole), Alignment::Left, Length::ZERO),
+            (Some(whole), Some(Align::Margins)) => (Some(whole - left - right), Alignment::Left, left),
+            (whole, align) => {
+                let alignment = match align {
+                    Some(Align::Is(alignment)) => alignment,
+                    _ => Alignment::Left,
+                };
+                match (whole, part.zip(whole).map(|(part, whole)| whole.scaled(part, HUNDRED)).or(own)) {
+                    (_, Some(width)) => (Some(width), alignment, left),
+                    (Some(whole), None) if alignment == Alignment::Left => {
+                        (Some(whole - left - right), alignment, left)
+                    }
+                    (Some(whole), None) => (Some(whole), Alignment::Left, Length::ZERO),
+                    (None, None) => {
+                        (part.map(|part| self.text_width().scaled(part, HUNDRED)), alignment, left)
+                    }
+                }
+            }
+        };
+        let width = width.filter(|width| *width > Length::ZERO);
         if has_room {
             self.lose(What::Table, How::Approximated);
         }
         let mut grid = Grid {
             width,
+            columns: Vec::new(),
             widths: Vec::new(),
-            alignment: alignment.unwrap_or_default(),
+            alignment,
             left,
             rows: Vec::new(),
             above: Vec::new(),
@@ -97,6 +141,14 @@ impl<'a> Reader<'a> {
         self.rows(xml, name, &mut grid, flow)?;
         flow.go_out(kept);
         let mut rows = grid.rows;
+        if grid.columns.is_empty() {
+            // No column is there. Then the cells are as wide as each other.
+            let count = rows.iter().map(|row| row.cells.len()).max().unwrap_or(1).max(1);
+            let width = grid.width.unwrap_or_else(|| self.text_width()).scaled(1, count as i64);
+            for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
+                cell.width = width;
+            }
+        }
         for cell in rows.last_mut().iter_mut().flat_map(|row| &mut row.cells) {
             // There is nothing below that it could be one with.
             if cell.join == CellJoin::First {
@@ -154,8 +206,9 @@ impl<'a> Reader<'a> {
                     self.rows(xml, table, grid, flow)?;
                 }
                 "table-row" => {
-                    if grid.rows.is_empty() {
-                        self.finish_columns(table, grid);
+                    if grid.widths.len() < grid.columns.len() {
+                        self.budget.work(grid.columns.len())?;
+                        self.finish_columns(grid);
                     }
                     self.row(xml, &element, table, grid, flow)?;
                 }
@@ -167,55 +220,65 @@ impl<'a> Reader<'a> {
 
     fn column(&mut self, element: &Element<Of>, grid: &mut Grid) -> Result<(), Error> {
         let count = element.get("number-columns-repeated").and_then(units::whole).unwrap_or(1) as usize;
-        let count = count.min(MOST_COLUMNS - grid.widths.len().min(MOST_COLUMNS));
+        let count = count.min(MOST_COLUMNS - grid.columns.len().min(MOST_COLUMNS));
         let name = element.get("style-name");
         let width =
             self.sheet.find(Family::Column, name, |said| said.get("column-width").and_then(units::length));
-        // One that is only a part of the table's width is below nothing until that is known.
         let part = self.sheet.find(Family::Column, name, |said| {
-            said.get("rel-column-width")?
-                .trim()
-                .strip_suffix('*')?
-                .parse::<i64>()
-                .ok()
-                .map(|part| part.clamp(0, 1 << 30))
+            let part = said.get("rel-column-width")?.trim().strip_suffix('*')?;
+            part.parse::<i64>().ok().map(|part| part.clamp(0, 1 << 30))
         });
-        let width = width.map_or(Length::from_smallest(-part.unwrap_or(0)), |width| width.max(Length::ZERO));
-        self.budget.memory(count * size_of::<Length>())?;
-        grid.widths.extend(std::iter::repeat_n(width, count));
+        let column = match (width, part) {
+            (Some(width), _) if width > Length::ZERO => Column::Is(width),
+            (_, Some(part)) if part > 0 => Column::Part(part),
+            _ => Column::Unsaid,
+        };
+        self.budget.memory(count * (size_of::<Column>() + size_of::<Length>()))?;
+        grid.columns.extend(std::iter::repeat_n(column, count));
         Ok(())
     }
 
-    /// Gives columns whose width is a part of the table's their width.
-    fn finish_columns(&mut self, table: Option<&str>, grid: &mut Grid) {
-        let parts: i64 = grid.widths.iter().map(|width| -width.smallest().min(0)).sum();
-        let absolute = grid.widths.iter().filter(|width| **width > Length::ZERO);
-        let known = absolute.fold(Length::ZERO, |sum, width| sum + *width);
-        if parts == 0 {
-            // The part of the page goes before the widths, but for what comes of rounding them.
-            if let Some(all) = grid
-                .width
-                .filter(|all| *all > Length::ZERO && (*all - known).max(known - *all).scaled(200, 1) > *all)
-                && known > Length::ZERO
-            {
-                for width in &mut grid.widths {
-                    *width = width.scaled(all.smallest(), known.smallest());
-                }
-            }
-            return;
-        }
-        let width = self.sheet.find(Family::Table, table, |said| said.get("width").and_then(units::length));
-        let part =
-            self.sheet.find(Family::Table, table, |said| said.get("rel-width").and_then(units::percent));
-        let all = grid.width.or(width).unwrap_or_else(|| {
-            let page = self.text_width() - grid.left;
-            part.map_or(page, |part| page.scaled(part, HUNDRED))
+    /// Works out how wide the columns are.
+    fn finish_columns(&self, grid: &mut Grid) {
+        let count = |is: fn(&Column) -> bool| grid.columns.iter().filter(|column| is(column)).count() as i64;
+        let with_width = count(|column| matches!(column, Column::Is(_)));
+        let with_part = count(|column| matches!(column, Column::Part(_)));
+        let known = grid.columns.iter().fold(Length::ZERO, |sum, column| match column {
+            Column::Is(width) => sum + *width,
+            _ => sum,
         });
-        for width in &mut grid.widths {
-            if *width <= Length::ZERO {
-                *width = (all - known).max(Length::ZERO).scaled(-width.smallest(), parts);
+        let parts = grid.columns.iter().map(|column| if let Column::Part(part) = column { *part } else { 0 });
+        let parts: i64 = parts.sum();
+        // One that says nothing is like the others.
+        let usual = match (with_part, with_width) {
+            (0, 0) => Column::Part(1),
+            (0, _) => Column::Is(known.scaled(1, with_width)),
+            _ => Column::Part((parts / with_part).max(1)),
+        };
+        for column in &mut grid.columns {
+            if matches!(column, Column::Unsaid) {
+                *column = usual;
             }
         }
+        let (mut known, mut parts) = (Length::ZERO, 0);
+        for column in &grid.columns {
+            match column {
+                Column::Is(width) => known = known + *width,
+                Column::Part(part) => parts += part,
+                Column::Unsaid => {}
+            }
+        }
+        let rest = grid.width.unwrap_or_else(|| self.text_width() - grid.left) - known;
+        // The width of the whole goes before those of the columns, but for what comes of rounding them.
+        let all = grid.width.unwrap_or(known);
+        let is_other = parts == 0 && (all - known).max(known - all).scaled(200, 1) > all;
+        let width = |column: &Column| match column {
+            Column::Is(width) if is_other => width.scaled(all.smallest(), known.smallest()),
+            Column::Is(width) => *width,
+            Column::Part(part) => rest.max(Length::ZERO).scaled(*part, parts.max(1)),
+            Column::Unsaid => Length::ZERO,
+        };
+        grid.widths = grid.columns.iter().map(width).collect();
     }
 
     fn row(
@@ -271,7 +334,13 @@ impl<'a> Reader<'a> {
                 continue;
             }
             let whole = |name: &str| element.get(name).and_then(units::whole).unwrap_or(1).max(1) as usize;
+            let columns = whole("number-columns-spanned").min(MOST_COLUMNS);
+            let (cell, room) = self.cell(&element, columns, at, grid, fill);
             let mut blocks = Vec::new();
+            flow.room = match cell.width {
+                Length::ZERO => Room::Unknown,
+                width => Room::Is((width - room.left - room.right).max(Length::ZERO)),
+            };
             self.blocks(xml, &mut blocks, flow)?;
             if is_covered {
                 for _ in 0..whole("number-columns-repeated").min(MOST_COLUMNS) {
@@ -294,9 +363,7 @@ impl<'a> Reader<'a> {
                 }
                 continue;
             }
-            let columns = whole("number-columns-spanned").min(MOST_COLUMNS);
             let rows = whole("number-rows-spanned");
-            let (cell, room) = self.cell(&element, columns, at, grid, fill);
             if blocks.is_empty() {
                 blocks.push(Block::Paragraph(Paragraph::default()));
             }

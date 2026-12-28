@@ -3,13 +3,13 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
+use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::xml::{self, Event, Node, Xml};
 use docmeleon_packing::zip::Zip;
 use docmeleon_text::{Document, ListId, NoteKind, NoteNumbers, NumbersAgain, PictureId};
 
 use crate::file::{File, Form};
-use crate::layout::Layout;
+use crate::layout::{Layout, NO_FIRST_LINE};
 use crate::names::Of;
 use crate::units;
 
@@ -103,6 +103,10 @@ struct Reader<'a> {
     pages: Pages,
     /// The lists of the document by the places of what they were made of, which is kept so that no other gets that place.
     lists: HashMap<usize, (ListId, Rc<Node<'a, Of>>)>,
+    /// How wide the labels of a level are, of lists that say it as before 2009.
+    label_widths: HashMap<(ListId, usize), Length>,
+    /// The lists that count all their levels in one row, and whether that was told.
+    in_one_row: HashMap<ListId, bool>,
     /// That for lists without a style, once there is one.
     usual_list: Option<ListId>,
     known_pictures: HashMap<String, Option<PictureId>>,
@@ -116,6 +120,8 @@ struct Reader<'a> {
     has_loose_tabs: bool,
     /// A tab or a space follows an item of a list also if it has no number or sign.
     shows_end_without_label: bool,
+    /// Whether an item of a list begins where its list says, whatever its paragraph says of the first line.
+    has_no_first_lines: bool,
     layout: Layout,
     /// The number of the paragraph that is being read.
     paragraph: u64,
@@ -132,6 +138,8 @@ impl<'a> Reader<'a> {
             sheet: Sheet::default(),
             pages: Pages::default(),
             lists: HashMap::new(),
+            label_widths: HashMap::new(),
+            in_one_row: HashMap::new(),
             usual_list: None,
             known_pictures: HashMap::new(),
             note_styles: Default::default(),
@@ -140,6 +148,7 @@ impl<'a> Reader<'a> {
             default_stand: Stand::default(),
             has_loose_tabs: false,
             shows_end_without_label: false,
+            has_no_first_lines: false,
             layout: Layout::default(),
             paragraph: 0,
             depth: 0,
@@ -250,9 +259,11 @@ impl<'a> Reader<'a> {
             match element.get("name") {
                 // Without a word they count from the paragraph's own margin.
                 Some("TabsRelativeToIndent") => self.has_loose_tabs = xml.text().trim() == "false",
+                Some(NO_FIRST_LINE) => self.has_no_first_lines = xml.text().trim() != "false",
                 Some("NoNumberingShowFollowBy") => self.shows_end_without_label = units::is_true(&xml.text()),
                 Some(name) if element.name == "config-item-set" => {
                     is_layout = name.ends_with("configuration-settings");
+                    self.has_no_first_lines |= is_layout && !self.layout.is_said;
                     self.layout.is_said |= is_layout;
                 }
                 Some(name) if is_layout => {

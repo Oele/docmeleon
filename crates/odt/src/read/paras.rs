@@ -40,6 +40,8 @@ pub(super) struct Stand {
     lines: Sides<Option<Option<Border>>>,
     room: Sides<Option<Length>>,
     stays_apart: Option<bool>,
+    /// It says how much room is between its lines.
+    has_leading: bool,
     /// Whether its first letters are large ones, or it has a picture behind it: a document has no place for these.
     has_initial: Option<bool>,
     has_backdrop: Option<bool>,
@@ -83,7 +85,8 @@ impl Stand {
             self.paras.first_line = of_below(text, self.paras.first_line).or(self.paras.first_line);
         }
         if said.get("auto-text-indent").is_some_and(units::is_true) {
-            self.paras.first_line = Some(look.size());
+            // The standard says no more than that it goes by the size; so much it is in LibreOffice.
+            self.paras.first_line = Some(look.size().scaled(2, 1));
         }
         self.align = match fo("text-align") {
             Some("start") => Some(Align::Start),
@@ -121,7 +124,13 @@ impl Stand {
             (height, least) => {
                 let height = height.and_then(units::length).map(LineSpacing::Exactly);
                 let least = least.and_then(units::length).map(LineSpacing::AtLeast);
-                paras.line_spacing = height.or(least).or(paras.line_spacing);
+                // Room between the lines, whatever their height: here for lines of the usual height.
+                let between = said.get("line-spacing").and_then(units::length);
+                let between = between.filter(|between| *between > Length::ZERO);
+                let line =
+                    between.map(|between| LineSpacing::AtLeast(look.size().scaled(115, 100) + between));
+                self.has_leading |= line.is_some();
+                paras.line_spacing = height.or(least).or(line).or(paras.line_spacing);
             }
         }
         if let Some(color) = fo("background-color").and_then(units::color) {
@@ -185,6 +194,23 @@ impl Stand {
         self.settle(look, loose);
     }
 
+    /// Says where it stands in a list whose level has room before a label of some width. Unlike the newer way, that is beyond its own
+    /// margin and first line.
+    pub(super) fn indent_more(&mut self, text: Length, width: Option<Length>, look: &Look, loose: bool) {
+        let start = self.left.unwrap_or_default() + text;
+        let own = self.paras.first_line.unwrap_or_default();
+        self.left = Some(start);
+        self.paras.first_line = Some(width.map_or(Length::ZERO, |width| own - width));
+        self.settle(look, loose);
+        if width.is_some_and(|width| width > Length::ZERO) && own != Length::ZERO {
+            // The text comes after the label, wherever the other lines begin.
+            let tabs = self.paras.tabs.get_or_insert_default();
+            tabs.push(TabStop { position: start + own, ..TabStop::default() });
+            tabs.sort_by_key(|tab| tab.position);
+            tabs.dedup_by_key(|tab| tab.position);
+        }
+    }
+
     /// Works out what depends on more than one property.
     fn settle(&mut self, look: &Look, has_loose_tabs: bool) {
         self.paras.hyphenation = look.hyphenation;
@@ -238,10 +264,11 @@ impl Stand {
         });
     }
 
-    /// Whether it has room above or below that is not in the document.
+    /// Whether it has room above, below or between its lines that the document has not, or in another way.
     pub(super) fn has_loose_room(&self) -> bool {
         let has_lines = self.paras.borders.is_some_and(|borders| borders.sides != Sides::default());
-        !has_lines && [self.room.top, self.room.bottom].iter().flatten().any(|room| *room != Length::ZERO)
+        let mut around = [self.room.top, self.room.bottom].into_iter().flatten();
+        self.has_leading || (!has_lines && around.any(|room| room != Length::ZERO))
     }
 
     /// Whether it has something that a document has no place for.

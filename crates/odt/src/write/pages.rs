@@ -51,6 +51,25 @@ enum Usage {
     Right,
 }
 
+/// Whether pages have a header, or a footer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Has {
+    One,
+    None,
+    /// None, where other pages of the same section have one.
+    OneElsewhere,
+}
+
+impl Has {
+    fn of(bands: &Bands, all: &Bands) -> Has {
+        match (bands.is_none(), all.is_none()) {
+            (false, _) => Has::One,
+            (true, true) => Has::None,
+            (true, false) => Has::OneElsewhere,
+        }
+    }
+}
+
 /// Whether two parts of the text say the same. Mostly they are the same.
 fn is_same(one: Option<&[Block]>, other: Option<&[Block]>) -> bool {
     match (one, other) {
@@ -142,8 +161,21 @@ impl<'a> Writer<'a> {
                 SectionStart::OddPage => Usage::Right,
                 _ => Usage::All,
             };
-            if usage == Usage::All {
-                let layout = self.layout(run, Usage::All)?;
+            // One kind of pages has a header on all of them or on none. If only the first has one, or all but that, it is of a kind of
+            // its own, unless its text then began elsewhere.
+            let page = &section.page;
+            let sides = [
+                (&run.headers, page.margins.top, page.header),
+                (&run.footers, page.margins.bottom, page.footer),
+            ];
+            let is_apart = first_differs
+                && sides.into_iter().any(|(bands, margin, edge)| {
+                    let is_later = bands.other.is_some() || (has_even && bands.even.is_some());
+                    margin >= edge && bands.first.is_some() != is_later
+                });
+            if usage == Usage::All && !is_apart {
+                let has = [&run.headers, &run.footers].map(|bands| Has::of(bands, bands));
+                let layout = self.layout(run, Usage::All, has)?;
                 out.start("style:master-page")
                     .say("style:name", &run.master)
                     .say("style:page-layout-name", &layout)
@@ -156,30 +188,37 @@ impl<'a> Writer<'a> {
             }
             // Its first page is of a kind of its own, that all later ones have not.
             let after = format!("{}_after", run.master);
-            let layout = self.layout(run, usage)?;
-            out.start("style:master-page")
-                .say("style:name", &run.master)
-                .say("style:page-layout-name", &layout);
-            out.say("style:next-style-name", &after).line();
-            for (names, bands) in [(HEADERS, &run.headers), (FOOTERS, &run.footers)] {
+            let of_first = |bands: &Bands<'a>| {
                 let usual = if usage == Usage::Left && has_even { bands.even } else { bands.other };
-                let other = if first_differs { bands.first } else { usual };
-                self.bands(names, &Bands { other, ..Bands::default() }, [false; 2], &mut out)?;
+                Bands { other: if first_differs { bands.first } else { usual }, ..Bands::default() }
+            };
+            let of_later = |bands: &Bands<'a>| Bands { first: None, ..*bands };
+            let first = [of_first(&run.headers), of_first(&run.footers)];
+            let later = [of_later(&run.headers), of_later(&run.footers)];
+            for (is_first, usage, bands) in [(true, usage, first), (false, Usage::All, later)] {
+                let has = [Has::of(&bands[0], &run.headers), Has::of(&bands[1], &run.footers)];
+                for (has, (_, margin, edge)) in has.iter().zip(sides) {
+                    if *has == Has::OneElsewhere && margin < edge {
+                        self.losses.add(What::Section, How::Approximated, Place::Document);
+                    }
+                }
+                let layout = self.layout(run, usage, has)?;
+                out.start("style:master-page")
+                    .say("style:name", if is_first { &run.master } else { &after })
+                    .say("style:page-layout-name", &layout);
+                if is_first {
+                    out.say("style:next-style-name", &after);
+                }
+                out.line();
+                for (names, bands) in [HEADERS, FOOTERS].into_iter().zip(&bands) {
+                    self.bands(names, bands, [has_even && !is_first, false], &mut out)?;
+                }
+                out.end().line();
             }
-            out.end().line();
-            let layout = self.layout(run, Usage::All)?;
-            out.start("style:master-page")
-                .say("style:name", &after)
-                .say("style:page-layout-name", &layout)
-                .line();
-            for (names, bands) in [(HEADERS, &run.headers), (FOOTERS, &run.footers)] {
-                self.bands(names, &Bands { first: None, ..*bands }, [has_even, false], &mut out)?;
-            }
-            out.end().line();
         }
         if runs.is_empty() {
             let layout =
-                self.page_layout(&Section::default(), Usage::All, [false; 2], &Columns::default())?;
+                self.page_layout(&Section::default(), Usage::All, [Has::None; 2], &Columns::default())?;
             out.start("style:master-page")
                 .say("style:name", "Standard")
                 .say("style:page-layout-name", &layout)
@@ -214,8 +253,8 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn layout(&mut self, run: &Run, usage: Usage) -> Result<std::rc::Rc<str>, Error> {
-        let has = [!run.headers.is_none(), !run.footers.is_none()];
+    /// The layout of pages that have headers and footers or not.
+    fn layout(&mut self, run: &Run, usage: Usage, has: [Has; 2]) -> Result<std::rc::Rc<str>, Error> {
         let columns =
             if run.sections.len() == 1 { run.sections[0].columns.clone() } else { Columns::default() };
         self.page_layout(&run.sections[0], usage, has, &columns)
@@ -225,7 +264,7 @@ impl<'a> Writer<'a> {
         &mut self,
         section: &Section,
         usage: Usage,
-        has: [bool; 2],
+        has: [Has; 2],
         columns: &Columns,
     ) -> Result<std::rc::Rc<str>, Error> {
         let is_mirrored = self.document.mirrored_margins;
@@ -254,9 +293,14 @@ impl<'a> Writer<'a> {
             self.losses.add(What::Section, How::Approximated, Place::Document);
         }
         // From the edge of the paper to the header, and from there to the text.
-        let split = |has: bool, margin: Length, edge: Length| {
+        let split = |has: Has, margin: Length, edge: Length| {
             let (margin, edge) = (at_least_zero(margin), at_least_zero(edge));
-            if has { (edge, at_least_zero(margin - edge)) } else { (margin, Length::ZERO) }
+            match has {
+                Has::One => (edge, at_least_zero(margin - edge)),
+                Has::None => (margin, Length::ZERO),
+                // The text begins where it does on the others.
+                Has::OneElsewhere => (margin.max(edge), Length::ZERO),
+            }
         };
         let (top, header) = split(has[0], sides.top, header);
         let (bottom, footer) = split(has[1], sides.bottom, footer);
@@ -282,12 +326,12 @@ impl<'a> Writer<'a> {
         style.say("style:distance-before-sep", "3pt").say("style:distance-after-sep", "3pt").end();
         style.end();
         style.start("style:header-style");
-        if has[0] {
+        if has[0] == Has::One {
             style.start("style:header-footer-properties").say_length("fo:min-height", header);
             style.say_length("fo:margin-bottom", Length::ZERO).say("style:dynamic-spacing", "false").end();
         }
         style.end().start("style:footer-style");
-        if has[1] {
+        if has[1] == Has::One {
             // All of it is room above the text, which takes of it what it needs: so it ends where it should.
             style.start("style:header-footer-properties").say_length("fo:min-height", footer);
             style.say_length("fo:margin-top", footer).say("style:dynamic-spacing", "true").end();

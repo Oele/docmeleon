@@ -15,6 +15,7 @@ use docmeleon_text::{
 
 use super::Reader;
 use super::chars::Look;
+use super::paras::Stand;
 use super::sheet::Resolved;
 use crate::names::Of;
 use crate::units;
@@ -23,6 +24,8 @@ use crate::units;
 #[derive(Default)]
 pub(super) struct Lists {
     chains: Vec<[Option<u32>; List::MOST_LEVELS]>,
+    /// The last number of each chain, whatever its level.
+    last: HashMap<usize, u32>,
     /// The chains by the names of lists in the file, and by those of their styles: the last one that was.
     by_id: HashMap<String, usize>,
     by_style: HashMap<String, usize>,
@@ -190,6 +193,9 @@ impl<'a> Reader<'a> {
         let id = ListId(self.document.lists.len() as u32);
         self.document.lists.push(list);
         self.lists.insert(key, (id, node.clone()));
+        if node.get("consecutive-numbering").is_some_and(units::is_true) {
+            self.in_one_row.insert(id, false);
+        }
         Ok(id)
     }
 
@@ -220,8 +226,11 @@ impl<'a> Reader<'a> {
                 level.label = number_label(said, at, list, level.kind);
             }
         }
-        if let Some(props) = said.child_in(Of::Style, "list-level-properties") {
-            place(props, &mut level);
+        if let Some(props) = said.child_in(Of::Style, "list-level-properties")
+            && let Some(width) = place(props, &mut level)
+        {
+            // The number of the list is that of the one that comes next.
+            self.label_widths.insert((ListId(self.document.lists.len() as u32), at), width);
         }
         let hides_end = !self.shows_end_without_label;
         if level.label.is_empty() && hides_end {
@@ -265,7 +274,13 @@ impl<'a> Reader<'a> {
         let list = &self.document.lists[id.0 as usize];
         let level = list.levels.get(at.level)?;
         let counts = &mut lists.chains[at.chain];
-        let number = match (fresh.start, counts.get(at.level).copied().flatten()) {
+        let is_one_row = self.in_one_row.contains_key(&id);
+        let before = if is_one_row {
+            lists.last.get(&at.chain).copied()
+        } else {
+            counts.get(at.level).copied().flatten()
+        };
+        let number = match (fresh.start, before) {
             (Some(start), _) => start,
             (None, Some(last)) => last.saturating_add(1),
             (None, None) => level.start,
@@ -273,6 +288,7 @@ impl<'a> Reader<'a> {
         if at.level >= counts.len() {
             return None;
         }
+        lists.last.insert(at.chain, number);
         counts[at.level] = Some(number);
         counts[at.level + 1..].fill(None);
         let is_next = lists.counter.next(list, id, at.level as u8) == number;
@@ -280,8 +296,13 @@ impl<'a> Reader<'a> {
         let shows = |level: &Level| level.label.contains(&LabelPart::Number(at.level as u8));
         let has_number = list.levels.iter().any(shows);
         let start = (!is_next && has_number).then_some(number);
+        let is_forced = is_one_row && start.is_some() && fresh.start.is_none();
         let item = Item { list: id, level: at.level as u8, start };
         lists.counter.count(list, item)?;
+        // The numbers are right, but no longer because the list says so.
+        if is_forced && self.in_one_row.insert(id, true) == Some(false) {
+            self.lose(What::List, How::Approximated);
+        }
         Some(Label { inlines: Vec::new(), item: Some(item) })
     }
 
@@ -299,6 +320,40 @@ impl<'a> Reader<'a> {
         let letters =
             |inline: &Inline| if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
         self.budget.memory(label.inlines.iter().map(|inline| size_of::<Inline>() + letters(inline)).sum())
+    }
+
+    /// Puts a paragraph where its list says, as far as that does it.
+    pub(super) fn place_in_list(
+        &self,
+        at: &At,
+        id: ListId,
+        has_label: bool,
+        resolved: &Resolved,
+        stand: &mut Stand,
+    ) {
+        let Some(paras) = self.level_paras(at, id) else { return };
+        if let Some(width) = self.label_widths.get(&(id, at.level + 1)) {
+            let text = paras.left.unwrap_or_default();
+            if self.has_no_first_lines {
+                stand.paras.first_line = None;
+            }
+            return stand.indent_more(text, has_label.then_some(*width), &resolved.look, self.has_loose_tabs);
+        }
+        let left = paras.left.filter(|_| !resolved.has_indents[0]);
+        let first = match has_label {
+            // Only a line with a label hangs out.
+            false => paras.first_line.or(stand.paras.first_line).map(|_| Length::ZERO),
+            true if !resolved.has_indents[1] => paras.first_line,
+            true => self.has_no_first_lines.then_some(Length::ZERO),
+        };
+        stand.indent(left, first, &resolved.look, self.has_loose_tabs);
+        if let Some(tabs) = paras.tabs.as_ref().filter(|_| has_label && !resolved.has_indents[0]) {
+            let mut all = stand.paras.tabs.take().unwrap_or_default();
+            all.extend(tabs.iter().cloned());
+            all.sort_by_key(|tab| tab.position);
+            all.dedup_by_key(|tab| tab.position);
+            stand.paras.tabs = Some(all);
+        }
     }
 
     /// Where the paragraphs of a level stand that do not say it themselves.
@@ -355,8 +410,8 @@ fn label_by_format(format: &str, at: usize) -> Option<Vec<LabelPart>> {
     (format.split('%').count() % 2 == 1).then_some(parts)
 }
 
-/// Where a level's label and text stand.
-fn place(props: &Node<Of>, level: &mut Level) {
+/// Where a level's label and text stand. The width of the label for one that says it as before 2009.
+fn place(props: &Node<Of>, level: &mut Level) -> Option<Length> {
     let paras = &mut level.paras;
     level.alignment = match props.get_in(Of::Fo, "text-align") {
         Some("center") => Alignment::Center,
@@ -375,9 +430,8 @@ fn place(props: &Node<Of>, level: &mut Level) {
         if let Some(position) = tab.filter(|tab| Some(*tab) != paras.left) {
             paras.tabs = Some(vec![TabStop { position, ..TabStop::default() }]);
         }
-        return;
+        return None;
     }
-    // As it was before 2009: the label has a width.
     let length = |name: &str| props.get_in(Of::Text, name).and_then(units::length).unwrap_or_default();
     let width = length("min-label-width");
     paras.left = Some(length("space-before") + width);
@@ -387,4 +441,5 @@ fn place(props: &Node<Of>, level: &mut Level) {
         (false, true) => LabelEnd::Space,
         (false, false) => LabelEnd::Nothing,
     };
+    Some(width)
 }

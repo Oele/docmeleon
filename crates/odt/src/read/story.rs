@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use docmeleon_core::{Error, How, What};
+use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Event, Xml};
 use docmeleon_text::{
     Block, Bookmark, Break, CharProps, Field, FieldKind, Inline, InlineKind, Note, NoteId, NoteKind,
@@ -40,6 +40,8 @@ pub(super) struct Flow {
     turn: Option<Break>,
     /// How deep it is in tables and frames: these start no page.
     pub(super) within: usize,
+    /// How wide the place for a table is.
+    pub(super) room: Room,
     /// It is in a part that is not shown.
     is_hidden: bool,
 }
@@ -47,7 +49,16 @@ pub(super) struct Flow {
 impl Flow {
     pub(super) fn new(place: Where) -> Flow {
         let lists = Lists::default();
-        Flow { place, lists, at: None, fresh: None, turn: None, within: 0, is_hidden: false }
+        Flow {
+            place,
+            lists,
+            at: None,
+            fresh: None,
+            turn: None,
+            within: 0,
+            room: Room::Page,
+            is_hidden: false,
+        }
     }
 
     /// Whether text here is on pages, and can start one.
@@ -56,15 +67,42 @@ impl Flow {
     }
 
     /// Goes into a table or a frame. What was there has to be given back.
-    pub(super) fn go_in(&mut self) -> (Option<At>, Option<Fresh>, Option<Break>) {
+    pub(super) fn go_in(&mut self) -> Outside {
         self.within += 1;
-        (self.at.take(), self.fresh.take(), self.turn.take())
+        Outside {
+            at: self.at.take(),
+            fresh: self.fresh.take(),
+            turn: self.turn.take(),
+            room: std::mem::replace(&mut self.room, Room::Unknown),
+        }
     }
 
-    pub(super) fn go_out(&mut self, (at, fresh, turn): (Option<At>, Option<Fresh>, Option<Break>)) {
+    pub(super) fn go_out(&mut self, outside: Outside) {
         self.within -= 1;
-        (self.at, self.fresh, self.turn) = (at, fresh, turn);
+        self.at = outside.at;
+        self.fresh = outside.fresh;
+        self.turn = outside.turn;
+        self.room = outside.room;
     }
+}
+
+/// How wide the place is that text stands in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Room {
+    /// As the text on the page.
+    Page,
+    /// So wide, in a cell.
+    Is(Length),
+    /// In a frame, that goes into the text.
+    Unknown,
+}
+
+/// What was so around a table or a frame.
+pub(super) struct Outside {
+    at: Option<At>,
+    fresh: Option<Fresh>,
+    turn: Option<Break>,
+    room: Room,
 }
 
 /// What letters look like at a place in a paragraph.
@@ -346,33 +384,14 @@ impl<'a> Reader<'a> {
                 {
                     label = self.label(&mut flow.lists, &at, id, fresh);
                 }
-                let paras = self.level_paras(&at, id).cloned().unwrap_or_default();
-                // Only a line with a label hangs out.
-                let first = if label.is_some() {
-                    paras.first_line
-                } else {
-                    paras.first_line.map(|_| Default::default())
-                };
-                let left = paras.left.filter(|_| !resolved.has_indents[0]);
-                let first = first.filter(|_| !resolved.has_indents[1]);
-                stand.indent(left, first, &resolved.look, self.has_loose_tabs);
-                if let Some(tabs) = paras.tabs.filter(|_| label.is_some() && !resolved.has_indents[0]) {
-                    let mut all = stand.paras.tabs.take().unwrap_or_default();
-                    all.extend(tabs);
-                    all.sort_by_key(|tab| tab.position);
-                    all.dedup_by_key(|tab| tab.position);
-                    stand.paras.tabs = Some(all);
-                }
+                self.place_in_list(&at, id, label.is_some(), &resolved, &mut stand);
             }
         } else if is_heading
             && let Some((of, at)) =
                 self.heading_label(&mut flow.lists, element, usize::from(level) - 1, &resolved)?
         {
-            let id = of.item.map(|item| item.list);
-            if let Some(paras) = id.and_then(|id| self.level_paras(&at, id)).cloned() {
-                let left = paras.left.filter(|_| !resolved.has_indents[0]);
-                let first = paras.first_line.filter(|_| !resolved.has_indents[1]);
-                stand.indent(left, first, &resolved.look, self.has_loose_tabs);
+            if let Some(item) = of.item {
+                self.place_in_list(&at, item.list, true, &resolved, &mut stand);
             }
             label = Some(of);
         }
