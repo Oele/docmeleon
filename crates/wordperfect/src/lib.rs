@@ -3,14 +3,22 @@
 //!
 //! [`File`] is the first layer: a file with its packets and its text, whose codes [`codes`] gives. The format is described in
 //! WordPerfect Corporation's Developer's Toolkit for PC Products.
+//!
+//! The files of WordPerfect 6 and later are others, and so are those of WordPerfect 4: [`six`] reads and writes the first, and [`four`]
+//! reads the last.
 
 use docmeleon_core::{Error, Limits, Losses};
 use docmeleon_text::Document;
 
+mod build;
 mod codes;
 mod file;
+pub mod four;
+mod grid;
+mod looks;
 mod packets;
 mod read;
+pub mod six;
 mod write;
 
 pub use codes::{Code, Codes, MOST_DATA, codes};

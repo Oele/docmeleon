@@ -1,100 +1,16 @@
 //! Random codes and damaged files. `DOCMELEON_SEEDS` says how many of each, `DOCMELEON_FROM` from which seed on.
 
+mod any;
 mod build;
 
+use any::{bytes, seeds, weigh};
 use build::*;
-use docmeleon_core::{Error, Length, Limits};
+use docmeleon_core::{Error, Limits};
 use docmeleon_testing::{Random, damage};
-use docmeleon_text::*;
 use docmeleon_wordperfect::{File, MOST_DATA, Packet, Version, open};
 
-fn seeds(count: u64) -> std::ops::Range<u64> {
-    let number = |name: &str| std::env::var(name).ok().and_then(|n| n.parse().ok());
-    let from = number("DOCMELEON_FROM").unwrap_or(0);
-    from..from + number("DOCMELEON_SEEDS").unwrap_or(count)
-}
-
-/// Looks whether a document is whole, and says about how much memory it takes: without what its parts have in common.
-fn weigh(document: &Document) -> usize {
-    let sizes = document.pictures.iter().map(|picture| size_of::<Picture>() + picture.data.len());
-    let mut size = sizes.sum::<usize>() + document.notes.len() * size_of::<Note>();
-    assert!(!document.sections.is_empty());
-    for section in &document.sections {
-        assert!(section.columns.count > 0);
-        let Page { width, height, margins, .. } = section.page;
-        assert!([width, height, margins.left, margins.right].iter().all(|&side| side >= Length::ZERO));
-        let bands =
-            [&section.headers, &section.footers].map(|bands| [&bands.other, &bands.first, &bands.even]);
-        let bands = bands.iter().flatten().filter_map(|band| band.as_deref());
-        size += bands.map(|blocks| weigh_blocks(document, blocks)).sum::<usize>();
-        size += size_of::<Section>() + weigh_blocks(document, &section.blocks);
-    }
-    size + document.notes.iter().map(|note| weigh_blocks(document, &note.blocks)).sum::<usize>()
-}
-
-fn weigh_blocks(document: &Document, blocks: &[Block]) -> usize {
-    assert!(!blocks.is_empty());
-    let weigh_inline = |inline: &Inline| match &inline.kind {
-        InlineKind::Text(text) => {
-            assert!(!text.is_empty() && !text.contains(char::is_control), "{text:?}");
-            text.len()
-        }
-        InlineKind::Note(id) => {
-            assert!((id.0 as usize) < document.notes.len());
-            0
-        }
-        InlineKind::Picture(placed) => {
-            assert!((placed.picture.0 as usize) < document.pictures.len());
-            0
-        }
-        _ => 0,
-    };
-    let weigh_block = |block: &Block| match block {
-        Block::Paragraph(p) => {
-            let tabs = p.props.tabs.as_deref().unwrap_or_default();
-            assert!(tabs.is_sorted_by(|a, b| a.position < b.position));
-            assert!(tabs.iter().all(|tab| tab.position > Length::ZERO));
-            size_of_val(tabs)
-                + size_of_val(&p.inlines[..])
-                + p.inlines.iter().map(weigh_inline).sum::<usize>()
-        }
-        Block::Table(table) => {
-            assert!(!table.rows.is_empty());
-            let cells = table.rows.iter().flat_map(|row| {
-                assert!(!row.cells.is_empty());
-                &row.cells
-            });
-            let cells = cells.map(|cell| size_of::<Cell>() + weigh_blocks(document, &cell.blocks));
-            size_of_val(&table.rows[..]) + cells.sum::<usize>()
-        }
-    };
-    size_of_val(blocks) + blocks.iter().map(weigh_block).sum::<usize>()
-}
-
-/// Opens a file that may be damaged. It is read as far as it goes, and what comes of it was paid for.
 fn open_any(data: &[u8], name: &dyn std::fmt::Display) {
-    let limits = Limits { memory: 64 << 20, work: 1 << 26, depth: 60 };
-    match open(data, &limits) {
-        Ok((document, _)) => {
-            // But for the section that every document has.
-            let memory = (weigh(&document) - size_of::<Section>()) as u64;
-            let error = open(data, &Limits { memory: memory - 1, ..limits }).map(|_| ());
-            assert!(matches!(error, Err(Error::Limit(_))), "{name}: {memory} bytes were not paid for");
-        }
-        Err(Error::Limit(_)) => {}
-        Err(e) => panic!("{name}: {e}"),
-    }
-}
-
-fn bytes(random: &mut Random, len: usize) -> Vec<u8> {
-    match random.below(4) {
-        0 => vec![random.of(&[0, 1, 0xff]); len],
-        // Numbers that are not large.
-        1 => (0..len)
-            .map(|i| if i % 2 == 0 { random.number() as u8 } else { random.below(12) as u8 })
-            .collect(),
-        _ => (0..len).map(|_| random.number() as u8).collect(),
-    }
+    any::open_any(open, data, name);
 }
 
 /// Codes that are whole, with anything in them. Some have others in the text that they end with.
@@ -241,36 +157,12 @@ fn damaged_files() {
     }
 }
 
-/// With less than it takes a file gives an error, and never a document with less in it.
 #[test]
 fn small_limits() {
     let mut files = [Version::V50, Version::V51].map(everything).to_vec();
     files
         .extend((0..30).map(|seed| file(vec![], &[], random_text(&mut Random::new(seed), 0), version(seed))));
-    for (i, data) in files.iter().enumerate() {
-        let whole = open(data, &Limits::default()).unwrap();
-        let mut worked = [false; 3];
-        for step in 0..60 {
-            let less = 1u64 << (step / 3);
-            let all = Limits::default();
-            let limits = [
-                Limits { memory: less + step, ..all },
-                Limits { work: less + step, ..all },
-                Limits { depth: step as u32, ..all },
-            ];
-            for (limits, worked) in limits.iter().zip(&mut worked) {
-                match open(data, limits) {
-                    Ok(document) => {
-                        assert!(document == whole, "file {i} {limits:?}");
-                        *worked = true;
-                    }
-                    Err(Error::Limit(_)) => assert!(!*worked, "file {i} {limits:?}"),
-                    Err(e) => panic!("file {i} {limits:?}: {e}"),
-                }
-            }
-        }
-        assert_eq!(worked, [true; 3], "file {i}");
-    }
+    any::small_limits(open, &files);
 }
 
 /// Small files that would take very much, if not all of it were paid for.

@@ -12,6 +12,7 @@ pub mod ole;
 pub mod ole1;
 pub mod print_record;
 pub mod said_pages;
+pub mod signs;
 pub mod windows_font;
 pub mod wordperfect;
 pub mod xml;

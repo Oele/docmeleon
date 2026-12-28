@@ -620,6 +620,18 @@ fn what_is_between_lines() {
 }
 
 #[test]
+fn text_that_is_further_down() {
+    // The first number is where it was, the second how much further down it is.
+    let down = |by: u16| group(0xd3, 6, &[&[0][..], &words(&[999, by])].concat());
+    let (document, losses) =
+        read(text![down(60), "a", HRT, down(100), "b", down(40), HRT, "c", down(10), "d"]);
+    let room = |p: &Paragraph| [p.props.above, p.props.below].map(Option::unwrap_or_default);
+    let room: Vec<_> = paragraphs(&document.sections[0].blocks).iter().map(room).collect();
+    assert_eq!(room, [[60, 100], [0, 40], [0, 10]].map(|both| both.map(wpu)));
+    assert_eq!(kinds(&losses), [(What::ParagraphFormat, How::Dropped, 1)]);
+}
+
+#[test]
 fn justification() {
     // A text stands along both edges of itself.
     let (document, _) = read(text!["a"]);
@@ -832,6 +844,9 @@ fn a_page_without_its_header() {
         assert!(!document.sections[0].first_page_differs);
         assert_eq!(document.sections.len(), 1);
     }
+    // A page number that goes to the middle of the bottom may be there already.
+    let (document, _) = read(text![number_at(6), suppress(2), "a", HRT]);
+    assert!(!document.sections[0].first_page_differs);
     // One in the middle of the document starts a section.
     let (document, _) = read(text![start, "a", HPG, suppress(4), "b", HPG, "c", HRT]);
     let differ: Vec<_> =
@@ -1334,7 +1349,7 @@ fn what_has_no_place_is_told() {
         (group(0xd3, 2, &words(&[0, 5])), What::Note, How::Approximated),
         (group(0xd2, 3, &[0; 156]), What::Note, How::Approximated),
         // Text at a place of its own.
-        (group(0xd3, 6, &[0; 5]), What::ParagraphFormat, How::Dropped),
+        (group(0xd3, 6, &[1, 0, 0, 0, 0]), What::ParagraphFormat, How::Dropped),
         // Numbers on another sign than a point, wider letters, pairs of letters, text from right to left, a printer's code.
         (group(0xd3, 0, b".,:,"), What::ParagraphFormat, How::Approximated),
         (group(0xd3, 10, &words(&[100, 100, 95, 100])), What::CharacterFormat, How::Dropped),

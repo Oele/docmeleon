@@ -1,8 +1,8 @@
 //! Pages: paper, margins, headers and footers, columns.
 
 use super::*;
+use crate::build::pages::is_blank;
 use crate::codes::shows;
-use crate::read::pages::is_blank;
 
 /// The room that WordPerfect leaves between a header or a footer and the text.
 const APART: i32 = 200;
@@ -105,7 +105,6 @@ impl<'a> Writer<'a> {
                     }
                 }
             }
-            self.later = None;
             let layout = self.layout_of(section, &bands, false)?;
             let starts_page = self.out.is_fresh || i == 0;
             let first =
@@ -133,16 +132,19 @@ impl<'a> Writer<'a> {
                 }
             }
             self.starts_section = true;
-            // What goes on in the next section has a next block there.
-            let next = sections
-                .get(i + 1)
-                .filter(|next| next.start == SectionStart::Continuous && paper_of(next) == paper);
+            // What goes on in the next section has a next block there. Without columns there is no next one to start in.
+            let goes_on = |next: &Section| match next.start {
+                SectionStart::Continuous => true,
+                SectionStart::Column => columns.len() < 2,
+                _ => false,
+            };
+            let next = sections.get(i + 1).filter(|next| goes_on(next) && paper_of(next) == paper);
             self.beyond = next.and_then(|next| next.blocks.first());
             self.blocks(&section.blocks)?;
-        }
-        if self.later.is_some() {
-            // There is no text after its first paragraph.
-            self.lose(What::Header, How::Dropped);
+            if self.later.take().is_some() {
+                // There is no text after its first paragraph.
+                self.lose(What::Header, How::Dropped);
+            }
         }
         Ok(())
     }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::state::{BaseFont, family};
+use crate::build::state::{BaseFont, family};
 use crate::file::{Parts, Version};
 use crate::packets::{Font, PRINTER, PROPORTIONAL};
 

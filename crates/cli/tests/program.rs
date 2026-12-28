@@ -45,6 +45,7 @@ fn says_what_is_wrong() {
         (vec![path("not there")], 1),
         (vec![path("a.txt")], 1),
         (vec![path("a.txt"), path("b.xyz")], 1),
+        (vec![path("a.txt"), path("b.wp4")], 1),
     ] {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let done = run(&args);
@@ -53,6 +54,6 @@ fn says_what_is_wrong() {
     }
     assert_eq!(
         run(&["--formats"]).stdout,
-        b"doc   Word 97 to 2003\ndocx  Word 2007 and later\nwd5   Word for DOS\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+        b"doc   Word 97 to 2003\ndocx  Word 2007 and later\nwd5   Word for DOS\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp4   WordPerfect 4, to read only\nwp5   WordPerfect 5.0 and 5.1\nwpd   WordPerfect 6 and later\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
     );
 }

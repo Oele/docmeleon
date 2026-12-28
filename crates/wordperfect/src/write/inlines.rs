@@ -49,7 +49,7 @@ fn code_of(c: char, text: &str) -> (Vec<u8>, usize, bool) {
     let len = c.len_utf8();
     let single = match c {
         // It is where a line can end.
-        '-' => Some(0xa9),
+        '-' | '\u{2010}' => Some(0xa9),
         // One where no line ends, which WordPerfect has as the character itself.
         '\u{2011}' => Some(b'-'),
         ' '..='~' => Some(c as u8),
@@ -67,10 +67,13 @@ fn code_of(c: char, text: &str) -> (Vec<u8>, usize, bool) {
         (Some((_, _, whole)), Some(byte)) if whole == len => (vec![byte], len, true),
         (Some((set, number, whole)), _) => (vec![0xc0, number, set, 0xc0], whole, true),
         (None, Some(byte)) => (vec![byte], len, true),
-        (None, None) if c.is_control() => (Vec::new(), len, false),
-        // The text with a question mark says that something is gone.
-        (None, None) => (vec![b'?'], len, false),
+        (None, None) => (code_instead(c), len, false),
     }
+}
+
+fn code_instead(c: char) -> Vec<u8> {
+    let text = looks::instead(c);
+    text.chars().next().map(|c| code_of(c, text).0).unwrap_or_default()
 }
 
 impl<'a> Writer<'a> {
@@ -150,8 +153,10 @@ impl<'a> Writer<'a> {
 
     fn letters(&mut self, text: &str, dress: &Rc<Dress>, out: &mut Vec<Piece>) -> Result<(), Error> {
         self.budget.work(text.len())?;
+        self.budget.memory(text.len())?;
+        let text = looks::with_signs(text, &dress.face.name);
         let upper;
-        let mut rest = text;
+        let mut rest = &*text;
         if dress.is_upper {
             self.budget.memory(2 * text.len())?;
             upper = text.to_uppercase();
@@ -161,11 +166,17 @@ impl<'a> Writer<'a> {
         let mut bytes = Vec::with_capacity(rest.len());
         let mut wide = 0;
         while let Some(c) = rest.chars().next() {
-            let (code, len, is_so) = code_of(c, rest);
+            let (mut code, len, is_so) = code_of(c, rest);
+            let mut shown = Some(c);
             if !is_so {
+                shown = looks::instead(c).chars().next();
                 self.lose(What::Character, if code.is_empty() { How::Dropped } else { How::Replaced });
+                if self.is_label && looks::is_bullet(c) {
+                    code = code_of('•', "•").0;
+                    shown = Some('•');
+                }
             }
-            wide += dress.face.wide(c, is_bold);
+            wide += shown.map_or(0, |c| dress.face.wide(c, is_bold));
             bytes.extend(code);
             rest = &rest[len..];
         }
@@ -243,8 +254,11 @@ impl<'a> Writer<'a> {
     ) -> Result<(), Error> {
         let id = placed.picture.0;
         let picture = self.document.pictures.get(id as usize);
+        // Its head is not in the file, which has pictures of the version of WordPerfect 5 only.
         let Some(picture) = picture.filter(|picture| {
-            picture.kind == PictureKind::Wpg && picture.data.starts_with(&crate::WPG_HEAD[..10])
+            let head = &crate::WPG_HEAD;
+            let is_known = picture.data.len() >= head.len() && picture.data.starts_with(&head[..11]);
+            picture.kind == PictureKind::Wpg && is_known
         }) else {
             self.lose(What::Picture, How::Dropped);
             return Ok(());

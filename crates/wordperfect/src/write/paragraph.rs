@@ -40,6 +40,8 @@ struct Shape {
 #[derive(Clone, Copy)]
 struct Part {
     is_first: bool,
+    /// The room above it, if what is before it has none below it.
+    above: i32,
     /// What the end of it adds below.
     gap: i32,
     /// The code that keeps paragraphs on one page starts before it, or ends after it.
@@ -159,16 +161,25 @@ impl<'a> Writer<'a> {
         alignment(self.said(p, |props| props.alignment).unwrap_or_default())
     }
 
+    /// Whether the room above a block goes below what is before it. At the top of a page it does not.
+    fn goes_below(&self, next: &Block) -> bool {
+        let Block::Paragraph(p) = next else { return false };
+        let is_break = matches!(p.inlines.first(), Some(Inline { kind: InlineKind::Break(_), .. }));
+        !(self.out.is_main() && (self.starts_page(next) || is_break && p.typed_label().is_empty()))
+    }
+
     /// The room between a paragraph and what comes after it.
     fn gap(&self, p: &Paragraph, next: Option<&Block>) -> i32 {
         let below = self.said(p, |props| props.below).unwrap_or_default();
+        let next = next.filter(|next| self.goes_below(next));
         let Some(Block::Paragraph(next)) = next else { return units(below).max(0) };
         let is_joined = |p: &Paragraph| self.said(p, |props| props.none_between_same) == Some(true);
         if p.style == next.style && is_joined(p) && is_joined(next) {
             return 0;
         }
         let above = self.said(next, |props| props.above).unwrap_or_default();
-        units(below).max(0) + units(above).max(0)
+        let (below, above) = (units(below).max(0), units(above).max(0));
+        if self.document.shared_room { below.max(above) } else { below + above }
     }
 
     /// From line to line: in 256ths of a line, and how high a line is, or 0 for as high as its letters are, which are at most so
@@ -209,13 +220,8 @@ impl<'a> Writer<'a> {
                 self.out.end_with(End::Page);
             }
         }
-        // The room above the first paragraph has no place.
-        if self.out.end.is_none()
-            && props.above.is_some_and(|above| above > Length::ZERO)
-            && self.out.is_fresh
-        {
-            self.lose(What::ParagraphFormat, How::Dropped);
-        }
+        let has_room = std::mem::take(&mut self.out.has_room);
+        let above = if has_room { 0 } else { units(props.above.unwrap_or_default()).clamp(0, 0x7fff) };
         let mut gap = self.gap(p, next);
         if next.is_none() && !self.out.is_main() && gap > 0 {
             // Only a hard return has room below it, and the last line of a cell or a header has none.
@@ -223,9 +229,21 @@ impl<'a> Writer<'a> {
             gap = 0;
         }
         let mut pieces = Vec::new();
+        self.is_label = true;
         self.inlines(p.typed_label(), p.style, &mut pieces)?;
+        self.is_label = false;
         self.inlines(&p.inlines, p.style, &mut pieces)?;
         let mark = self.mark(p);
+        let rule = self.rule(&props, pieces.is_empty());
+        let props = if rule.is_some() {
+            // It says itself where it is.
+            ParaProps { left: None, right: None, first_line: None, ..props }
+        } else {
+            props
+        };
+        if let Some(code) = rule {
+            pieces.push(Piece::Text { bytes: code, dress: mark.clone(), wide: 0, height: 0 });
+        }
         let letters = pieces.iter().filter_map(Piece::dress).chain([&mark]).map(|dress| dress.face.height());
         let shape = self.shape(&props, letters.max().unwrap_or(0));
 
@@ -234,6 +252,7 @@ impl<'a> Writer<'a> {
         let is_kept = goes_on || props.keep_together == Some(true) && is_main;
         let part = Part {
             is_first: true,
+            above,
             gap,
             starts_block: is_kept && !self.out.is_held,
             ends_block: is_main && (is_kept || self.out.is_held) && !goes_on,
@@ -248,7 +267,48 @@ impl<'a> Writer<'a> {
                 self.blocks(blocks)?;
             }
         }
+        self.out.has_room = next.is_some_and(|next| self.goes_below(next));
         Ok(())
+    }
+
+    /// WordPerfect has no lines around paragraphs. But one below a paragraph without text can be drawn: this gives the code.
+    fn rule(&mut self, props: &ParaProps, is_empty: bool) -> Option<Vec<u8>> {
+        let borders = props.borders.unwrap_or_default();
+        let has_fill = !matches!(props.background, None | Some(Color::Auto));
+        let Sides { top, right, bottom, left } = borders.sides;
+        let look = bottom.filter(|_| is_empty && !has_fill && [top, right, left] == [None; 3]);
+        let [indent, less] = [props.left, props.right].map(|side| units(side.unwrap_or_default()));
+        let edges = self.out.frame.edges;
+        let [from, to] = [(edges[0] + indent).max(0), (edges[1] - less).min(self.paper)];
+        let Some(look) = look.filter(|_| from < to) else {
+            if has_fill || (Borders { room: Sides::default(), ..borders }) != Borders::default() {
+                self.lose(What::ParagraphFormat, How::Dropped);
+            }
+            return None;
+        };
+        let [red, green, blue] = match look.color {
+            Color::Auto => [0; 3],
+            Color::Rgb(rgb) => rgb.to_bytes().map(u32::from),
+        };
+        if look.kind != BorderKind::Single || red != green || green != blue {
+            self.lose(What::ParagraphFormat, How::Approximated);
+        }
+        let light = (30 * red + 59 * green + 11 * blue) / 100;
+        // From margin to margin, or at a place.
+        let along = if (indent, less) == (0, 0) { 3 } else { 4 };
+        let mut data = vec![0, 0, 0, along];
+        for n in [to - from, units(look.width).max(1), from, 0] {
+            data.extend(held::word(n).to_le_bytes());
+        }
+        data.resize(32, 0);
+        data.push((100 - (light * 100 + 127) / 255) as u8);
+        data.resize(40, 0);
+        // As large as it is.
+        data.extend([100, 0, 100, 0]);
+        data.resize(117, 0);
+        let mut code = Vec::new();
+        put(&Code::Group(0xda, 5, &data), &mut code);
+        Some(code)
     }
 
     /// Writes the pieces of a paragraph, parted where a line, a page or a column ends in it: WordPerfect has only one kind of
@@ -280,7 +340,7 @@ impl<'a> Writer<'a> {
                     let after =
                         line.iter().rev().find_map(Piece::dress).cloned().unwrap_or_else(|| mark.clone());
                     self.line(std::mem::take(&mut line), shape, &after, part)?;
-                    part = Part { is_first: false, starts_block: false, ..part };
+                    part = Part { is_first: false, above: 0, starts_block: false, ..part };
                 }
                 if i + 1 < count || end == End::Line {
                     self.lose(What::ParagraphFormat, How::Approximated);
@@ -462,11 +522,16 @@ impl<'a> Writer<'a> {
             self.out.put(&Code::Fixed(0xc5, &[0, 0, 0]));
         }
         self.stand(shape, part.gap);
+        if part.above > 0 {
+            // So much further down than it would be. Before that is where it was, which WordPerfect works out itself.
+            let [low, high] = held::word(part.above).to_le_bytes();
+            self.out.put(&Code::Group(0xd3, 6, &[0, 0, 0, low, high]));
+        }
         let start = if part.is_first { shape.start } else { shape.left };
         let first = pieces.iter().find_map(Piece::dress).unwrap_or(mark);
-        if first.attributes & shapes::UNDERLINES != 0 && (shape.is_indented || start != shape.left) {
+        if first.attributes & looks::UNDERLINES != 0 && (shape.is_indented || start != shape.left) {
             // An indent would be underlined as well.
-            let attributes = first.attributes & !shapes::UNDERLINES;
+            let attributes = first.attributes & !looks::UNDERLINES;
             self.out.wear(&Dress { attributes, ..(**first).clone() });
         } else {
             self.out.wear(first);
@@ -570,8 +635,10 @@ impl<'a> Writer<'a> {
             height => height.into(),
         };
         let lines = (all / line + i64::from(all % line > 0 || all == 0)).min(100_000) as i32;
-        self.out.height =
-            self.out.height.saturating_add(lines.saturating_mul(height).saturating_add(part.gap));
+        self.out.height = self
+            .out
+            .height
+            .saturating_add(lines.saturating_mul(height).saturating_add(part.gap + part.above));
         Ok(())
     }
 

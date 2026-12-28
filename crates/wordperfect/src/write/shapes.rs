@@ -8,79 +8,13 @@ use docmeleon_packing::mac_font::rough_width;
 use docmeleon_text::{Capitals, CharProps, Position, Strike, Underline};
 
 use super::Writer;
+use crate::looks::*;
 use crate::packets;
 
 /// The unit of fonts.
 const FONT_UNIT: Unit = Unit::per_inch(3600);
 /// The size if a document says none: 12 points.
 const USUAL: u16 = 600;
-
-/// The attributes, by their numbers in codes.
-const SUPERSCRIPT: u8 = 5;
-const SUBSCRIPT: u8 = 6;
-const OUTLINE: u8 = 7;
-const ITALIC: u8 = 8;
-const SHADOW: u8 = 9;
-const DOUBLE_UNDERLINE: u8 = 11;
-const BOLD: u8 = 12;
-const STRIKEOUT: u8 = 13;
-const UNDERLINE: u8 = 14;
-const SMALL_CAPS: u8 = 15;
-/// The bits of those that go on below an indent.
-pub(super) const UNDERLINES: u16 = 1 << UNDERLINE | 1 << DOUBLE_UNDERLINE;
-
-/// What WordPerfect goes by when its printer does not have a font: how high the capitals, the small letters and the descenders are
-/// in parts of its size, how far italics lean, and what kind of letters they are.
-struct Kind {
-    /// Parts of the names of its fonts, in small letters.
-    names: &'static [&'static str],
-    /// A number for the family.
-    family: u8,
-    looks: [u8; 11],
-}
-
-/// All letters are as wide in the first of these; the last but one is for all fonts that have no name here.
-const KINDS: [Kind; 5] = [
-    Kind {
-        names: &["courier", "mono", "consolas", "fixed", "typewriter", "menlo", "monaco", "terminal"],
-        family: 201,
-        looks: [0xfe, 0x15, 0x36, 0x10, 0x58, 0x07, 0, 0, 0, 0x04, 0x11],
-    },
-    Kind {
-        names: &[
-            "helvetica",
-            "arial",
-            "swiss",
-            "sans",
-            "univers",
-            "verdana",
-            "geneva",
-            "tahoma",
-            "calibri",
-            "chicago",
-            "futura",
-            "gothic",
-        ],
-        family: 177,
-        looks: [0xe4, 0x1b, 0x32, 0x14, 0xbc, 0x07, 0, 0, 0, 0, 0x10],
-    },
-    Kind {
-        names: &["schoolbook"],
-        family: 91,
-        looks: [0x98, 0x1c, 0x1a, 0x13, 0xe0, 0x06, 0, 0, 0, 0x12, 0x20],
-    },
-    Kind { names: &["times"], family: 142, looks: [0xf4, 0x1a, 0x5c, 0x12, 0x1a, 0x09, 0, 0, 0, 0x10, 0x20] },
-    Kind {
-        names: &["palatino"],
-        family: 188,
-        looks: [0x58, 0x1b, 0x20, 0x12, 0xe6, 0x0a, 0, 0, 0x80, 0x82, 0],
-    },
-];
-
-fn kind_of(name: &str) -> &'static Kind {
-    let name = name.to_lowercase();
-    KINDS.iter().find(|kind| kind.names.iter().any(|part| name.contains(part))).unwrap_or(&KINDS[3])
-}
 
 /// A font in a size.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,7 +28,7 @@ pub(super) struct Face {
 
 impl Face {
     pub(super) fn is_typed(&self) -> bool {
-        kind_of(&self.name).family == KINDS[0].family
+        is_typed(&self.name)
     }
 
     pub(super) fn flags(&self) -> u8 {
@@ -108,14 +42,14 @@ impl Face {
 
     /// The first 24 bytes of its description: all but its size and how it looks.
     pub(super) fn describe(&self) -> Vec<u8> {
-        let kind = kind_of(&self.name);
+        let look = look_of(&self.name);
         // About as wide as the letters are in the fonts of printers.
         let width = if self.is_typed() { self.size / 5 } else { (u32::from(self.size) * 9 / 50) as u16 };
         let mut data = Vec::with_capacity(24);
         data.extend(self.size.to_le_bytes());
         data.extend(width.max(1).to_le_bytes());
-        data.extend(kind.looks);
-        data.extend([self.flags(), kind.family, 0]);
+        data.extend(look.looks);
+        data.extend([self.flags(), look.family, 0]);
         // The number of its name, and which sets of characters it has: none in particular.
         data.extend([0; 6]);
         data
@@ -211,7 +145,7 @@ impl Writer<'_> {
             Color::Auto => Rgb::BLACK,
             Color::Rgb(rgb) => Rgb::from_bytes(rgb.to_bytes()),
         };
-        let language = props.language.as_deref().map(language);
+        let language = props.language.as_deref().map(|name| language(name, &packets::LANGUAGES));
         if is_shown {
             self.count(
                 [
@@ -259,20 +193,4 @@ impl Writer<'_> {
             self.lose(What::CharacterFormat, how);
         }
     }
-}
-
-/// WordPerfect's name for a language of today, and whether it is just that and not one that is like it.
-fn language(name: &str) -> (Option<[u8; 2]>, bool) {
-    if let Some((code, _)) = packets::LANGUAGES.iter().find(|(_, known)| known.eq_ignore_ascii_case(name)) {
-        return (Some(**code), true);
-    }
-    let first = |name: &str| name.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
-    // The usual one comes first of those with the same start.
-    let usual = [(b"US", "en"), (b"FR", "fr"), (b"DE", "de"), (b"PO", "pt"), (b"NO", "nn"), (b"NO", "no")];
-    let name = first(name);
-    let like = usual.iter().find(|(_, start)| *start == name).map(|(code, _)| **code);
-    let like = like.or_else(|| {
-        packets::LANGUAGES.iter().find(|(_, known)| first(known) == name).map(|(code, _)| **code)
-    });
-    (like, false)
 }

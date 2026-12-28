@@ -50,7 +50,10 @@ fn run(args: &[OsString]) -> Result<(), Trouble> {
             print(concat!("docmeleon ", env!("CARGO_PKG_VERSION"), "\n").as_bytes())
         }
         [arg] if is(arg, "--formats") => {
-            let line = |f: &Format| format!("{:<6}{}\n", f.extension(), f.name());
+            let line = |f: &Format| {
+                let only = if f.can_save() { "" } else { ", to read only" };
+                format!("{:<6}{}{only}\n", f.extension(), f.name())
+            };
             print(Format::ALL.iter().map(line).collect::<String>().as_bytes())
         }
         [arg, file] if is(arg, "--text") => {
@@ -78,7 +81,8 @@ fn run(args: &[OsString]) -> Result<(), Trouble> {
         }
         [file, out] => {
             let end = Path::new(out).extension().and_then(|end| end.to_str()).unwrap_or_default();
-            let format = Format::ALL.iter().find(|format| format.extension().eq_ignore_ascii_case(end));
+            let mut formats = Format::ALL.iter().filter(|format| format.can_save());
+            let format = formats.find(|format| format.extension().eq_ignore_ascii_case(end));
             let Some(&format) = format else {
                 return Err(Trouble::Failed(format!(
                     "no format has names that end in “.{end}”; see --formats"

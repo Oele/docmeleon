@@ -5,7 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::*;
 
-use super::state::{HALF_INCH, length, without_usual};
+use super::state::{HALF_INCH, UNIT, length, without_usual};
 use super::story::{self, Columns as Defined, Edges};
 
 /// Letter, in 1/1200 inch: the paper if a file says none.
@@ -15,17 +15,17 @@ const APART: i32 = 200;
 
 /// A header or a footer.
 #[derive(Clone, Debug)]
-pub(super) struct Band {
+pub(crate) struct Band {
     /// 1 on all pages, 2 on odd ones, 4 on even ones.
-    pub(super) pages: u8,
-    pub(super) height: i32,
-    pub(super) blocks: Rc<Vec<Block>>,
+    pub(crate) pages: u8,
+    pub(crate) height: i32,
+    pub(crate) blocks: Rc<Vec<Block>>,
     /// About how much memory a copy takes.
-    pub(super) weight: usize,
+    pub(crate) weight: usize,
 }
 
 impl Band {
-    pub(super) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
+    pub(crate) fn new(pages: u8, height: i32, blocks: Vec<Block>) -> Band {
         Band { pages, height, weight: weight(&blocks), blocks: Rc::new(blocks) }
     }
 }
@@ -57,17 +57,22 @@ impl PartialEq for Band {
 
 /// What holds for pages.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Layout {
+pub(crate) struct Layout {
     /// How wide and how high the paper is.
-    pub(super) paper: [i32; 2],
-    pub(super) top: i32,
-    pub(super) bottom: i32,
+    pub(crate) paper: [i32; 2],
+    pub(crate) top: i32,
+    pub(crate) bottom: i32,
     /// Header A and B, footer A and B.
-    pub(super) bands: [Option<Band>; 4],
+    pub(crate) bands: [Option<Band>; 4],
     /// Where the page number stands: 0 nowhere, 1 to 4 above, 5 to 8 below; and what stands around it.
-    pub(super) number: u8,
-    pub(super) number_style: Rc<Vec<Inline>>,
-    pub(super) columns: Option<Rc<Defined>>,
+    pub(crate) number: u8,
+    pub(crate) number_style: Rc<Vec<Inline>>,
+    pub(crate) columns: Option<Rc<Defined>>,
+    /// What only WordPerfect 6 and later have: how the numbers of pages are written, where the text stands on the page, and the
+    /// room between headers and footers and the text.
+    pub(crate) numbers: NumberKind,
+    pub(crate) align: VerticalAlign,
+    pub(crate) apart: [i32; 2],
 }
 
 /// Bits of the code that keeps something from a page.
@@ -84,15 +89,15 @@ struct Head {
     first_page: Option<u32>,
 }
 
-pub(super) struct Pages {
+pub(crate) struct Pages {
     /// What the codes said so far.
-    pub(super) next: Layout,
+    pub(crate) next: Layout,
     /// What is kept from the page that starts.
-    pub(super) kept_away: u8,
+    pub(crate) kept_away: u8,
     /// The number of the page that starts.
-    pub(super) number: Option<u32>,
+    pub(crate) number: Option<u32>,
     /// Whether the page that starts has an odd number.
-    pub(super) is_odd: Option<bool>,
+    pub(crate) is_odd: Option<bool>,
     /// The section that the text is in.
     now: Head,
     done: Vec<(Head, Vec<Block>)>,
@@ -105,14 +110,14 @@ pub(super) struct Pages {
 
 /// What a paragraph or a table does with the page that it starts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Start {
+pub(crate) enum Start {
     Here,
     /// It has to say itself that it starts a page.
     NewPage,
 }
 
 impl Pages {
-    pub(super) fn new() -> Pages {
+    pub(crate) fn new() -> Pages {
         let next = Layout {
             paper: LETTER,
             top: 1200,
@@ -121,6 +126,9 @@ impl Pages {
             number: 0,
             number_style: Rc::new(vec![number()]),
             columns: None,
+            numbers: NumberKind::Decimal,
+            align: VerticalAlign::Top,
+            apart: [APART; 2],
         };
         let now = Head { start: SectionStart::Page, layout: next.clone(), first: None, first_page: None };
         Pages {
@@ -136,27 +144,27 @@ impl Pages {
         }
     }
 
-    pub(super) fn is_fresh(&self) -> bool {
+    pub(crate) fn is_fresh(&self) -> bool {
         self.is_fresh
     }
 
     /// Margins as places from the left edge of the paper that the next text is on.
-    pub(super) fn edges(&self, margins: [i32; 2]) -> Edges {
+    pub(crate) fn edges(&self, margins: [i32; 2]) -> Edges {
         if self.is_fresh { &self.next } else { &self.now.layout }.edges(margins)
     }
 
     /// The next text is on a new page.
-    pub(super) fn break_page(&mut self) {
+    pub(crate) fn break_page(&mut self) {
         (self.has_break, self.is_fresh) = (true, true);
     }
 
     /// The text goes on to a next page of itself.
-    pub(super) fn flow(&mut self) {
+    pub(crate) fn flow(&mut self) {
         self.is_first = false;
     }
 
     /// Something starts, after these blocks of the section. A section takes them if a new one has to start here.
-    pub(super) fn start(
+    pub(crate) fn start(
         &mut self,
         blocks: &mut Vec<Block>,
         can_say: bool,
@@ -178,7 +186,8 @@ impl Pages {
             let is_same_side =
                 |i: usize| text(&next)[i] == text(&now.layout)[i] || edge(&next)[i] == edge(&now.layout)[i];
             let only_bands = next.columns == now.layout.columns && is_same_side(0) && is_same_side(1);
-            if self.is_first && only_bands {
+            // Only once: else the page may well be another, of which nothing is said.
+            if self.is_first && only_bands && (is_same || now.first.is_none()) {
                 // The number is that of this page. Headers and footers hold from the next page on.
                 now.first_page = number.or(now.first_page);
                 if !is_same {
@@ -192,8 +201,9 @@ impl Pages {
             return Ok(Start::Here);
         }
         let is_odd = self.is_odd.take();
-        let kept_away = std::mem::take(&mut self.kept_away);
-        let needs = self.next != self.now.layout || number.is_some() || is_odd.is_some() || kept_away != 0;
+        let kept_away = Some(std::mem::take(&mut self.kept_away)).filter(|&away| self.next.has(away));
+        let needs =
+            self.next != self.now.layout || number.is_some() || is_odd.is_some() || kept_away.is_some();
         if !needs && (can_say || !has_break) {
             self.is_first &= !has_break;
             return Ok(if has_break { Start::NewPage } else { Start::Here });
@@ -205,7 +215,7 @@ impl Pages {
         };
         self.cut(start, self.next.clone(), blocks, budget)?;
         self.now.first_page = number;
-        self.now.first = (kept_away != 0).then(|| (self.next.clone(), kept_away));
+        self.now.first = kept_away.map(|away| (self.next.clone(), away));
         Ok(Start::Here)
     }
 
@@ -230,7 +240,7 @@ impl Pages {
     }
 
     /// The sections, with the text of the last one, and whether even pages have headers and footers of their own.
-    pub(super) fn end(
+    pub(crate) fn end(
         mut self,
         blocks: Vec<Block>,
         margins: [i32; 2],
@@ -299,6 +309,8 @@ impl Pages {
                     moves.blocks(&mut note.blocks, &document.default_paras);
                 }
             }
+            // What the first page goes without may be something that no page shows.
+            section.first_page_differs &= all[2] != all[0] || all[5] != all[3];
             for (i, blocks) in all.iter().enumerate() {
                 if i % 3 == 2 && !section.first_page_differs || *blocks == last[i] {
                     continue;
@@ -329,8 +341,28 @@ impl Pages {
 }
 
 /// The number of the page.
-pub(super) fn number() -> Inline {
+pub(crate) fn number() -> Inline {
     Inline::new(InlineKind::Field(Field { kind: FieldKind::PageNumber, result: Vec::new() }))
+}
+
+/// How many letters have which margins.
+#[derive(Default)]
+pub(crate) struct MarginCounts(Vec<([i32; 2], usize)>);
+
+impl MarginCounts {
+    pub(crate) fn add(&mut self, margins: [i32; 2], letters: usize) {
+        if let Some(known) = self.0.iter_mut().find(|known| known.0 == margins) {
+            known.1 += letters;
+        } else if self.0.len() < 256 {
+            // A text has not more than some; with very many of them the first ones do.
+            self.0.push((margins, letters));
+        }
+    }
+
+    /// Those that most letters have, and of some with as many the first.
+    pub(crate) fn most(&self) -> Option<[i32; 2]> {
+        self.0.iter().rev().max_by_key(|count| count.1).map(|count| count.0)
+    }
 }
 
 /// How much further in, at the left and at the right, a text was that is now between other edges.
@@ -384,10 +416,19 @@ fn note_ids(blocks: &[Block], out: &mut Vec<NoteId>) {
     }
 }
 
+/// Columns whose widths differ by no more than this are as wide.
+const NEARLY: i32 = 12;
+
 impl Layout {
     /// Whether an even page has something else above or below than an odd one.
     fn has_even(&self) -> bool {
         matches!(self.number, 4 | 8) || self.bands.iter().flatten().any(|band| band.pages & 1 == 0)
+    }
+
+    /// Whether there is any of what is kept from a page.
+    fn has(&self, kept_away: u8) -> bool {
+        self.number != 0 && kept_away & (NO_NUMBER | NUMBER_BELOW) != 0
+            || self.bands.iter().enumerate().any(|(i, band)| band.is_some() && kept_away & 4 << i != 0)
     }
 
     /// The bands that show on odd or even pages.
@@ -442,7 +483,7 @@ impl Layout {
         let heights = [false, true].into_iter().flat_map(|is_even| self.shown(is_footer, is_even, 0));
         let band = heights.map(|band| band.height).max();
         let number = (self.number != 0 && is_footer == (self.number > 4)).then_some(APART);
-        band.max(number).map_or(0, |height| height + APART)
+        band.max(number).map_or(0, |height| height + self.apart[usize::from(is_footer)])
     }
 
     /// Margins as places from the left edge of the paper.
@@ -456,10 +497,32 @@ impl Layout {
         let ([width, height], edges) = (self.paper, self.edges(margins));
         let (edges, columns) = match &self.columns {
             Some(columns) if columns.edges.len() > 1 => {
-                let edges = [columns.edges[0][0], columns.edges[columns.edges.len() - 1][1]];
-                let gap = columns.edges[1][0] - columns.edges[0][1];
-                let count = columns.edges.len() as u16;
-                (edges, Columns { count, gap: length(gap.max(0)), ..Columns::default() })
+                let all = &columns.edges;
+                let ends = [all[0][0], all[all.len() - 1][1]];
+                let next = all[1..].iter().map(|next| next[0]);
+                let gaps = all.iter().zip(next).map(|(column, next)| (next - column[1]).max(0));
+                // The last one has none after it.
+                let each: Vec<[i32; 2]> = all
+                    .iter()
+                    .zip(gaps.chain([0]))
+                    .map(|(column, gap)| [(column[1] - column[0]).max(1), gap])
+                    .collect();
+                let is_like = |a: i32, b: i32| (a - b).abs() <= NEARLY;
+                let is_even = each.iter().all(|column| is_like(column[0], each[0][0]))
+                    && each[..each.len() - 1].iter().all(|column| is_like(column[1], each[0][1]));
+                let column = |&[width, gap]: &[i32; 2]| Column { width: length(width), gap: length(gap) };
+                let uneven = if is_even { Vec::new() } else { each.iter().map(column).collect() };
+                // Columns that have widths of their own may leave room at the right.
+                let has_room = !is_even && ends[0] == edges[0] && ends[1] < edges[1];
+                (
+                    if has_room { edges } else { ends },
+                    Columns {
+                        count: all.len() as u16,
+                        gap: length(each[0][1]),
+                        uneven,
+                        ..Columns::default()
+                    },
+                )
             }
             _ => (edges, Columns::default()),
         };
@@ -478,16 +541,57 @@ impl Layout {
                 footer: length(self.bottom),
             },
             columns,
+            align: self.align,
+            page_numbers: self.numbers,
             ..Section::default()
         }
     }
+}
+
+/// About how high blocks are, with lines that are not broken.
+pub(crate) fn height(blocks: &[Block], document: &Document) -> i32 {
+    let default = &document.default_paras;
+    height_of(blocks, &|p, _| {
+        let sizes = p.inlines.iter().map(|inline| inline.props.size).chain([p.mark.size]);
+        let size = sizes.map(|size| size.or(document.default_chars.size)).max().flatten();
+        let spacing = p.props.line_spacing.or(default.line_spacing);
+        let below = p.props.below.or(default.below);
+        (size.unwrap_or_default(), spacing.unwrap_or_default(), below.unwrap_or_default())
+    })
+}
+
+/// How large the letters of a paragraph are, how high its lines, and how much room is below it if this comes after it.
+type Look<'a> = dyn Fn(&Paragraph, Option<&Block>) -> (Length, LineSpacing, Length) + 'a;
+
+/// The same, for paragraphs that look like this.
+pub(crate) fn height_of(blocks: &[Block], look: &Look<'_>) -> i32 {
+    let of_block = |(i, block): (usize, &Block)| match block {
+        Block::Paragraph(p) => {
+            let (size, spacing, below) = look(p, blocks.get(i + 1));
+            let line = size.scaled(7, 6);
+            let line = match spacing {
+                LineSpacing::Multiple(lines) => line.scaled(lines.in_parts(256).into(), 256),
+                LineSpacing::AtLeast(least) => line.max(least),
+                LineSpacing::Exactly(exactly) => exactly,
+            };
+            (line + below).in_units(UNIT).clamp(0, 0xffff) as i32
+        }
+        Block::Table(table) => {
+            let of_row = |row: &Row| row.cells.iter().map(|cell| height_of(&cell.blocks, look)).max();
+            table.rows.iter().filter_map(of_row).fold(0, i32::saturating_add)
+        }
+    };
+    blocks.iter().enumerate().map(of_block).fold(0, i32::saturating_add)
 }
 
 /// Whether a header is only there to have none.
 pub(crate) fn is_blank(blocks: &[Block]) -> bool {
     match blocks {
         [] => true,
-        [Block::Paragraph(p)] => p.inlines.is_empty(),
+        [Block::Paragraph(p)] => {
+            // A line below it is something to see.
+            p.inlines.is_empty() && p.props.borders.is_none_or(|borders| borders == Borders::default())
+        }
         _ => false,
     }
 }

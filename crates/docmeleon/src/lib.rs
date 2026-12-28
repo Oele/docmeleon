@@ -66,9 +66,15 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// WordPerfect, versions 4.0 to 4.2, which can be read only.
+    #[cfg(feature = "wordperfect")]
+    WordPerfect4,
     /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
     #[cfg(feature = "wordperfect")]
     WordPerfect5,
+    /// WordPerfect, versions 6 and later. What is saved is for all of them.
+    #[cfg(feature = "wordperfect")]
+    WordPerfect6,
     /// WordStar, versions 3 to 7. What is saved is of version 5.5.
     #[cfg(feature = "wordstar")]
     WordStar,
@@ -110,7 +116,11 @@ impl Format {
         #[cfg(feature = "rtf")]
         Format::Rtf,
         #[cfg(feature = "wordperfect")]
+        Format::WordPerfect4,
+        #[cfg(feature = "wordperfect")]
         Format::WordPerfect5,
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect6,
         #[cfg(feature = "wordstar")]
         Format::WordStar,
         #[cfg(feature = "write")]
@@ -137,7 +147,11 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "wordperfect")]
+            Format::WordPerfect4 => "WordPerfect 4",
+            #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect6 => "WordPerfect 6 and later",
             #[cfg(feature = "wordstar")]
             Format::WordStar => "WordStar",
             #[cfg(feature = "write")]
@@ -165,7 +179,11 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
             #[cfg(feature = "wordperfect")]
+            Format::WordPerfect4 => "wp4",
+            #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "wp5",
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect6 => "wpd",
             #[cfg(feature = "wordstar")]
             Format::WordStar => "ws",
             #[cfg(feature = "write")]
@@ -174,6 +192,16 @@ impl Format {
             Format::WriteNow => "wn",
             #[cfg(feature = "writenow")]
             Format::WriteNow2 => "wn2",
+        }
+    }
+
+    /// Whether documents can be saved in it. All others can be read only.
+    pub fn can_save(self) -> bool {
+        match self {
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect4 => false,
+            #[allow(unreachable_patterns, reason = "every format may be off")]
+            _ => true,
         }
     }
 
@@ -207,11 +235,19 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
             #[cfg(feature = "wordperfect")]
+            Format::WordPerfect4 if wordperfect::four::is_wordperfect(data) => Match::Maybe,
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect4 => Match::No,
+            #[cfg(feature = "wordperfect")]
             // One with a password is one as well, and says so when it is opened.
             Format::WordPerfect5 => match wordperfect::File::parse(data) {
                 Ok(_) | Err(Error::Protected) => Match::Sure,
                 Err(_) => Match::No,
             },
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect6 if wordperfect::six::is_wordperfect(data) => Match::Sure,
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect6 => Match::No,
             #[cfg(feature = "wordstar")]
             // Versions 3 and 4 do not say what they are.
             Format::WordStar => match wordstar::version(data) {
@@ -310,8 +346,18 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordperfect")]
+        Format::WordPerfect4 => {
+            let (document, losses) = docmeleon_wordperfect::four::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect6 => {
+            let (document, losses) = docmeleon_wordperfect::six::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordstar")]
@@ -335,7 +381,7 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
     }
 }
 
-/// Saves a document in a format.
+/// Saves a document in a format, if [`Format::can_save`] says that it can be.
 pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Saved, Error> {
     let _ = (document, limits);
     match format {
@@ -370,8 +416,15 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "wordperfect")]
+        Format::WordPerfect4 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (data, losses) = docmeleon_wordperfect::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "wordperfect")]
+        Format::WordPerfect6 => {
+            let (data, losses) = docmeleon_wordperfect::six::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "wordstar")]
@@ -422,15 +475,31 @@ mod tests {
 
     #[cfg(feature = "wordperfect")]
     #[test]
-    fn a_password_and_a_later_wordperfect() {
+    fn passwords_and_versions_of_wordperfect() {
         let limits = Limits::default();
-        let mut data = save(&Document::default(), Format::WordPerfect5, &limits).unwrap().data;
-        assert_eq!(recognise(&data), (Match::Sure, vec![Format::WordPerfect5]));
-        data[12] = 1;
-        assert_eq!(open(&data, &limits), Err(Error::Protected));
-        (data[10], data[12]) = (2, 0);
-        assert_eq!(recognise(&data), (Match::No, vec![]));
-        assert_eq!(open_as(&data, Format::WordPerfect5, &limits), Err(Error::UnsupportedVersion));
+        let formats = [Format::WordPerfect5, Format::WordPerfect6];
+        for (format, other) in [(formats[0], formats[1]), (formats[1], formats[0])] {
+            let mut data = save(&Document::default(), format, &limits).unwrap().data;
+            assert_eq!(recognise(&data), (Match::Sure, vec![format]));
+            assert_eq!(open_as(&data, other, &limits), Err(Error::UnsupportedVersion));
+            data[12] = 1;
+            assert_eq!(open(&data, &limits), Err(Error::Protected));
+            (data[10], data[12]) = (3, 0);
+            assert_eq!(recognise(&data), (Match::No, vec![]));
+            assert_eq!(open_as(&data, format, &limits), Err(Error::UnsupportedVersion));
+        }
+    }
+
+    #[cfg(feature = "wordperfect")]
+    #[test]
+    fn a_text_with_codes_of_wordperfect() {
+        let limits = Limits::default();
+        let opened = open(b"One \x9dtwo\x9c.\n", &limits).unwrap();
+        assert_eq!((opened.format, recognise(b"One \x9dtwo\x9c.\n").0), (Format::WordPerfect4, Match::Maybe));
+        // A text of DOS or Windows is none.
+        for text in [&b"One two.\r\n"[..], b"\x81ber \x9d\x9c\r\nzwei\r\n", b"\xfcber\nzwei\n"] {
+            assert_eq!(recognise(text), (Match::No, vec![]));
+        }
     }
 
     #[test]
@@ -438,6 +507,10 @@ mod tests {
         let limits = Limits::default();
         let document = open(b"{\\rtf1 Hello, {\\b world}!\\par}", &limits).unwrap().document;
         for &format in Format::ALL {
+            if !format.can_save() {
+                assert_eq!(save(&document, format, &limits), Err(Error::UnsupportedVersion));
+                continue;
+            }
             let saved = save(&document, format, &limits).unwrap();
             assert!(saved.losses.is_empty(), "{format:?}: {:?}", saved.losses);
             let opened = open(&saved.data, &limits).unwrap();

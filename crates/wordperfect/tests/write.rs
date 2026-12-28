@@ -234,7 +234,7 @@ fn letters_and_other_characters() {
     assert_eq!(of(&ascii), ascii);
     // The hyphen at which a line can end is a code, and the character is one where none ends. A hard space, a hyphen that is only
     // there at the end of a line, and a place where one can end.
-    assert_eq!(of("a-b\u{2011}c\u{a0}d\u{ad}e\u{200b}f"), "a<a9>b-c<a0>d<ac>e<93>f");
+    assert_eq!(of("a-b\u{2011}c\u{a0}d\u{ad}e\u{200b}f\u{2010}g"), "a<a9>b-c<a0>d<ac>e<93>f<a9>g");
     // By their number and their set: letters with accents, signs, and Greek.
     assert_eq!(of("é"), "{c0 41 1}");
     assert_eq!(of("“a” — •"), "{c0 32 4}a{c0 31 4} {c0 34 4} {c0 0 4}");
@@ -245,9 +245,10 @@ fn letters_and_other_characters() {
 
 #[test]
 fn characters_that_there_are_not() {
-    let written = save(&document(vec![plain("a日b\u{1}c")]));
-    assert_eq!(written.flow(), "a?bc");
-    assert_eq!(written.lost(), [(What::Character, How::Dropped, 1), (What::Character, How::Replaced, 1)]);
+    // A space of another width is a space, and what is not seen is left out.
+    let written = save(&document(vec![plain("a日b\u{1}c\u{2009}d\u{202f}e\u{200d}f")]));
+    assert_eq!(written.flow(), "a?bc d<a0>ef");
+    assert_eq!(written.lost(), [(What::Character, How::Dropped, 2), (What::Character, How::Replaced, 3)]);
 }
 
 #[test]
@@ -634,9 +635,9 @@ fn room_between_paragraphs() {
     assert_eq!(changes(&written, 0xd9, 5, 0, 4), [[0, 0, 0, 300], [0, 300, 0, 0]]);
     assert_eq!(written.flow(), "a<0a>b<0a>c");
 
-    // Nothing is above the first line of a document.
-    let written = save(&document(vec![of(12, 0, "a"), of(0, 0, "b")]));
-    assert_eq!(written.lost(), [(What::ParagraphFormat, How::Dropped, 1)]);
+    // Above the first line of a document is nothing that could have it: that line itself is further down.
+    let written = save_whole(&document(vec![of(12, 0, "a"), of(0, 0, "b")]));
+    assert_eq!(written.data(0xd3, 6), [[0, 0, 0, 200, 0]]);
 
     // None between two of the same style, if both say so.
     let list = |text: &str| {
@@ -1316,10 +1317,14 @@ fn pictures() {
         }))
     };
     let other = [&WPG[..16], b"other"].concat();
+    // One of version 2, and one that is no more than the start of a head.
+    let later = [&WPG[..10], &[2, 0, 0, 0, 0, 0], b"other"].concat();
     let pictures = vec![
         picture(PictureKind::Wpg, WPG),
         picture(PictureKind::Png, b"\x89PNG"),
         picture(PictureKind::Wpg, &other),
+        picture(PictureKind::Wpg, &later),
+        picture(PictureKind::Wpg, &WPG[..12]),
     ];
     let of = vec![
         Inline::text("a"),
@@ -1353,11 +1358,11 @@ fn pictures() {
     assert_eq!((len, word(&written.bytes, at), long(&written.bytes, at + 2)), (2, 2, 5));
 
     // Of other kinds there is none, and a part that is cut off comes back.
-    let written = save(&Document {
-        pictures: pictures.clone(),
-        ..document(vec![paragraph(paras(), vec![placed(1, None, None)])])
-    });
-    assert_eq!((written.flow(), written.lost()), (String::new(), vec![(What::Picture, How::Dropped, 1)]));
+    for id in [1, 3, 4] {
+        let blocks = vec![paragraph(paras(), vec![placed(id, None, None)])];
+        let written = save(&Document { pictures: pictures.clone(), ..document(blocks) });
+        assert_eq!((written.flow(), written.lost()), (String::new(), vec![(What::Picture, How::Dropped, 1)]));
+    }
     let mut cut = placed(0, None, None);
     let InlineKind::Picture(of) = &mut cut.kind else { unreachable!() };
     of.crop.top = wpu(10);
@@ -1439,4 +1444,95 @@ fn what_is_too_long_for_a_code() {
     assert_eq!(written.lost(), [(What::Table, How::Replaced, 1)]);
     let flow = written.flow();
     assert!(flow.starts_with("[d2.1]<87>word ") && flow.ends_with("word <0a>b"));
+}
+
+#[test]
+fn room_above_what_comes_after_no_paragraph() {
+    let above = ParaProps { above: Some(wpu(120)), ..paras() };
+    let cell = Cell { width: wpu(3000), blocks: vec![plain("a")], ..Cell::default() };
+    let table = Table { rows: vec![Row { cells: vec![cell], ..Row::default() }] };
+    // First in the text, and below a table.
+    for before in [vec![], vec![Block::Table(table)]] {
+        let blocks = before.into_iter().chain([paragraph(above.clone(), vec![Inline::text("b")])]).collect();
+        let written = save(&document(blocks));
+        assert_eq!(written.losses.iter().count(), 0);
+        assert_eq!(written.data(0xd3, 6), [[0, 0, 0, 120, 0]]);
+    }
+    // At the top of a page, which a paragraph or a section starts.
+    let on_new_page = ParaProps { page_break_before: Some(true), ..above.clone() };
+    let next = Section { blocks: vec![paragraph(above, vec![Inline::text("c")])], ..Section::default() };
+    let blocks = vec![plain("a"), paragraph(on_new_page, vec![Inline::text("b")])];
+    let written = save(&sections(vec![Section { blocks, ..Section::default() }, next]));
+    assert_eq!((written.losses.iter().count(), written.data(0xd3, 6).len()), (0, 2));
+}
+
+#[test]
+fn headers_that_have_no_place() {
+    // A code in the only paragraph of the section would be on its first page.
+    let headers = Bands { other: one("other"), first: one("first"), ..Default::default() };
+    let first = Section { headers, first_page_differs: true, ..section(SectionStart::Page, "a") };
+    let last = [first.clone()].to_vec();
+    let followed = [first, section(SectionStart::Page, "b")].to_vec();
+    for sections in [last, followed].map(sections) {
+        assert!(save(&sections).lost().contains(&(What::Header, How::Dropped, 1)));
+    }
+}
+
+#[test]
+fn a_line_below_a_paragraph_without_text_is_drawn() {
+    let with = |left: i64, line: Border, text: &str| {
+        let sides = Sides { bottom: Some(line), ..Sides::default() };
+        let borders = Some(Borders { sides, ..Borders::default() });
+        paragraph(ParaProps { borders, left: Some(wpu(left)), ..paras() }, vec![Inline::text(text)])
+    };
+    let empty = |left: i64, line: Border| match with(left, line, "") {
+        Block::Paragraph(p) => Block::Paragraph(Paragraph { inlines: Vec::new(), ..p }),
+        table => table,
+    };
+    let black = Border { kind: BorderKind::Single, width: wpu(24), color: Color::Auto };
+    let red = Border { color: Color::Rgb(Rgb::from_bytes([255, 0, 0])), ..black };
+    let written =
+        save(&document(vec![empty(0, black), empty(600, black), empty(0, red), with(0, black, "a")]));
+    // The colour of the third one, and the line below text.
+    let expected = [(What::ParagraphFormat, How::Dropped, 1), (What::ParagraphFormat, How::Approximated, 1)];
+    assert_eq!(
+        written.lost().iter().filter(|lost| expected.contains(lost)).count(),
+        2,
+        "{:?}",
+        written.lost()
+    );
+    let (again, losses) = docmeleon_wordperfect::open(&written.bytes, &Limits::default()).unwrap();
+    assert_eq!(losses.iter().map(|loss| (loss.what, loss.count)).collect::<Vec<_>>(), [(What::Object, 3)]);
+    let grey = Border { color: Color::Rgb(Rgb::from_bytes([76; 3])), ..black };
+    let read: Vec<_> = again.sections[0]
+        .blocks
+        .iter()
+        .map(|block| {
+            let Block::Paragraph(p) = block else { panic!("a table") };
+            let props = p.props.over(&again.default_paras);
+            (props.left, props.borders.and_then(|borders| borders.sides.bottom))
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [(0, Some(black)), (600, Some(black)), (0, Some(grey)), (0, None)]
+            .map(|(left, line)| (Some(wpu(left)), line))
+    );
+}
+
+#[test]
+fn signs_of_fonts() {
+    let of = |font: &str, text: &str| looks(CharProps { font: Some(font.into()), ..chars() }, text);
+    // A bullet and a letter of Symbol, and a check mark of Wingdings.
+    let all = vec![of("Symbol", "\u{f0b7}\u{f061}"), of("Wingdings", "\u{f0fc}")];
+    let written = save_whole(&document(vec![paragraph(paras(), all)]));
+    assert_eq!(written.flow(), "{c0 0 4}{c0 1 8}{c0 23 5}");
+
+    // One that is not known is a question mark, but before the item of a list it is a bullet.
+    let unknown = of("Webdings", "\u{f061}");
+    let label = Label { inlines: vec![unknown.clone()], ..Label::default() };
+    let item = Paragraph { label: Some(label), inlines: vec![unknown], ..Paragraph::default() };
+    let written = save(&document(vec![Block::Paragraph(item)]));
+    assert_eq!(written.flow(), "{c0 0 4}?");
+    assert_eq!(written.lost(), [(What::Character, How::Replaced, 2)]);
 }
