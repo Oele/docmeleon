@@ -22,12 +22,12 @@ use docmeleon_core::{Budget, Error, How, Limits, Losses, Place as LossPlace, Wha
 use docmeleon_packing::charset;
 use docmeleon_text::{CharProps, Document, StyleId};
 use docmeleon_word::Lost;
+use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::write::lists::{Counts, Numbers};
 use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
 use crate::file::MAIN;
-use crate::names::SIGN_FONTS;
 use said::Said;
 use story::{End, Within};
 use styles::Styles;
@@ -152,11 +152,6 @@ struct Notes {
 
 /// Names of fonts are not longer.
 const LONGEST_FONT: usize = 64;
-
-/// Whether Word shows signs for the letters in a font.
-fn has_signs(font: &str) -> bool {
-    SIGN_FONTS.iter().any(|name| name.eq_ignore_ascii_case(font.trim()))
-}
 
 /// Whether a font of signs has another sign for a letter.
 fn is_letter(c: char) -> bool {

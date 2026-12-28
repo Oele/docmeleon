@@ -10,6 +10,7 @@ use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_text::{Alignment, Counter, Item, LabelEnd, LabelPart, Level, List, ListId, NumberKind};
 use docmeleon_word::read::lists::{self, Known, Levels, SoFar, list_of};
 use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::signs::sign;
 use docmeleon_word::{LEVELS, Lost};
 
 use super::properties::{Names, read_paras};
@@ -121,8 +122,13 @@ impl Lists {
 
     /// Gives the lists that look like a style of lists the looks that this has.
     fn follow_styles(&mut self) {
-        let of_style: HashMap<&String, &String> =
-            self.looks.iter().filter_map(|(id, looks)| Some((looks.is_style.as_ref()?, id))).collect();
+        let mut of_style: HashMap<&String, &String> = HashMap::new();
+        for (id, looks) in &self.looks {
+            // Of two for the same style always the same one.
+            if let Some(style) = &looks.is_style {
+                of_style.entry(style).and_modify(|known| *known = id.min(known)).or_insert(id);
+            }
+        }
         for list in self.lists.values_mut() {
             let style = self.looks.get(&list.looks).and_then(|looks| looks.as_style.as_ref());
             if let Some(id) = style.and_then(|style| of_style.get(style)) {
@@ -247,7 +253,7 @@ fn level(node: &Node, names: &mut Names, lost: &mut Lost) -> LevelOf {
     let has_signs = chars.font.as_ref().is_some_and(|font| names.has_signs(font));
     let text: String = val_of(node, "lvlText").unwrap_or_default().chars().take(LONGEST).collect();
     let label = if is_bullet {
-        let text: String = text.chars().map(|c| if has_signs { super::sign(c) } else { c }).collect();
+        let text: String = text.chars().map(|c| if has_signs { sign(c) } else { c }).collect();
         if text.is_empty() { Vec::new() } else { vec![LabelPart::Text(text)] }
     } else {
         label(&text, place_of(node).unwrap_or(0))

@@ -7,6 +7,7 @@ use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, Break, Field, FieldKind, Inline, InlineKind, Note, NoteId, Row, Symbol, Table};
 use docmeleon_word::read::chars::Script;
 use docmeleon_word::read::inlines::{begin_with_mark, last_inlines, put};
+use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::read::styles::Look;
 use docmeleon_word::read::tables::{join_across, turn};
 
@@ -585,10 +586,7 @@ impl Reader<'_> {
             // The codes below 256 are those of Windows in the West, or of the font.
             let c = u8::try_from(code).ok().filter(|_| !is_unicode && font.is_none());
             let code = c.map_or(code, |byte| u32::from(west(byte)));
-            let font = font.map(|name| {
-                let has_signs = crate::names::SIGN_FONTS.iter().any(|own| own.eq_ignore_ascii_case(&name));
-                (Some(name.as_str().into()), has_signs)
-            });
+            let font = font.map(|name| (Some(name.as_str().into()), has_signs(&name)));
             return self.put_sign(code, font, size);
         }
         let is_object = field.is_object();

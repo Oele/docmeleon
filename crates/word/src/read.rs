@@ -6,6 +6,7 @@ pub mod lists;
 pub mod paras;
 pub mod pictures;
 pub mod room;
+pub mod signs;
 pub mod styles;
 pub mod tables;
 

@@ -44,14 +44,6 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     Ok((reader.document, reader.losses))
 }
 
-/// The character at U+F000 and up for a letter in a font with signs: by the code that it has in Windows in the West.
-fn sign(c: char) -> char {
-    match charset::windows_west(c) {
-        Some(code @ 0x21..) => char::from_u32(0xf000 + u32::from(code)).unwrap_or(c),
-        _ => c,
-    }
-}
-
 /// A note by its place in the text.
 #[derive(Clone, Debug)]
 struct NoteAt {

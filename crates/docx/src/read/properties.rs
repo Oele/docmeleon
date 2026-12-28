@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
-use docmeleon_packing::windows_font;
 use docmeleon_text::{
     Alignment, Border, BorderKind, Capitals, LineSpacing, Lines, Position, Strike, TabKind, TabLeader,
     TabStop, Underline,
@@ -13,6 +12,7 @@ use docmeleon_word::Lost;
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::mixed;
 use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::read::signs::has_signs;
 
 use super::package::Package;
 use crate::names::{Element, Node, Of, has, is_on, switch, val};
@@ -39,7 +39,7 @@ impl Names {
     /// Whether the letters of a font are signs. Text in it says them by the codes that letters have elsewhere.
     pub(super) fn has_signs(&self, font: &str) -> bool {
         let known = self.signs.get(font).copied();
-        known.unwrap_or_else(|| windows_font::has_signs(font))
+        known.unwrap_or_else(|| has_signs(font))
     }
 
     /// The same name is there once.

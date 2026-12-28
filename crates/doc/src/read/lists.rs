@@ -11,10 +11,10 @@ use docmeleon_text::{Alignment, Counter, Item, LabelEnd, LabelPart, Level, List,
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::lists::{self, Known, Levels, SoFar, list_of};
 use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::signs::sign;
 use docmeleon_word::{LEVELS, Lost};
 
 use super::properties::{Fonts, read_chars, read_paras};
-use super::sign;
 use crate::names::number_kind;
 use crate::prl::prls;
 use crate::records::{LevelOf, Records};

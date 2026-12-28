@@ -38,14 +38,6 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     Ok((reader.document, reader.losses))
 }
 
-/// The character at U+F000 and up for a code of a font with signs.
-fn sign(c: char) -> char {
-    match c {
-        '\u{21}'..='\u{ff}' => char::from_u32(0xf000 + u32::from(c)).unwrap_or(c),
-        c => c,
-    }
-}
-
 struct Reader<'p> {
     package: &'p Package<'p>,
     budget: Budget,

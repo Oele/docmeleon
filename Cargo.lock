@@ -144,6 +144,7 @@ name = "docmeleon-word"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
+ "docmeleon-packing",
  "docmeleon-text",
 ]
 

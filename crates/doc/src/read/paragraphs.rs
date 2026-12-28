@@ -4,10 +4,11 @@ use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, Bookmark, CharProps, Inline, InlineKind, Label, Paragraph, StyleId, TabStop};
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::{Paras, without_list};
+use docmeleon_word::read::signs::{by_code, sign};
 
 use super::properties::{ItemOf, Marks, Place, read_chars, read_paras, with_long_ones};
 use super::text::{ParaAt, Stretch};
-use super::{Reader, sign, styles};
+use super::{Reader, styles};
 use crate::prl::prls;
 use crate::records::Records;
 
@@ -319,13 +320,8 @@ impl Reader<'_> {
             props.font = Some(name);
         }
         props.size = size.or(props.size);
-        let c = char::from_u32(code).filter(|c| !c.is_control() || is_own && *c >= '\u{80}');
-        match c {
-            Some(c @ '\u{80}'..='\u{9f}') => {
-                let c = char::from_u32(0xf000 + u32::from(c)).unwrap_or(c);
-                self.put_with(props, InlineKind::Text(c.to_string()))
-            }
-            Some(c) => self.put_with(props, InlineKind::Text((if is_own { sign(c) } else { c }).to_string())),
+        match by_code(code, is_own) {
+            Some(c) => self.put_with(props, InlineKind::Text(c.to_string())),
             None => {
                 self.lose(What::Character, How::Dropped);
                 Ok(())

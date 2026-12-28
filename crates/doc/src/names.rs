@@ -3,10 +3,6 @@
 use docmeleon_core::{Color, Rgb};
 use docmeleon_text::{BorderKind, NoteKind, NoteNumbers, NumberKind, TabKind, TabLeader, Underline};
 
-/// Fonts that have signs in the place of letters, also where a file does not say so.
-pub(crate) const SIGN_FONTS: [&str; 6] =
-    ["Symbol", "Wingdings", "Wingdings 2", "Wingdings 3", "Webdings", "Zapf Dingbats"];
-
 /// The name of the style of a paragraph that has none, or its second name. Word knows no paragraph without a style.
 pub(crate) const NO_STYLE: &str = "NoStyle";
 

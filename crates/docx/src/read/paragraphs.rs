@@ -4,10 +4,11 @@ use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, CharProps, Inline, InlineKind, Label, Paragraph, StyleId, TabStop};
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::without_list;
+use docmeleon_word::read::signs::{by_code, sign};
 
+use super::Reader;
 use super::properties::read_paras;
 use super::styles::ItemOf;
-use super::{Reader, sign};
 use crate::names::{Node, val_of};
 
 /// A paragraph while it is read.
@@ -273,8 +274,7 @@ impl<'p> Reader<'p> {
             props.font = Some(self.names.known(font));
         }
         props.size = size.or(props.size);
-        let c = char::from_u32(code).filter(|c| !c.is_control());
-        match c.map(|c| if is_own { sign(c) } else { c }) {
+        match by_code(code, is_own) {
             Some(c) => self.put_with(props, InlineKind::Text(c.to_string())),
             None => {
                 self.lose(What::Character, How::Dropped);

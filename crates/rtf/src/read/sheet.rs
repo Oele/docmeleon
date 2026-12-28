@@ -10,6 +10,7 @@ use docmeleon_text::{
     StyleKind, Underline,
 };
 use docmeleon_word::read::room;
+use docmeleon_word::read::signs::has_signs;
 
 use crate::{NAME, kept};
 
@@ -156,7 +157,7 @@ impl Reader {
         if let Some(font) = self.font.and_then(|n| self.fonts.get_mut(&n)).filter(|_| !name.is_empty()) {
             font.name = Arc::from(name);
             // Old programs do not say that these have signs.
-            font.has_signs |= font.page.is_none() && matches!(name, "Symbol" | "Wingdings" | "Zapf Dingbats");
+            font.has_signs |= font.page.is_none() && has_signs(name);
         }
     }
 

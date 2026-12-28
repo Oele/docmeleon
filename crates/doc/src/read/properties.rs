@@ -8,10 +8,11 @@ use docmeleon_text::{Alignment, Border, Capitals, LineSpacing, Lines, Position, 
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::mixed;
 use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::{Lost, mirrored};
 
 use crate::bytes::{long, short, word};
-use crate::names::{SIGN_FONTS, border_kind, color_of, pattern, tab_of, underline};
+use crate::names::{border_kind, color_of, pattern, tab_of, underline};
 use crate::prl::Prl;
 use crate::records::Records;
 
@@ -24,11 +25,10 @@ pub(super) struct Fonts {
 
 impl Fonts {
     pub(super) fn new(records: &Records) -> Fonts {
-        let is_sign = |name: &str| SIGN_FONTS.iter().any(|own| own.eq_ignore_ascii_case(name));
         let mut fonts = Fonts::default();
         for font in &records.fonts {
             fonts.names.push(Some(font.name.as_str()).filter(|name| !name.is_empty()).map(Arc::from));
-            fonts.signs.push(font.charset == 2 || is_sign(&font.name));
+            fonts.signs.push(font.charset == 2 || has_signs(&font.name));
         }
         fonts
     }

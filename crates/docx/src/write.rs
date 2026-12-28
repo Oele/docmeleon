@@ -15,10 +15,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
-use docmeleon_packing::{windows_font, xml::escape};
+use docmeleon_packing::xml::escape;
 use docmeleon_text::{Document, Info, StyleId};
 use docmeleon_word::Lost;
 use docmeleon_word::layout::Layout;
+use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::write::lists::{Counts, Numbers};
 use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
@@ -166,11 +167,6 @@ struct Fonts {
     signs: BTreeSet<Arc<str>>,
     /// The font for letters whose own one has signs in their place.
     usual: Option<Arc<str>>,
-}
-
-/// Whether Word shows signs for the letters in a font.
-fn has_signs(font: &str) -> bool {
-    windows_font::has_signs(font.trim())
 }
 
 /// Whether a font of signs has another sign for a letter.

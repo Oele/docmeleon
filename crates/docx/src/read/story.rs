@@ -1,6 +1,6 @@
 //! The walk through a text: the main one, a header, a footer or a note, with the tables, text boxes and fields in it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -107,7 +107,7 @@ pub(super) struct At<'p> {
     pub(super) run: Run,
     pub(super) counts: Counts,
     /// The places with names that have started, by their numbers in the file.
-    places: HashMap<String, Arc<str>>,
+    places: BTreeMap<String, Arc<str>>,
     drawing: Drawing,
     ruby: Option<String>,
     /// The note whose own mark the text is.
@@ -122,7 +122,7 @@ impl<'p> At<'p> {
             stories: vec![Story { width, ..Story::default() }],
             run: Run::default(),
             counts: Counts::default(),
-            places: HashMap::new(),
+            places: BTreeMap::new(),
             drawing: Drawing::default(),
             ruby: None,
             marked: None,
