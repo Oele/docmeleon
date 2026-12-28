@@ -4,7 +4,7 @@
 //! that starts below another is a stretch of text with other columns on the same pages.
 
 use docmeleon_core::{Error, How, Length, Place, What};
-use docmeleon_text::{Block, Columns, Page, Section, SectionStart, Sides};
+use docmeleon_text::{Block, Break, Columns, InlineKind, Page, Paragraph, Section, SectionStart, Sides};
 
 use super::sheet::{Kind, is_letter};
 use super::story::Flow;
@@ -34,6 +34,8 @@ pub(super) struct Run<'a> {
     footers: Bands<'a>,
     /// The name of the kind of its first page.
     master: String,
+    /// What comes after it would go on where it ends, but has pages of another kind.
+    is_cut: bool,
 }
 
 /// What a paragraph or a table says that starts a page of another kind.
@@ -76,6 +78,12 @@ fn is_same(one: Option<&[Block]>, other: Option<&[Block]>) -> bool {
         (Some(one), Some(other)) => std::ptr::eq(one, other) || one == other,
         (one, other) => one.is_none() && other.is_none(),
     }
+}
+
+/// Where a new page starts at the end of a paragraph, with nothing on it.
+fn ends_with_page(p: &Paragraph) -> Option<usize> {
+    let last = p.inlines.iter().rposition(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)))?;
+    (p.inlines[last].kind == InlineKind::Break(Break::Page)).then_some(last)
 }
 
 impl<'a> Writer<'a> {
@@ -140,11 +148,19 @@ impl<'a> Writer<'a> {
                 }
                 self.losses.add(What::Section, How::Approximated, Place::Document);
                 start = SectionStart::Page;
+                run.is_cut = true;
             }
             from = i;
             let start = if runs.is_empty() { SectionStart::Page } else { start };
             let master = if i == 0 { "Standard".to_owned() } else { format!("Page_{}", runs.len() + 1) };
-            runs.push(Run { sections: &sections[i..=i], start, headers: tops, footers: ends, master });
+            runs.push(Run {
+                sections: &sections[i..=i],
+                start,
+                headers: tops,
+                footers: ends,
+                master,
+                is_cut: false,
+            });
         }
         Ok(runs)
     }
@@ -420,7 +436,23 @@ impl<'a> Writer<'a> {
                 let name = format!("Section{}", self.id());
                 out.start("text:section").say("text:style-name", &style).say("text:name", &name).line();
             }
-            self.blocks(&section.blocks, out, flow)?;
+            let is_last = run.sections.last().is_some_and(|last| std::ptr::eq(last, section));
+            match section.blocks.split_last() {
+                Some((Block::Paragraph(p), above))
+                    if is_last && run.is_cut && ends_with_page(p).is_some() =>
+                {
+                    // The next page starts by itself now, and there would be an empty one between.
+                    let mut p = p.clone();
+                    if let Some(at) = ends_with_page(&p) {
+                        p.inlines.remove(at);
+                    }
+                    if !above.is_empty() {
+                        self.blocks(above, out, flow)?;
+                    }
+                    self.blocks(&[Block::Paragraph(p)], out, flow)?;
+                }
+                _ => self.blocks(&section.blocks, out, flow)?,
+            }
             if has_own_columns {
                 out.end().line();
             }

@@ -95,14 +95,16 @@ fn looks_have_a_style_each() {
 }
 
 #[test]
-fn the_last_word_on_capitals_is_theirs() {
+fn one_word_on_capitals() {
     // LibreOffice has one property for both of these.
     let said = |capitals| {
         let props = CharProps { capitals: Some(capitals), ..CharProps::default() };
         written(&document(vec![paragraph(ParaProps::default(), vec![looks(props, "a")])])).looks
     };
-    assert!(said(Capitals::Small).contains("fo:text-transform=\"none\" fo:font-variant=\"small-caps\""));
-    assert!(said(Capitals::All).contains("fo:font-variant=\"normal\" fo:text-transform=\"uppercase\""));
+    let small = said(Capitals::Small);
+    assert!(small.contains("fo:font-variant=\"small-caps\"") && !small.contains("fo:text-transform"));
+    let all = said(Capitals::All);
+    assert!(all.contains("fo:text-transform=\"uppercase\"") && !all.contains("fo:font-variant"));
 }
 
 #[test]
@@ -358,6 +360,29 @@ fn pages() {
     assert_eq!(names, ["Standard", "Page_2", "Page_2_after"]);
     assert_eq!(masters.matches("<style:header><text:p>h</text:p></style:header>").count(), 3);
     assert!(written.styles.contains("style:page-usage=\"left\""));
+}
+
+/// A section that goes on in the midst of a page cannot have other margins. It starts a page, and if it was at the start of one, there
+/// is no empty page between.
+#[test]
+fn a_section_right_after_a_new_page() {
+    let texts = |last: Vec<Inline>, start| {
+        let mut document = document(vec![plain("a"), paragraph(ParaProps::default(), last)]);
+        let page =
+            Page { margins: Sides { left: Length::points(9), ..Page::default().margins }, ..Page::default() };
+        document.sections.push(Section { start, page, blocks: vec![plain("b")], ..Section::default() });
+        written(&document).text
+    };
+    let turn = || Inline::new(InlineKind::Break(Break::Page));
+    let end = "<text:p text:style-name=\"P1\">b</text:p>";
+    let on = SectionStart::Continuous;
+    assert_eq!(texts(vec![turn()], on), format!("<text:p>a</text:p><text:p/>{end}"));
+    assert_eq!(
+        texts(vec![looks(CharProps::default(), "x"), turn()], on),
+        format!("<text:p>a</text:p><text:p>x</text:p>{end}")
+    );
+    let two = "<text:p>a</text:p><text:p text:style-name=\"P1\"/><text:p text:style-name=\"P2\">b</text:p>";
+    assert_eq!(texts(vec![turn()], SectionStart::Page), two);
 }
 
 /// A kind of pages has a header or has none: an empty one would take room.

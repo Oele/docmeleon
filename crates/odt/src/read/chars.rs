@@ -236,19 +236,17 @@ impl Look {
         }
     }
 
-    /// Small capitals and all capitals are two properties in the file and one in the document.
+    /// Small capitals and all capitals are two properties in the file and one in the document. LibreOffice has one too, and says only
+    /// the one that holds: over all capitals small ones are "small-caps" and nothing more.
     fn capitals(&mut self, said: &Element<Of>) {
         let (variant, transform) =
             (said.get_in(Of::Fo, "font-variant"), said.get_in(Of::Fo, "text-transform"));
         if variant.is_none() && transform.is_none() {
             return;
         }
-        let below = self.chars.capitals.unwrap_or_default();
-        let is_small = variant.map_or(below == Capitals::Small, |variant| variant == "small-caps");
-        let is_all = transform.map_or(below == Capitals::All, |transform| transform == "uppercase");
-        self.chars.capitals = Some(match (is_all, is_small) {
-            (true, _) => Capitals::All,
-            (_, true) => Capitals::Small,
+        self.chars.capitals = Some(match (transform, variant) {
+            (Some("uppercase"), _) => Capitals::All,
+            (_, Some("small-caps")) => Capitals::Small,
             _ => Capitals::None,
         });
         if let Some(transform) = transform {
@@ -420,8 +418,14 @@ mod tests {
         assert_eq!(look(&[line, "style:text-underline-style='none'"]).underline, Some(Underline::None));
         assert_eq!(look(&["style:text-underline-width='bold'"]).underline, Some(Underline::None));
         let small = "fo:font-variant='small-caps'";
-        assert_eq!(look(&[small, "fo:text-transform='none'"]).capitals, Some(Capitals::Small));
-        assert_eq!(look(&[small, "fo:text-transform='uppercase'"]).capitals, Some(Capitals::All));
+        let all = "fo:text-transform='uppercase'";
+        assert_eq!(
+            look(&["fo:text-transform='none' fo:font-variant='small-caps'"]).capitals,
+            Some(Capitals::Small)
+        );
+        assert_eq!(look(&[small, all]).capitals, Some(Capitals::All));
+        assert_eq!(look(&[all, small]).capitals, Some(Capitals::Small));
+        assert_eq!(look(&[small, "fo:text-transform='none'"]).capitals, Some(Capitals::None));
     }
 
     #[test]

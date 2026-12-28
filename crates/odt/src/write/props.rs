@@ -169,16 +169,12 @@ pub(super) fn chars(out: &mut Tags, chars: &CharProps, raise: Raise, hyphenation
         out.say("fo:text-shadow", if shadow { "1pt 1pt" } else { "none" });
     }
     if let Some(capitals) = chars.capitals {
-        // LibreOffice takes the last word on either as what both come to.
-        let transform = if capitals == Capitals::All { "uppercase" } else { "none" };
-        let variant = if capitals == Capitals::Small { "small-caps" } else { "normal" };
-        let mut both = [("fo:text-transform", transform), ("fo:font-variant", variant)];
-        if capitals == Capitals::All {
-            both.reverse();
-        }
-        for (name, value) in both {
-            out.say(name, value);
-        }
+        // LibreOffice takes one word on either as what both come to, and of two in a long list not always the last.
+        match capitals {
+            Capitals::All => out.say("fo:text-transform", "uppercase"),
+            Capitals::Small => out.say("fo:font-variant", "small-caps"),
+            _ => out.say("fo:text-transform", "none").say("fo:font-variant", "normal"),
+        };
     }
     if let Some(hidden) = chars.hidden {
         out.say("text:display", if hidden { "none" } else { "true" });

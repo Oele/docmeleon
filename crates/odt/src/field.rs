@@ -76,9 +76,11 @@ pub(crate) fn known(instruction: &str) -> Option<Known<'_>> {
     }
     match &word[..] {
         "PAGE" => {
-            let kind =
-                rest.strip_prefix("\\*").map(|kind| kind.trim().trim_end_matches("\\* MERGEFORMAT").trim());
-            PAGES.iter().find(|(_, name)| Some(*name) == kind).map(|(kind, _)| Known::Page(*kind))
+            let kind = rest.strip_prefix("\\*")?.trim().trim_end_matches("\\* MERGEFORMAT").trim();
+            // Only the first letter says something, by its size, where numbers can be of two sizes.
+            let is =
+                |name: &str| name.eq_ignore_ascii_case(kind) && (name == "Arabic" || name[..1] == kind[..1]);
+            PAGES.iter().find(|(_, name)| is(name)).map(|(kind, _)| Known::Page(*kind))
         }
         "PAGEREF" | "REF" => {
             let (name, switches) = match rest.strip_prefix('"') {
@@ -114,5 +116,9 @@ mod tests {
         assert_eq!(word("bookmark-ref", of("chapter", "x")), None);
         assert_eq!(page_number(NumberKind::UpperRoman), FieldKind::Word("PAGE \\* ROMAN".to_owned()));
         assert_eq!(known(" PAGE  \\* ROMAN "), Some(Known::Page(NumberKind::UpperRoman)));
+        assert_eq!(known("page \\* arabic"), Some(Known::Page(NumberKind::Decimal)));
+        assert_eq!(known("page \\* Roman"), Some(Known::Page(NumberKind::UpperRoman)));
+        assert_eq!(known("PAGE \\* roman \\* MERGEFORMAT"), Some(Known::Page(NumberKind::LowerRoman)));
+        assert_eq!(known("PAGE \\* "), None);
     }
 }
