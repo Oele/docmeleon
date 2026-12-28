@@ -157,7 +157,8 @@ impl Styles {
             // A style that is based on none says what holds for all text too.
             let own =
                 if base.is_some() { style.paras.clone() } else { style.paras.over(&self.standing.none) };
-            let item = style.item.and_then(|item| Some((item, numbers.link(item, StyleId(at as u32))?)));
+            let item =
+                style.item.and_then(|item| Some((item, numbers.link(document, item, StyleId(at as u32))?)));
             let level = item.and_then(|(item, _)| numbers.level(item));
             let (says, tabs) = self.standing.style(at, base, &own, item, level);
             if let Some((item, _)) = item {

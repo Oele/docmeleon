@@ -5,6 +5,7 @@ use docmeleon_text::{
     Block, Columns, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart, VerticalAlign,
 };
 use docmeleon_word::layout::Layout;
+use docmeleon_word::write::columns_of;
 use docmeleon_word::write::paras::{room, twips};
 
 use super::said::Said;
@@ -66,6 +67,9 @@ impl<'a> Writer<'a> {
             said.twips(code, n);
         }
         columns(&mut said, &section.columns);
+        if !columns_of(&section.columns).1 {
+            self.lose(What::Section, How::Approximated);
+        }
         if section.page_numbers != NumberKind::Decimal {
             let number = number_of_kind(section.page_numbers).unwrap_or_else(|| {
                 self.lose(What::Section, How::Approximated);
@@ -155,8 +159,7 @@ impl<'a> Writer<'a> {
 
 fn columns(said: &mut Said, columns: &Columns) {
     let is_uneven = columns.uneven.len() > 1;
-    let count =
-        if is_uneven { columns.uneven.len().min(45) } else { usize::from(columns.count.clamp(1, 45)) };
+    let (count, _) = columns_of(columns);
     if count > 1 {
         said.word(0x500b, count as u16 - 1);
     }

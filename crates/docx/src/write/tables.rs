@@ -1,33 +1,21 @@
 //! Tables. Word has the columns of the whole table, and says of each cell how many of them it goes over; in the document each row
 //! stands by itself.
 
-use docmeleon_core::{Color, Error, How, Length, What};
+use docmeleon_core::{Color, Error, Length, What};
 use docmeleon_text::{Alignment, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
-use docmeleon_word::Lost;
 use docmeleon_word::write::paras::{room, twips};
-use docmeleon_word::write::tables::{Below, Placed, blocks_of, join};
+use docmeleon_word::write::tables::{Below, Placed, blocks_of, place};
 
 use super::Writer;
 use super::properties::{alignment, border, put, shade};
 
 impl<'a> Writer<'a> {
     pub(super) fn table(&mut self, table: &'a Table) -> Result<(), Error> {
-        let mut rows: Vec<Placed> = Vec::with_capacity(table.rows.len());
-        for row in &table.rows {
-            if row.cells.is_empty() {
-                self.lose(What::Table, How::Dropped);
-                continue;
-            }
-            self.budget.work(row.cells.len())?;
-            self.budget.memory(row.cells.len().saturating_mul(4 * size_of::<i64>()))?;
-            rows.push(Placed::new(row, row.cells.len()));
-        }
+        let (rows, below) = place(table, &mut self.lost, &mut self.budget)?;
+        self.tell();
         let Some(first) = rows.first().map(|placed| placed.row) else {
             return Ok(());
         };
-        let mut lost = Lost::new();
-        let below = join(&mut rows, &mut lost);
-        lost.into_iter().for_each(|(what, how)| self.lose(what, how));
         let mut columns: Vec<i64> = rows.iter().flat_map(|placed| placed.edges.iter().copied()).collect();
         columns.sort_unstable();
         columns.dedup();

@@ -3,12 +3,15 @@
 use docmeleon_core::{How, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{Document, LabelEnd, LabelPart, Level, ParaProps};
-use docmeleon_word::write::lists::{Numbers, is_bullet};
+use docmeleon_word::write::lists::{Most, Numbers, is_bullet};
 use docmeleon_word::{LEVELS, Lost};
 
 use super::properties::{Said, alignment, chars, number_kind, paras, put};
 use super::styles::Styles;
 use super::{Fonts, HEAD, MAIN};
+
+/// Word takes a file with a longer label for damaged.
+pub(super) const MOST: Most = Most { lists: usize::MAX, highest: usize::MAX, label: 31 };
 
 /// The part with the lists; none if there are none.
 pub(super) fn part(
@@ -27,6 +30,15 @@ pub(super) fn part(
         put!(out, "<w:abstractNum w:abstractNumId=\"{i}\"><w:multiLevelType w:val=\"{kind}\"/>");
         for (at, level) in list.levels.iter().take(LEVELS).enumerate() {
             let style = numbers.style(i, at).map(|style| styles.id(style));
+            let without;
+            let level = if numbers.fits(level) {
+                level
+            } else {
+                // It has no items in the file.
+                lost.push((What::List, How::Approximated));
+                without = Level { label: Vec::new(), ..level.clone() };
+                &without
+            };
             put!(out, "<w:lvl w:ilvl=\"{at}\">");
             write_level(&mut out, level, at, style, &numbers.levels[i][at], fonts, lost);
             out.push_str("</w:lvl>");

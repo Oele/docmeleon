@@ -5,6 +5,7 @@ use docmeleon_text::{
     Block, Columns, Document, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart,
     VerticalAlign,
 };
+use docmeleon_word::write::columns_of;
 use docmeleon_word::write::paras::{room, twips};
 
 use super::properties::{number_kind, put, switch};
@@ -73,6 +74,9 @@ impl<'a> Writer<'a> {
             out.push_str("/>");
         }
         columns(&mut out, &section.columns);
+        if !columns_of(&section.columns).1 {
+            self.lose(What::Section, How::Approximated);
+        }
         match section.align {
             VerticalAlign::Top => {}
             VerticalAlign::Middle => out.push_str("<w:vAlign w:val=\"center\"/>"),
@@ -174,7 +178,7 @@ fn note_numbers(out: &mut String, name: &str, kind: NoteKind, own: NoteNumbers, 
 
 fn columns(out: &mut String, columns: &Columns) {
     let is_uneven = columns.uneven.len() > 1;
-    let count = if is_uneven { columns.uneven.len() } else { usize::from(columns.count.max(1)) };
+    let (count, _) = columns_of(columns);
     out.push_str("<w:cols");
     if count > 1 {
         put!(out, " w:num=\"{count}\"");
@@ -188,7 +192,7 @@ fn columns(out: &mut String, columns: &Columns) {
         return;
     }
     out.push_str(" w:equalWidth=\"0\">");
-    for column in &columns.uneven {
+    for column in &columns.uneven[..count] {
         put!(out, "<w:col w:w=\"{}\" w:space=\"{}\"/>", room(column.width), room(column.gap));
     }
     out.push_str("</w:cols>");

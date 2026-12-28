@@ -19,18 +19,29 @@ pub struct Numbers {
     pub again: Vec<(ListId, usize, u32)>,
     /// The paragraph styles that levels belong to.
     styles: HashMap<(ListId, u8), StyleId>,
-    /// The highest number that a list can have.
-    highest: usize,
+    /// What a file can have of them.
+    most: Most,
+}
+
+/// What a file can have of lists.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Most {
+    /// So many lists of a document.
+    pub lists: usize,
+    /// The highest number that one can have which is there again.
+    pub highest: usize,
+    /// The letters in a label, in which a number counts as one.
+    pub label: usize,
 }
 
 impl Numbers {
-    /// Takes the lists of a document, of which a file has at most so many. The `highest` number is that of one that is there again.
-    pub fn new(document: &Document, most: usize, highest: usize) -> Numbers {
+    /// Takes the lists of a document.
+    pub fn new(document: &Document, most: Most) -> Numbers {
         let nothing = ParaProps::default();
         let of = |level: &Level| to_say(&level.paras, &nothing, &nothing, &nothing).0;
-        let lists = document.lists.iter().take(most);
+        let lists = document.lists.iter().take(most.lists);
         let levels = lists.map(|list| list.levels.iter().take(LEVELS).map(of).collect());
-        Numbers { levels: levels.collect(), highest, ..Numbers::default() }
+        Numbers { levels: levels.collect(), most, ..Numbers::default() }
     }
 
     /// The number that a list has in the file.
@@ -43,9 +54,20 @@ impl Numbers {
         self.levels.get(item.list.0 as usize)?.get(usize::from(item.level))
     }
 
+    /// Whether the label of a level is short enough for the file. Items of others are text there.
+    pub fn fits(&self, level: &Level) -> bool {
+        let length = |part: &LabelPart| match part {
+            LabelPart::Text(text) => text.encode_utf16().count(),
+            LabelPart::Number(_) => 1,
+        };
+        level.label.iter().map(length).sum::<usize>() <= self.most.label
+    }
+
     /// Makes a level belong to a style whose paragraphs are items of it. Whether it does; none if there is no such level.
-    pub fn link(&mut self, item: Item, style: StyleId) -> Option<bool> {
+    pub fn link(&mut self, document: &Document, item: Item, style: StyleId) -> Option<bool> {
         self.level(item)?;
+        let list = document.lists.get(item.list.0 as usize)?;
+        list.levels.get(usize::from(item.level)).filter(|level| self.fits(level))?;
         Some(*self.styles.entry((item.list, item.level)).or_insert(style) == style)
     }
 
@@ -64,7 +86,7 @@ impl Numbers {
     /// The list with this number for its next item of a level; none if there are too many.
     fn starting(&mut self, item: Item, start: u32) -> Option<usize> {
         let number = self.levels.len() + self.again.len() + 1;
-        if number > self.highest {
+        if number > self.most.highest {
             return None;
         }
         self.again.push((item.list, usize::from(item.level), start));
@@ -117,6 +139,7 @@ impl Counts {
         let at = usize::from(item.level);
         let text = text_of(&label.inlines)?;
         numbers.level(item)?;
+        list.levels.get(at).filter(|level| numbers.fits(level))?;
         let known = self.there.get(&item.list).cloned();
         let mut counter = known.unwrap_or_default();
         let start = Some(n).filter(|&n| n != counter.next(list, item.list, item.level));

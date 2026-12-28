@@ -25,7 +25,7 @@ use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
 use pictures::Media;
-use properties::{attribute, put};
+use properties::{attribute, font_name, put};
 use story::Within;
 use styles::Styles;
 
@@ -44,7 +44,7 @@ const WORD_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordproce
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let mut lost = Lost::new();
-    let mut numbers = Numbers::new(document, usize::MAX, usize::MAX);
+    let mut numbers = Numbers::new(document, lists::MOST);
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
@@ -197,13 +197,14 @@ impl Fonts {
     }
 
     /// The part that says what the fonts are like, and which have signs only.
-    fn part(&self, document: &Document) -> Option<String> {
+    fn part(&self, document: &Document, lost: &mut Lost) -> Option<String> {
         let of_styles = document.styles.iter().map(|style| &style.chars);
         let of_lists = document.lists.iter().flat_map(|list| &list.levels).map(|level| &level.chars);
         let said = of_styles.chain(of_lists).chain([&document.default_chars]);
         let mut names: BTreeSet<&Arc<str>> = said.filter_map(|chars| chars.font.as_ref()).collect();
         names.extend(self.signs.iter().chain(&self.used).chain(document.fonts.iter().map(|font| &font.name)));
         let known = document.known_fonts();
+        let mut taken = HashSet::new();
         let mut out = format!("{HEAD}<w:fonts {MAIN}>");
         let start = out.len();
         for name in names {
@@ -212,13 +213,21 @@ impl Fonts {
             if !is_signs && !font.is_known() {
                 continue;
             }
+            let own = font_name(name);
+            if own.is_empty() || !taken.insert(own.clone()) {
+                continue;
+            }
             out.push_str("<w:font");
-            attribute(&mut out, "w:name", name);
+            attribute(&mut out, "w:name", &own);
             out.push('>');
             if let Some(other) = &font.other {
-                out.push_str("<w:altName");
-                attribute(&mut out, "w:val", other);
-                out.push_str("/>");
+                if font_name(other) == **other {
+                    out.push_str("<w:altName");
+                    attribute(&mut out, "w:val", other);
+                    out.push_str("/>");
+                } else {
+                    lost.push((What::Font, How::Dropped));
+                }
             }
             if is_signs {
                 out.push_str("<w:charset w:val=\"02\"/>");
@@ -298,7 +307,7 @@ impl<'a> Writer<'a> {
         let mut texts = vec![("styles", self.styles.part(document, &mut self.lost)), ("settings", settings)];
         let numbers = lists::part(&self.numbers, &self.styles, document, &mut self.fonts, &mut self.lost);
         texts.extend(numbers.map(|text| ("numbering", text)));
-        texts.extend(self.fonts.part(document).map(|text| ("fontTable", text)));
+        texts.extend(self.fonts.part(document, &mut self.lost).map(|text| ("fontTable", text)));
         self.tell_all();
         let mut parts = std::mem::take(&mut self.parts);
         parts.extend(

@@ -2,7 +2,7 @@
 
 use docmeleon_core::{How, What};
 use docmeleon_text::{Alignment, Document, LabelEnd, LabelPart, Level, ParaProps};
-use docmeleon_word::write::lists::{Numbers, is_bullet};
+use docmeleon_word::write::lists::{Most, Numbers, is_bullet};
 use docmeleon_word::{LEVELS, Lost};
 
 use super::Fonts;
@@ -12,12 +12,8 @@ use crate::names::number_of_kind;
 use crate::read::BULLET;
 use crate::records::NO_STYLE;
 
-/// A file can have as many lists of a document as this, counted from 1.
-pub(super) const MOST: usize = 2000;
-/// The highest number of a list. Those from 0xF801 on mean something else.
-pub(super) const HIGHEST: usize = 0xf000;
-/// What a level says before its number has at most so many letters.
-const LONGEST: usize = 200;
+/// Lists are counted from 1, and those from 0xF801 on mean something else.
+pub(super) const MOST: Most = Most { lists: 2000, highest: 0xf000, label: 200 };
 
 /// The table of what lists look like, of which the last bytes do not count for its length, and that of the lists.
 pub(super) fn tables(
@@ -101,7 +97,7 @@ fn write_level(
             LabelPart::Text(part) => {
                 let part: String = part.chars().filter(|c| !c.is_control()).collect();
                 let units: Vec<u16> = part.encode_utf16().collect();
-                if text.len() + units.len() > LONGEST {
+                if text.len() + units.len() > MOST.label {
                     lost.push((What::List, How::Approximated));
                 } else {
                     text.extend(units);

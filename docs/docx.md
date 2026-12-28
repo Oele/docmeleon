@@ -58,6 +58,10 @@ has no place, or has it in another way:
 - **A note in a header or in another note** becomes text below the paragraph, with its mark or a `*`.
 - **A text ends with a paragraph,** also after a table.
 - **Lines** are at most 12 points wide, and lengths at most 22 inches.
+- **Limits of Word.** Microsoft says of the next ones that Word takes a file that goes over them for damaged, or allows no more. A row has at most 63 cells, and what stands in the others goes to the last one; text has 45 columns and a
+  document 4079 styles; the name of a font has 31 letters and that of a style 253. An item of a list whose label is longer than 31 is text with a typed number. All of it is told. A second name of a font that is too long is left out.
+- **Sizes of letters** go from 1 point to 1638, in half points. It is told if that makes a difference of more than a twentieth of a point, as it is in .doc and RTF.
+- **Two tab stops in one place** are one in Word. The first of the document stays, and the other is told. Of a file that says two, the last holds, as it does for LibreOffice.
 - **Leaders** of tabs are those of Word. One of `=` becomes one of `-`.
 - **Endnotes** cannot be counted anew on each page.
 - **A picture without a size** gets that of its file, or an inch if this library cannot find it there.
@@ -73,6 +77,7 @@ On 2026-12-27 and 28:
 - 10,442 files of others. 72 are none of ours: they have a password, are no .docx, or have no text in them on purpose. Of the other 10,370, 8,779 are read without a loss. The text of all was
   compared with the text in the file: only what Word does not show either is missing.
 - All 10,370 written and read again: 10,300 are the same, and what differs in the others stands above.
+- 200,440 damaged copies of 5,024 files of others, of all formats: 156,851 could be read, written in their own format, as RTF and as .docx, and read again. None did harm.
 - 400 random documents and 660 of those files fit the schemas of the standard, part by part.
 - 643 files, nearly all of them read without a loss, and what this library makes of them, laid out by LibreOffice with one font for all letters: in 553 every word stands in the same place. In about half of the others the file says nothing of
   styles, and LibreOffice takes 11 points where this library takes 10. In the rest LibreOffice goes its own way (tables that do not say where they stand, `w:firstLineChars` of 0, page numbers in a simple field, numbers that go on from

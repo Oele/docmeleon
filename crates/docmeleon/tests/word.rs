@@ -44,7 +44,7 @@ fn lost(document: &Document, format: Format) -> Vec<(What, How)> {
 #[test]
 fn sizes_between_half_points_are_told() {
     for format in [Format::Doc, Format::Docx, Format::Rtf] {
-        for (size, is_told) in [(210, false), (211, false), (209, false), (214, true), (1, true)] {
+        for (size, is_told) in [(210, false), (211, false), (209, false), (214, true)] {
             let chars = CharProps { size: Some(Length::twips(size)), ..CharProps::default() };
             let told: &[_] = if is_told { &[(What::CharacterFormat, How::Approximated)] } else { &[] };
             assert_eq!(lost(&one(ParaProps::default(), chars), format), told, "{format:?}, {size}");

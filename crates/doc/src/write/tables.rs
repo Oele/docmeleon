@@ -1,45 +1,22 @@
 //! Tables ([MS-DOC] 2.4.3 and 2.6.3): cells are paragraphs, and what a row is like stands at the mark behind it.
 
-use docmeleon_core::{Color, Error, How, Length, What};
+use docmeleon_core::{Color, Error, Length, What};
 use docmeleon_text::{Alignment, Block, Border, CellJoin, RowHeight, Sides, Table, VerticalAlign};
-use docmeleon_word::Lost;
 use docmeleon_word::write::paras::{room, twips};
-use docmeleon_word::write::tables::{Placed, blocks_of, join};
+use docmeleon_word::write::tables::{Placed, blocks_of, place};
 
 use super::Writer;
 use super::said::{Said, color, line, old_shade, shade};
 use super::story::End;
 
-/// A row has no more cells.
-const MOST: usize = 63;
-
 impl<'a> Writer<'a> {
     pub(super) fn table(&mut self, table: &'a Table) -> Result<(), Error> {
-        let mut rows: Vec<Placed> = Vec::with_capacity(table.rows.len());
-        for row in &table.rows {
-            if row.cells.is_empty() {
-                self.lose(What::Table, How::Dropped);
-                continue;
-            }
-            let count = row.cells.len().min(MOST);
-            if count < row.cells.len() {
-                self.lose(What::Table, How::Approximated);
-            }
-            self.budget.work(row.cells.len())?;
-            self.budget.memory(row.cells.len().saturating_mul(4 * size_of::<i64>()))?;
-            rows.push(Placed::new(row, count));
-        }
-        let mut lost = Lost::new();
-        let below = join(&mut rows, &mut lost);
-        lost.into_iter().for_each(|(what, how)| self.lose(what, how));
+        let (rows, below) = place(table, &mut self.lost, &mut self.budget)?;
+        self.tell();
         self.tables += 1;
         for (r, placed) in rows.iter().enumerate() {
             for c in 0..placed.cells.len() {
-                let mut blocks = blocks_of(placed, (r, c), &below);
-                if c + 1 == MOST {
-                    // What is in cells that there is no place for stands in the last one.
-                    blocks.extend(placed.row.cells[MOST..].iter().flat_map(|cell| &cell.blocks));
-                }
+                let blocks = blocks_of(placed, (r, c), &below);
                 self.budget.memory(blocks.len() * size_of::<&Block>())?;
                 self.blocks(&blocks, End::Cell)?;
             }

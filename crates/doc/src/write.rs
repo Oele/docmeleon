@@ -40,7 +40,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let usual = document.default_chars.font.clone();
     fonts.number(usual.as_deref().unwrap_or(USUAL_FONT), &mut lost);
     fonts.usual = usual.filter(|font| !has_signs(font));
-    let mut numbers = Numbers::new(document, lists::MOST, lists::HIGHEST);
+    let mut numbers = Numbers::new(document, lists::MOST);
     let styles = Styles::new(document, &mut numbers, &mut fonts, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,

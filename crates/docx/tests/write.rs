@@ -185,3 +185,91 @@ fn a_note_in_a_note_and_one_in_a_header() {
     assert!(part(&document, "word/header1.xml").0.contains("three"));
     assert_eq!(losses.count(What::Note), 2);
 }
+
+/// The values of an attribute, in the elements that start so.
+fn values<'a>(part: &'a str, start: &str) -> Vec<&'a str> {
+    part.split(start).skip(1).map(|rest| rest.split('"').next().unwrap()).collect()
+}
+
+/// Word opens no file that goes over its limits. What does not fit is told, and text stays.
+#[test]
+fn no_more_than_word_can_have() {
+    let long = |n: usize| "Long name ".repeat(n);
+    let chars = |font: String, size: i64| CharProps {
+        font: Some(font.into()),
+        size: Some(Length::twips(size)),
+        language: Some("x".repeat(85).into()),
+        ..CharProps::default()
+    };
+    let inline = |font: String, size: i64| Inline { props: chars(font, size), ..Inline::text("a") };
+    let cell = |n: usize| Cell {
+        width: Length::twips(200),
+        blocks: vec![paragraph(vec![Inline::text(format!("cell{n}."))])],
+        ..Cell::default()
+    };
+    let table = Table { rows: vec![Row { cells: (0..70).map(cell).collect(), ..Row::default() }] };
+    let label = |text: &str| Label {
+        item: Some(Item { list: ListId(0), level: 0, start: None }),
+        inlines: vec![Inline::text(text), Inline::new(InlineKind::Tab)],
+    };
+    let item =
+        Block::Paragraph(Paragraph { label: Some(label(&format!("{}1", long(4)))), ..Paragraph::default() });
+    let mut document = with(vec![
+        paragraph(vec![inline(long(4), 200), inline("\u{1}".into(), 10), inline(long(5), 200)]),
+        Block::Table(table),
+        item,
+    ]);
+    let uneven = vec![Column { width: Length::twips(100), gap: Length::ZERO }; 50];
+    document.sections[0].columns = Columns { count: 50, uneven, ..Columns::default() };
+    let level = Level {
+        label: vec![LabelPart::Text(long(4)), LabelPart::Number(0)],
+        kind: NumberKind::Decimal,
+        start: 1,
+        ..Level::default()
+    };
+    document.lists.push(List { levels: vec![level], ..List::default() });
+    document.styles = vec![Style { name: long(40), ..Style::default() }; 5000];
+    let other = Some(long(4).into());
+    document.fonts = vec![Font { name: "Mine".into(), other, ..Font::default() }];
+
+    let (body, losses) = part(&document, "word/document.xml");
+    assert_eq!(body.matches("<w:tc>").count(), 63);
+    let last = body.rfind("<w:tc>").unwrap();
+    assert!((62..70).all(|n| body[last..].contains(&format!("cell{n}."))), "{body}");
+    assert_eq!((values(&body, "<w:cols w:num=\""), body.matches("<w:col ").count()), (vec!["45"], 45));
+    let fonts = values(&body, "w:ascii=\"");
+    assert_eq!(fonts, ["Long name Long name Long name L"; 2]);
+    assert_eq!(values(&body, "<w:sz w:val=\""), ["20", "2", "20"]);
+    assert!(!body.contains("<w:lang") && !body.contains("<w:numPr>") && body.contains("Long name 1"));
+    let styles = part(&document, "word/styles.xml").0;
+    let names = values(&styles, "<w:name w:val=\"");
+    assert_eq!(names.len(), 4079);
+    assert!(names.iter().chain(&values(&styles, "w:styleId=\"")).all(|name| name.len() <= 253));
+    let lists = part(&document, "word/numbering.xml").0;
+    assert_eq!(values(&lists, "<w:lvlText w:val=\""), [""]);
+    let fonts = part(&document, "word/fontTable.xml").0;
+    assert!(!fonts.contains("w:altName"), "{fonts}");
+    for what in [What::Table, What::Section, What::Font, What::CharacterFormat, What::Style, What::List] {
+        assert!(losses.count(what) > 0, "{what:?}: {losses:?}");
+    }
+    assert_eq!(losses.count(What::Language), 3);
+}
+
+/// Numbers of notes go no higher than 32767 in Word.
+#[test]
+fn more_notes_than_word_has_numbers_for() {
+    let count = 0x8010;
+    let note = |n| Inline::new(InlineKind::Note(NoteId(n)));
+    let mut document = with(vec![paragraph((0..count).map(note).collect())]);
+    let text = |n| Note { blocks: vec![paragraph(vec![Inline::text(format!("{n}"))])], ..Note::default() };
+    document.notes = (0..count).map(text).collect();
+    let notes = part(&document, "word/footnotes.xml").0;
+    let ids: Vec<i64> = values(&notes, "w:id=\"").iter().map(|id| id.parse().unwrap()).collect();
+    assert!(ids.iter().all(|id| *id <= 0x7fff));
+    let ids: std::collections::HashSet<i64> = ids.into_iter().collect();
+    assert_eq!(ids.len(), count as usize + 2);
+    let now = again(&document);
+    let last = now.notes.last().unwrap();
+    let Block::Paragraph(p) = &last.blocks[0] else { panic!() };
+    assert_eq!((now.notes.len(), &p.inlines[..]), (count as usize, &[Inline::text("32783")][..]));
+}

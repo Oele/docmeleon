@@ -1,6 +1,8 @@
 //! How characters and paragraphs look, as the children of a `w:rPr` and a `w:pPr`. They stand in the order of the standard's
 //! schemas, on which Word insists.
 
+use std::sync::Arc;
+
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
 use docmeleon_packing::xml::escape;
 use docmeleon_text::{
@@ -25,6 +27,19 @@ pub(super) fn attribute(out: &mut String, name: &str, value: &str) {
     escape(value, out);
     out.push('"');
 }
+
+/// The name of a font, which has no more than 31 letters in Word; it is empty if there is nothing to write.
+pub(super) fn font_name(name: &str) -> String {
+    let mut room = 31;
+    let mut has_room = |c: &char| {
+        room -= c.len_utf16() as i32;
+        room >= 0
+    };
+    name.chars().filter(|c| !c.is_control()).take_while(|c| has_room(c)).collect()
+}
+
+/// The longest name of a language that Word takes.
+const LONGEST_LANGUAGE: usize = 84;
 
 /// An element that is on or off.
 pub(super) fn switch(out: &mut String, name: &str, on: Option<bool>) {
@@ -64,11 +79,17 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
         put!(out, "<w:rStyle w:val=\"{style}\"/>");
     }
     if let Some(font) = &props.font {
-        out.push_str("<w:rFonts");
-        for name in ["w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"] {
-            attribute(out, name, font);
+        let own = font_name(font);
+        if own != **font {
+            lost.push((What::Font, if own.is_empty() { How::Dropped } else { How::Approximated }));
         }
-        out.push_str("/>");
+        if !own.is_empty() {
+            out.push_str("<w:rFonts");
+            for name in ["w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"] {
+                attribute(out, name, &own);
+            }
+            out.push_str("/>");
+        }
     }
     for (name, on) in [("b", bold), ("bCs", bold), ("i", italic), ("iCs", italic)] {
         switch(out, name, *on);
@@ -104,7 +125,7 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
         put!(out, "<w:position w:val=\"{raised}\"/>");
     }
     if let Some(size) = props.size {
-        let (size, is_same) = paras::size(size, [1, LARGEST]);
+        let (size, is_same) = paras::size(size, [2, LARGEST]);
         if !is_same {
             lost.push((What::CharacterFormat, How::Approximated));
         }
@@ -128,7 +149,12 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
     if is_rtl {
         out.push_str("<w:rtl/>");
     }
-    if let Some(language) = &props.language {
+    let language = props.language.as_ref();
+    let is_good = |name: &&Arc<str>| name.len() <= LONGEST_LANGUAGE;
+    if language.is_some_and(|name| !is_good(&name)) {
+        lost.push((What::Language, How::Dropped));
+    }
+    if let Some(language) = language.filter(is_good) {
         out.push_str("<w:lang");
         for name in ["w:val", "w:eastAsia", "w:bidi"] {
             attribute(out, name, language);

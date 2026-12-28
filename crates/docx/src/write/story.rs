@@ -8,7 +8,7 @@ use docmeleon_text::{
 };
 use docmeleon_word::write::text::{MARK, PLAIN, USUAL_FONT, pieces};
 
-use super::properties::{Said, attribute, chars, paras, put};
+use super::properties::{Said, attribute, chars, font_name, paras, put};
 use super::{Part, RELATIONS, Story, Writer};
 
 /// What a text is.
@@ -231,9 +231,10 @@ impl<'a> Writer<'a> {
                 self.lose(What::Font, How::Approximated);
             }
             let font = font.unwrap_or_else(|| "Symbol".into());
+            let own = font_name(&font);
             for c in text.chars() {
                 content.push_str("<w:sym");
-                attribute(&mut content, "w:font", &font);
+                attribute(&mut content, "w:font", &own);
                 put!(content, " w:char=\"{:04X}\"/>", u32::from(c));
             }
             self.fonts.signs.insert(font);
@@ -325,7 +326,9 @@ impl<'a> Writer<'a> {
             NoteKind::Endnote => (1, "endnote"),
         };
         self.notes[which].1 += 1;
-        let id = self.notes[which].1;
+        // Word takes no higher number, but goes far down.
+        let id = self.notes[which].1 as i64;
+        let id = if id <= 0x7fff { id } else { 0x7ffe - id };
         let mark = note.mark.as_deref();
         let mut reference = format!("<w:{name}Reference");
         if mark.is_some() {

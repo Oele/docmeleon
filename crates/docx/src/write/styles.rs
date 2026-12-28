@@ -56,6 +56,11 @@ const OF_WORD: [&str; 36] = [
     "macro",
 ];
 
+/// Word opens no file with more styles than 4079. One may be that of text without a style.
+const MOST: usize = 4078;
+/// And their names have at most 253 letters, of which some are for a number behind it.
+const LONGEST: usize = 240;
+
 /// The styles of a document.
 #[derive(Debug, Default)]
 pub(super) struct Styles {
@@ -82,7 +87,7 @@ impl Styles {
     ) -> Result<Styles, Error> {
         let mut styles = Styles { standing: Standing::new(document, budget)?, ..Styles::default() };
         styles.name(document, lost);
-        styles.kinds = document.styles.iter().map(|style| style.kind).collect();
+        styles.kinds = document.styles.iter().take(MOST).map(|style| style.kind).collect();
         let is_named = |i: &usize, name: &str| {
             styles.kinds[*i] == StyleKind::Paragraph && styles.names[*i].1.eq_ignore_ascii_case(name)
         };
@@ -119,8 +124,13 @@ impl Styles {
             }
             new
         };
-        for (i, style) in document.styles.iter().enumerate() {
-            let mut name = file_name(style.name.trim());
+        for (i, style) in document.styles.iter().take(MOST).enumerate() {
+            let mut room = LONGEST;
+            let mut has_room = |c: &char| {
+                room = room.saturating_sub(c.len_utf16());
+                room > 0
+            };
+            let mut name: String = file_name(style.name.trim()).chars().take_while(|c| has_room(c)).collect();
             if name.is_empty() {
                 name = format!("Style {}", i + 1);
             }
@@ -148,7 +158,11 @@ impl Styles {
         let mut texts = vec![String::new(); document.styles.len()];
         for (at, base) in in_order(document) {
             let style = &document.styles[at];
-            let good_base = base.filter(|base| self.kinds[*base] == style.kind);
+            if at >= MOST {
+                lost.push((What::Style, How::Dropped));
+                continue;
+            }
+            let good_base = base.filter(|base| self.kinds.get(*base) == Some(&style.kind));
             if style.based_on.is_some() && good_base.is_none() {
                 lost.push((What::Style, How::Approximated));
             }
@@ -192,7 +206,8 @@ impl Styles {
         }
         out.push_str("<w:qFormat/>");
         if is_paragraph {
-            let item = style.item.and_then(|item| Some((item, numbers.link(item, StyleId(at as u32))?)));
+            let item =
+                style.item.and_then(|item| Some((item, numbers.link(document, item, StyleId(at as u32))?)));
             let level = item.and_then(|(item, _)| numbers.level(item));
             let (says, tabs) = self.standing.style(at, base, &style.paras, item, level);
             let item_there = item.map(|(item, _)| (numbers.first(item.list), usize::from(item.level)));

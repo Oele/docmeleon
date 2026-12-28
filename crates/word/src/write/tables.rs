@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 
-use docmeleon_core::{How, What};
-use docmeleon_text::{Block, Cell, CellJoin, Row};
+use docmeleon_core::{Budget, Error, How, What};
+use docmeleon_text::{Block, Cell, CellJoin, Row, Table};
 
 use super::paras::twips;
 use crate::{Lost, shows};
+
+/// A row has no more cells: Word takes a .docx with more of them for damaged.
+const MOST: usize = 63;
 
 /// A row with the places where its cells begin and end, in twips from the edge of the text.
 pub struct Placed<'a> {
@@ -16,13 +19,13 @@ pub struct Placed<'a> {
     pub cells: &'a [Cell],
     /// Where each cell begins, and where the last one ends.
     pub edges: Vec<i64>,
-    /// How each is joined to those above and below it, once [`join`] has found that.
+    /// How each is joined to those above and below it, once that is found.
     pub joins: Vec<CellJoin>,
 }
 
 impl<'a> Placed<'a> {
     /// A row of which the first `count` cells are in the file. None is narrower than a twip.
-    pub fn new(row: &'a Row, count: usize) -> Placed<'a> {
+    fn new(row: &'a Row, count: usize) -> Placed<'a> {
         let cells = &row.cells[..count];
         let mut at = row.left;
         let mut edges = vec![twips(at)];
@@ -38,9 +41,32 @@ impl<'a> Placed<'a> {
 /// The cells whose text is to stand in another, by the row and the place of that.
 pub type Below<'a> = HashMap<(usize, usize), Vec<&'a Cell>>;
 
+/// The rows of a table that are in the file, and what stands in other cells than in the document.
+pub fn place<'a>(
+    table: &'a Table,
+    lost: &mut Lost,
+    budget: &mut Budget,
+) -> Result<(Vec<Placed<'a>>, Below<'a>), Error> {
+    let mut rows: Vec<Placed> = Vec::with_capacity(table.rows.len());
+    for row in &table.rows {
+        if row.cells.is_empty() {
+            lost.push((What::Table, How::Dropped));
+            continue;
+        }
+        if row.cells.len() > MOST {
+            lost.push((What::Table, How::Approximated));
+        }
+        budget.work(row.cells.len())?;
+        budget.memory(row.cells.len().saturating_mul(4 * size_of::<i64>()))?;
+        rows.push(Placed::new(row, row.cells.len().min(MOST)));
+    }
+    let below = join(&mut rows, lost);
+    Ok((rows, below))
+}
+
 /// Finds which cells go on in the ones below them. Those that are said to be one with a cell that is not above them stand by
 /// themselves.
-pub fn join<'a>(rows: &mut [Placed<'a>], lost: &mut Lost) -> Below<'a> {
+fn join<'a>(rows: &mut [Placed<'a>], lost: &mut Lost) -> Below<'a> {
     let mut below = Below::new();
     // Of the row above, where each cell's text stands.
     let mut above: Vec<(usize, usize)> = Vec::new();
@@ -78,13 +104,15 @@ pub fn join<'a>(rows: &mut [Placed<'a>], lost: &mut Lost) -> Below<'a> {
 }
 
 /// What stands in the cell at this row and place. Word shows nothing of the text of one that goes on one above it, so that it stands
-/// in that.
+/// in that. What is in cells that there is no place for stands in the last one.
 pub fn blocks_of<'a>(placed: &Placed<'a>, at: (usize, usize), below: &Below<'a>) -> Vec<&'a Block> {
     let cell = &placed.cells[at.1];
     let is_moved = placed.joins[at.1] == CellJoin::WithAbove && cell.blocks.iter().any(shows);
     let own = cell.blocks.iter().filter(|_| !is_moved);
     let more = below.get(&at).into_iter().flatten().flat_map(|cell| &cell.blocks);
-    own.chain(more).collect()
+    let is_last = at.1 + 1 == placed.cells.len();
+    let rest = placed.row.cells[placed.cells.len()..].iter().filter(|_| is_last);
+    own.chain(more).chain(rest.flat_map(|cell| &cell.blocks)).collect()
 }
 
 #[cfg(test)]

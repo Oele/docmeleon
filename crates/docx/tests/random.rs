@@ -147,6 +147,7 @@ fn chars(props: &mut CharProps) {
     if props.font.as_deref() == Some("Symbol") {
         props.font = Some("Geneva".into());
     }
+    props.size = props.size.map(|size| size.max(Length::points(1)));
 }
 
 fn line(border: &mut Option<Border>) {
