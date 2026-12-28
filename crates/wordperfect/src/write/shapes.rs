@@ -24,15 +24,17 @@ pub(super) struct Face {
     pub(super) name: Arc<str>,
     /// In 3600ths of an inch.
     pub(super) size: u16,
+    /// All its letters are as wide as each other, by its name.
+    pub(super) is_typed: bool,
 }
 
 impl Face {
-    pub(super) fn is_typed(&self) -> bool {
-        is_typed(&self.name)
+    pub(super) fn new(number: u8, name: Arc<str>, size: u16) -> Face {
+        Face { is_typed: is_typed(&name), number, name, size }
     }
 
     pub(super) fn flags(&self) -> u8 {
-        0x40 | if self.is_typed() { 0 } else { packets::PROPORTIONAL }
+        0x40 | if self.is_typed { 0 } else { packets::PROPORTIONAL }
     }
 
     /// A number that a code for the font and the font in the list have, by which they are known to belong together.
@@ -44,7 +46,7 @@ impl Face {
     pub(super) fn describe(&self) -> Vec<u8> {
         let look = look_of(&self.name);
         // About as wide as the letters are in the fonts of printers.
-        let width = if self.is_typed() { self.size / 5 } else { (u32::from(self.size) * 9 / 50) as u16 };
+        let width = if self.is_typed { self.size / 5 } else { (u32::from(self.size) * 9 / 50) as u16 };
         let mut data = Vec::with_capacity(24);
         data.extend(self.size.to_le_bytes());
         data.extend(width.max(1).to_le_bytes());
@@ -63,7 +65,7 @@ impl Face {
     /// About how wide a character is, in thousandths of 1/1200 inch.
     pub(super) fn wide(&self, c: char, is_bold: bool) -> i64 {
         let byte = u8::try_from(c).ok().filter(u8::is_ascii).unwrap_or(b'n');
-        i64::from(rough_width(byte, self.is_typed(), is_bold)) * i64::from(self.size) / 3
+        i64::from(rough_width(byte, self.is_typed, is_bold)) * i64::from(self.size) / 3
     }
 }
 
@@ -104,7 +106,7 @@ impl Writer<'_> {
             self.lose_all(What::Font, How::Approximated);
         }
         let face = if let Ok(number) = u8::try_from(self.list.len()) {
-            let face = Rc::new(Face { number, name, size });
+            let face = Rc::new(Face::new(number, name, size));
             self.list.push(face.clone());
             face
         } else {

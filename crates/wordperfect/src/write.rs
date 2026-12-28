@@ -38,7 +38,7 @@ fn units(length: Length) -> i32 {
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let full = document.styles_in_full(&mut budget)?;
-    let plain = Rc::new(Face { number: 0, name: Arc::from(PLAIN), size: 600 });
+    let plain = Rc::new(Face::new(0, Arc::from(PLAIN), 600));
     let mut writer = Writer {
         document,
         budget,

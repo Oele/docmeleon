@@ -25,13 +25,19 @@ pub(super) struct Face {
     pub(super) packet: u16,
     /// In 3600ths of an inch.
     pub(super) size: u16,
+    /// All its letters are as wide as each other, by its name.
+    pub(super) is_typed: bool,
 }
 
 impl Face {
+    pub(super) fn new(name: Arc<str>, packet: u16, size: u16) -> Face {
+        Face { is_typed: is_typed(&name), name, packet, size }
+    }
+
     /// About how wide a character is, in thousandths of 1/1200 inch.
     pub(super) fn wide(&self, c: char, is_bold: bool) -> i64 {
         let byte = u8::try_from(c).ok().filter(u8::is_ascii).unwrap_or(b'n');
-        i64::from(rough_width(byte, is_typed(&self.name), is_bold)) * i64::from(self.size) / 3
+        i64::from(rough_width(byte, self.is_typed, is_bold)) * i64::from(self.size) / 3
     }
 }
 
@@ -100,7 +106,7 @@ impl Writer<'_> {
         data.extend((words.len().min(0xffff) as u16).to_le_bytes());
         data.extend(words);
         let packet = self.store.once(FONT, 0, data);
-        let face = Rc::new(Face { name, packet, size });
+        let face = Rc::new(Face::new(name, packet, size));
         self.faces.insert(key, face.clone());
         face
     }

@@ -39,7 +39,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let mut budget = Budget::new(limits);
     let full = document.styles_in_full(&mut budget)?;
     // The first packet is the font that the text starts with, so that this one comes later.
-    let plain = Rc::new(Face { name: Arc::from(PLAIN), packet: 1, size: 600 });
+    let plain = Rc::new(Face::new(Arc::from(PLAIN), 1, 600));
     let mut writer = Writer {
         document,
         budget,
