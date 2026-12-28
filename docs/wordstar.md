@@ -67,10 +67,10 @@ A file of version 5.5. It is the first version of which documents were seen with
 
 On 2026-12-28:
 
-- 798 documents of others: 141 of version 4 and older, 198 of 5.0, 265 of 5.5, 42 of 6.0 and 152 of 7.0. All are read, 701 of them without any loss. Written and read again all have the same letters, and 672 are the same in everything. In the others these differ: the names of
-  styles, new lines that became paragraphs, and the size at the end of empty lines.
+- 798 documents of others: 141 of version 4 and older, 198 of 5.0, 265 of 5.5, 42 of 6.0 and 152 of 7.0. All are read, 683 of them without any loss. Written and read again all have the same letters, and 680 are the same in everything. In the others these differ: the names of
+  styles, new lines that became paragraphs, a page break that now stands before a paragraph and not at its start, where a header would be on pages without one, tab stops that no tab goes to, and the look of the ends of lines. Written once more, every file is the same byte for byte.
 - 23,331 other files, such as documents of other word processors, texts, programs and packed files: none is taken for one of WordStar.
-- 30,000 random documents, written and read back: no letter was lost without a word. What was read was written and read once more, and was the same but for one, in which a tab stop at the right edge became another, which was told. As many damaged files are read without harm.
+- 31,000 random documents, written and read back: no letter was lost without a word. What was read was written and read once more, and was the same, and so was the next file byte for byte. As many damaged files are read without harm.
   By themselves the tests take fewer; `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
 - The text of some twenty of the documents was looked at by eye.
 
