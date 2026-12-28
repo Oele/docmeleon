@@ -464,9 +464,9 @@ impl<'a> Writer<'a> {
         self.stand(shape, part.gap);
         let start = if part.is_first { shape.start } else { shape.left };
         let first = pieces.iter().find_map(Piece::dress).unwrap_or(mark);
-        if first.attributes & shapes::UNDERLINES != 0 && (shape.is_indented || start != shape.left) {
+        if first.attributes & looks::UNDERLINES != 0 && (shape.is_indented || start != shape.left) {
             // An indent would be underlined as well.
-            let attributes = first.attributes & !shapes::UNDERLINES;
+            let attributes = first.attributes & !looks::UNDERLINES;
             self.out.wear(&Dress { attributes, ..(**first).clone() });
         } else {
             self.out.wear(first);

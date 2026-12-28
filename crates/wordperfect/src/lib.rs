@@ -10,6 +10,8 @@ use docmeleon_text::Document;
 mod build;
 mod codes;
 mod file;
+mod grid;
+mod looks;
 mod packets;
 mod read;
 pub mod six;
