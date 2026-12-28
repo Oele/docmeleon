@@ -86,6 +86,12 @@ pub struct Font {
     pub name: String,
     /// Its character set as Windows numbers them; 2 is that of fonts with signs.
     pub charset: u8,
+    /// What its letters are like, as Windows numbers that: 1 to 5.
+    pub family: u8,
+    /// 1 if its letters are as wide as each other, 2 if they are not.
+    pub pitch: u8,
+    /// The name of a font that can take its place.
+    pub other: String,
 }
 
 /// A level of a list.
@@ -429,9 +435,22 @@ impl<'a> Records<'a> {
             let Some(size) = table.get(at).copied().map(usize::from) else { break };
             let font = part(table, at + 1, size);
             budget.memory(size_of::<Font>())?;
-            let name = wide(font, 39, size);
-            let name = name.split('\0').next().unwrap_or_default().trim().to_owned();
-            self.fonts.push(Font { name, charset: font.get(3).copied().unwrap_or(0) });
+            // Its name, and where in the same text the name of the other one starts.
+            let names = part(font, 39, size);
+            let name = |from: usize| {
+                let units = names.as_chunks::<2>().0.iter().skip(from).map(|unit| u16::from_le_bytes(*unit));
+                let name: String =
+                    char::decode_utf16(units.take_while(|unit| *unit != 0)).flatten().collect();
+                name.trim().to_owned()
+            };
+            let [says, _, _, charset, other] = font.first_chunk().copied().unwrap_or_default();
+            self.fonts.push(Font {
+                name: name(0),
+                charset,
+                family: says >> 4 & 7,
+                pitch: says & 3,
+                other: if other > 0 { name(other.into()) } else { String::new() },
+            });
             at += 1 + size;
         }
         Ok(())

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
-use docmeleon_text::{CharProps, Item, ParaProps, Style, StyleId, StyleKind};
+use docmeleon_text::{CharProps, Font, FontFamily, Item, ParaProps, Paragraph, Style, StyleId, StyleKind};
 
 use super::Reader;
 use super::chars::{Fonts, Look, family_name};
@@ -96,6 +96,11 @@ impl<'a> Sheet<'a> {
         self.usual[usize::from(level)].clone().or(self.usual[0].clone()).unwrap_or_default()
     }
 
+    /// An empty paragraph that the file does not have itself.
+    pub(super) fn empty_paragraph(&self) -> Paragraph {
+        Paragraph { style: self.id(Family::Paragraph, &self.usual_style(0)), ..Paragraph::default() }
+    }
+
     /// The style and those that it is based on, nearest first. A circle ends somewhere.
     pub(super) fn chain(&self, family: Family, name: &str) -> impl Iterator<Item = &Rc<Node<'a, Of>>> {
         let first = self.style(family, name);
@@ -164,6 +169,23 @@ impl<'a> Reader<'a> {
             if let Some(name) = name
                 && let Some(family) = font.get_in(Of::Svg, "font-family").and_then(family_name)
             {
+                let known = Font {
+                    name: family.clone(),
+                    family: font
+                        .get_in(Of::Style, "font-family-generic")
+                        .map(FontFamily::from_word)
+                        .unwrap_or_default(),
+                    is_fixed: match font.get_in(Of::Style, "font-pitch") {
+                        Some("fixed") => Some(true),
+                        Some("variable") => Some(false),
+                        _ => None,
+                    },
+                    other: None,
+                };
+                // Both parts of a file have the same list.
+                if known.says_more() && !self.sheet.fonts.contains_key(name) {
+                    self.document.fonts.push(known);
+                }
                 self.sheet.fonts.insert(name.to_owned(), family);
             }
         }
@@ -364,6 +386,9 @@ impl<'a> Reader<'a> {
         let own = self.sheet.automatic.styles[Family::Paragraph as usize].get(name).cloned();
         let common = own.as_ref().map_or(Some(name), |own| own.get("parent-style-name"));
         let id = common.and_then(|name| self.sheet.id(Family::Paragraph, name));
+        // LibreOffice puts an automatic style without another below it on the usual one, also for a heading.
+        let usual = || self.sheet.id(Family::Paragraph, &self.sheet.usual_style(0));
+        let id = id.or_else(|| own.as_ref().and_then(|_| usual()));
         let below = id.and_then(|id| self.sheet.looks.get(id.0 as usize)).cloned();
         let (mut look, mut stand) =
             below.unwrap_or_else(|| (self.default_look.clone(), self.default_stand.clone()));

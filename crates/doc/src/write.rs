@@ -152,6 +152,8 @@ struct Notes {
 
 /// Names of fonts are not longer.
 const LONGEST_FONT: usize = 64;
+/// And both names of one, without the end of the second.
+const LONGEST_FONTS: usize = 107;
 
 /// Whether a font of signs has another sign for a letter.
 fn is_letter(c: char) -> bool {
@@ -210,16 +212,27 @@ impl Fonts {
     }
 
     /// The table of them ([MS-DOC] 2.9.286).
-    fn table(&self) -> Vec<u8> {
+    fn table(&self, document: &Document) -> Vec<u8> {
+        let known = document.known_fonts();
         let mut out = (self.names.len() as u16).to_le_bytes().to_vec();
         out.extend([0; 2]);
         for name in &self.names {
             let is_only = self.signs.contains(&name[..]) && !self.letters.contains(&name[..]);
-            let units: Vec<u16> = name.encode_utf16().chain([0]).collect();
-            // It may have any pitch, is of TrueType, and of no known family.
-            out.extend([(39 + 2 * units.len()) as u8, 0x04]);
+            let mut units: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let font = known.get(name);
+            // The name of the other one is in the same text.
+            let mut other = 0;
+            let more = font.other.iter().flat_map(|name| name.encode_utf16()).filter(|unit| *unit >= 0x20);
+            let more: Vec<u16> = more.take(LONGEST_FONTS.saturating_sub(units.len())).chain([0]).collect();
+            if more.len() > 1 {
+                other = units.len() as u8;
+                units.extend(more);
+            }
+            // It is of TrueType.
+            let pitch = font.is_fixed.map_or(0, |is_fixed| if is_fixed { 1 } else { 2 });
+            out.extend([(39 + 2 * units.len()) as u8, pitch | 0x04 | font.family.to_windows() << 4]);
             out.extend(400_u16.to_le_bytes());
-            out.extend([if is_only || has_signs(name) { 2 } else { 0 }, 0]);
+            out.extend([if is_only || has_signs(name) { 2 } else { 0 }, other]);
             out.extend([0; 34]);
             out.extend(units.into_iter().flat_map(u16::to_le_bytes));
         }

@@ -6,9 +6,9 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, Unit, What};
 use docmeleon_packing::{charset, windows_font};
 use docmeleon_text::{
-    Alignment as Along, Bands, Block, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing,
-    Lines, Page, ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Position, Section,
-    Sides, TabKind, TabStop, Underline,
+    Alignment as Along, Bands, Block, CharProps, Document, Field, FieldKind, Font, FontFamily, Inline,
+    InlineKind, LineSpacing, Lines, Page, ParaProps, Paragraph, Picture, PictureId, PictureKind,
+    PlacedPicture, Position, Section, Sides, TabKind, TabStop, Underline,
 };
 
 use crate::file::{Alignment, Band, File, Look, Paper, Parts, Ruler};
@@ -100,6 +100,12 @@ impl<'a> Reader<'a> {
         for font in &self.parts.fonts {
             let (name, set) = windows_font::name(&font.name);
             let name = name.trim_matches(|c: char| c.is_control() || c.is_whitespace());
+            let mut known = Font::by_name(name);
+            let family = FontFamily::from_windows(font.family >> 4);
+            if family != FontFamily::Unknown && family != known.family && !name.is_empty() {
+                (known.family, known.is_fixed) = (family, None);
+                self.document.fonts.push(known);
+            }
             self.fonts.push(Letters {
                 has_signs: windows_font::has_signs(name),
                 set: set.unwrap_or(charset::WINDOWS_WEST),

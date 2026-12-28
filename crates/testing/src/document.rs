@@ -18,6 +18,8 @@ pub struct Has {
     pub today: bool,
     /// From which size on letters stand closer in pairs. Without this it is for any size or for none.
     pub kerning_from: bool,
+    /// Names of fonts that can take the place of others.
+    pub other_fonts: bool,
 }
 
 const FONTS: [&str; 5] = ["Geneva", "Times New Roman", "Symbol", "Ünï {x}", "7 Up"];
@@ -121,6 +123,15 @@ impl Maker<'_> {
         self.document.info.author = self.random.maybe(3, |r| format!("a{}", r.of(&TEXTS)));
         self.document.info.comment = self.random.maybe(5, |r| format!("c{}", r.of(&TEXTS)));
         if self.has.today {
+            for name in FONTS {
+                if self.random.one_in(3) {
+                    let family = FontFamily::from_windows(self.random.below(6) as u8);
+                    let is_fixed = self.random.maybe(2, |r| r.one_in(2));
+                    let other =
+                        self.random.maybe(2, |r| r.of(&FONTS).into()).filter(|_| self.has.other_fonts);
+                    self.document.fonts.push(Font { name: name.into(), family, is_fixed, other });
+                }
+            }
             for _ in 0..self.random.below(4) {
                 let list = self.list();
                 self.document.lists.push(list);

@@ -13,8 +13,8 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, Rgb, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Bookmark, Border, Borders, Break, CharProps, Document, Field, FieldKind, Inline,
-    InlineKind, NoteId, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, Paragraph,
+    Bands, Block, Bookmark, Border, Borders, Break, CharProps, Document, Field, FieldKind, FontFamily,
+    Inline, InlineKind, NoteId, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, Paragraph,
     PictureKind, PlacedPicture, Position, Section, SectionStart, Sides, Style, StyleId, StyleKind, Symbol,
     VerticalAlign,
 };
@@ -340,11 +340,30 @@ impl Writer<'_> {
         if !self.fonts.is_empty() {
             self.out.open();
             self.out.word("fonttbl");
+            let known = self.document.known_fonts();
             for (i, (name, has_signs)) in std::mem::take(&mut self.fonts).into_iter().enumerate() {
+                let font = known.get(&name);
                 self.out.open();
                 self.out.number("f", i as i32);
-                self.out.word("fnil");
+                self.out.word(match font.family {
+                    FontFamily::Roman => "froman",
+                    FontFamily::Swiss => "fswiss",
+                    FontFamily::Modern => "fmodern",
+                    FontFamily::Script => "fscript",
+                    FontFamily::Decorative => "fdecor",
+                    _ => "fnil",
+                });
                 self.out.number("fcharset", if has_signs { 2 } else { 0 });
+                if let Some(is_fixed) = font.is_fixed {
+                    self.out.number("fprq", if is_fixed { 1 } else { 2 });
+                }
+                if let Some(other) = &font.other {
+                    self.out.open();
+                    self.out.star();
+                    self.out.word("falt");
+                    self.plain_text(other);
+                    self.out.close();
+                }
                 self.name(&name, What::Font);
                 self.out.close();
             }

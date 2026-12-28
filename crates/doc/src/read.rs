@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
 use docmeleon_packing::charset;
-use docmeleon_text::{Bookmark, Document, NoteKind, Section};
+use docmeleon_text::{Bookmark, Document, Font, NoteKind, Section};
 use docmeleon_word::Lost;
 use docmeleon_word::read::room::settle;
 
@@ -93,7 +93,8 @@ struct Reader<'r> {
 impl<'r> Reader<'r> {
     fn new(records: &'r Records<'r>, mut budget: Budget) -> Result<Reader<'r>, Error> {
         let fonts = Fonts::new(records);
-        let mut document = Document::default();
+        budget.memory(records.fonts.len() * size_of::<Font>())?;
+        let mut document = Document { fonts: fonts.known(records), ..Document::default() };
         let mut lost = Lost::new();
         let mut lists = Lists::read(records, &fonts, &mut lost, &mut budget)?;
         let sheet = Sheet::read(records, &fonts, &mut lists, &mut document, &mut lost, &mut budget)?;

@@ -21,6 +21,7 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 | A property in the form of Word 97 and in that of a later one | The one that comes last |
 | Superscript and subscript that is raised or lowered as well | Superscript or subscript. That is told |
 | A font whose letters are signs | The codes, at U+F000 and up, with the font |
+| What the file says of a font: with serifs, without, as on a typewriter, like handwriting, for titles; whether all letters are as wide; a font to take in its place | With the document, if its name does not say as much |
 | Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
 | Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text |
 | Fields | Fields, with the result that the file has; links too. Which field it is goes by its number, as French files have French words |
@@ -38,7 +39,7 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 Left out, and told: comments, drawings, objects without a picture of their own, frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of
 Chinese and Japanese pages stand on, and the text in the instruction of a field without an end.
 
-Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, macros, what the table of fonts says of a font (such as the one to take in its place), and the
+Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, macros, which letters a font has, and the
 width that a table would like to have.
 
 Tables stand out at the left by the room in their cells, as they do in Word. `Row::left` says where the side of the table is.

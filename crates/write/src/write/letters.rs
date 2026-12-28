@@ -109,7 +109,8 @@ impl<'a> Writer<'a> {
         let bytes = bytes.filter(|bytes| (1..64).contains(&bytes.len()));
         let number = match bytes {
             Some(bytes) if fonts.len() < 511 => {
-                fonts.push(Font { family: family(name), name: Cow::Owned(bytes) });
+                let family = self.known_fonts.get(name).family.to_windows() << 4;
+                fonts.push(Font { family, name: Cow::Owned(bytes) });
                 fonts.len() as u16 - 1
             }
             _ => {
@@ -198,23 +199,5 @@ fn code(c: char, set: u16) -> Code {
                 _ => Code::Unknown,
             },
         },
-    }
-}
-
-/// What sort of letters a font has, as Windows numbers them. It is for computers that do not have the font.
-fn family(name: &str) -> u8 {
-    let name = name.to_ascii_lowercase();
-    let has = |parts: &[&str]| parts.iter().any(|part| name.contains(part));
-    if has(&["courier", "mono", "console", "typewriter", "terminal", "fixed"]) {
-        0x30
-    } else if has(&["arial", "helv", "sans", "swiss", "verdana", "tahoma", "calibri", "geneva", "univers"]) {
-        0x20
-    } else if has(&["times", "tms", "roman", "serif", "georgia", "garamond", "bookman", "palatino", "schlbk"])
-    {
-        0x10
-    } else if has(&["script", "chancery"]) {
-        0x40
-    } else {
-        0
     }
 }

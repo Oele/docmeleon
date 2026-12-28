@@ -2,7 +2,7 @@
 
 mod build;
 
-use build::*;
+use build::{Font, *};
 use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, Unit, What};
 use docmeleon_text::*;
 use docmeleon_wordperfect::{File, Packet, Version, open, version};

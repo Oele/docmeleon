@@ -377,6 +377,7 @@ impl Writer<'_> {
     pub(super) fn fonts(&self) -> String {
         let mut out = Tags::default();
         out.start("office:font-face-decls").line();
+        let known = self.document.known_fonts();
         for font in &self.fonts {
             out.start("style:font-face").say("style:name", font);
             // Marks around it, as in a list of fonts with commas between them.
@@ -386,6 +387,13 @@ impl Writer<'_> {
                 "svg:font-family",
                 &if is_plain { font.to_string() } else { format!("{mark}{font}{mark}") },
             );
+            let known = known.get(font);
+            if let Some(family) = known.family.to_word() {
+                out.say("style:font-family-generic", family);
+            }
+            if let Some(is_fixed) = known.is_fixed {
+                out.say("style:font-pitch", if is_fixed { "fixed" } else { "variable" });
+            }
             if self.font_kinds.get(font).is_some_and(|has_signs| *has_signs) {
                 out.say("style:font-charset", "x-symbol");
             }

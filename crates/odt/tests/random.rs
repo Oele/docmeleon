@@ -11,7 +11,8 @@ use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 use tame::{letters, plain, tame};
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: false };
+const HAS: Has =
+    Has { nested_tables: true, notes: true, today: true, kerning_from: false, other_fonts: false };
 
 /// Things that mean something, where they do not belong.
 const PIECES: &[&[u8]] = &[

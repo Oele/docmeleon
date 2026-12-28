@@ -49,6 +49,8 @@ enum Dest {
     /// Nowhere, and neither what groups in it have.
     Skip,
     Fonts,
+    /// The name of a font that can take the place of another.
+    OtherFont,
     Colors,
     Styles,
     /// A style in the style sheet: what is not formatting is its name.
@@ -97,6 +99,7 @@ enum InfoText {
 enum End {
     Nothing,
     Font,
+    OtherFont,
     Style,
     DefaultChars,
     DefaultParas,
@@ -181,6 +184,8 @@ struct Reader {
     /// The font being defined, and its name so far.
     font: Option<i32>,
     name: String,
+    /// That of a font that can take its place.
+    other_name: String,
     /// The name of a place in the text, so far.
     bookmark: String,
     colors: Vec<Color>,
@@ -258,6 +263,7 @@ impl Reader {
             is_theme_font: false,
             font: None,
             name: String::new(),
+            other_name: String::new(),
             bookmark: String::new(),
             colors: Vec::new(),
             color: [None; 3],
@@ -357,6 +363,7 @@ impl Reader {
         match self.state.end {
             End::Nothing | End::ListNumber => {}
             End::Font => self.end_font(),
+            End::OtherFont => self.end_other_font(),
             End::Style => self.end_style(),
             End::DefaultChars => self.said_chars = self.state.chars.props.clone(),
             End::DefaultParas => self.said_paras = self.state.para.props(),
@@ -481,7 +488,7 @@ impl Reader {
         }
         let bytes = std::mem::take(&mut self.bytes);
         let number = match self.state.dest {
-            Dest::Fonts => self.font,
+            Dest::Fonts | Dest::OtherFont => self.font,
             Dest::Text | Dest::Math => self.state.chars.font.or(self.default_font),
             // Names are in the document's own set, whatever font is spoken of.
             _ => None,
@@ -523,6 +530,7 @@ impl Reader {
                     if c == ';' { self.end_font() } else { self.name.push(c) }
                 }
             }
+            Dest::OtherFont => self.other_name.push_str(text),
             Dest::Colors => {
                 for _ in text.matches(';') {
                     self.end_color()?;
@@ -746,6 +754,7 @@ impl Reader {
         }
         let (to, end) = match name {
             "fonttbl" => (Dest::Fonts, End::Font),
+            "falt" if dest == Dest::Fonts => (Dest::OtherFont, End::OtherFont),
             "colortbl" => (Dest::Colors, End::Nothing),
             "stylesheet" => (Dest::Styles, End::Nothing),
             "defchp" | "defpap" => {
@@ -1115,6 +1124,13 @@ impl Reader {
         self.document.sections = sections.collect();
         self.settle_numbers()?;
         self.keep_options();
+        for font in std::mem::take(&mut self.fonts).into_values() {
+            let font = docmeleon_text::Font { name: font.name, ..font.known };
+            if font.says_more() && !font.name.is_empty() {
+                self.budget.memory(size_of::<docmeleon_text::Font>())?;
+                self.document.fonts.push(font);
+            }
+        }
         room::settle(&mut self.document, &mut self.budget, &mut |own, now| {
             let mut spacing = Kept::default();
             for (word, room) in ["sbauto", "saauto"].into_iter().zip(now) {

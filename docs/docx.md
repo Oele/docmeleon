@@ -19,6 +19,7 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | Fonts of the theme | Their names |
 | Superscript and subscript that is raised or lowered as well | Superscript or subscript. That is told |
 | A font whose letters are signs | The codes, at U+F000 and up, with the font |
+| What the file says of a font: with serifs, without, as on a typewriter, like handwriting, for titles; whether all letters are as wide; a font to take in its place | With the document, if its name does not say as much |
 | Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
 | Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text. A cell that is wider stays so; cells that are one down the page are joined |
 | Fields | Fields, with the result that the file has; links too |
@@ -34,7 +35,7 @@ the standard are read, the strict one and the transitional one that Word saves. 
 
 Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
 
-Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and what the table of fonts says of a font.
+Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and which letters a font has.
 
 **Automatic room** is what a browser would leave, says the standard. In LibreOffice that is 14 points above and below; none above the first paragraph of a text, a cell or a note, none below the last one of a cell or a note, and none between
 two items of the same list. In a file with the switch `doNotUseHTMLParagraphAutoSpacing` it is 5 points above and 10 below by the standard, and only items of a list have nothing between them; there LibreOffice takes the numbers that stand

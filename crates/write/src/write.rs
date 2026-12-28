@@ -15,8 +15,8 @@ use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as
 use docmeleon_packing::{charset, windows_font};
 use docmeleon_text::{
     Alignment as Along, Bands, Block, Break, Capitals, Cell, CharProps, Document, Field, FieldKind, Inline,
-    InlineKind, LineSpacing, NoteId, NoteKind, Page, ParaProps, Paragraph, PlacedPicture, Position, Row,
-    Section, SectionStart, Sides, Strike, StyleId, TabKind, TabLeader, Table, Underline,
+    InlineKind, KnownFonts, LineSpacing, NoteId, NoteKind, Page, ParaProps, Paragraph, PlacedPicture,
+    Position, Row, Section, SectionStart, Sides, Strike, StyleId, TabKind, TabLeader, Table, Underline,
 };
 
 use crate::file::{Alignment, Band, File, Font, Look, Paper, Parts, Ruler, Stop};
@@ -53,6 +53,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         in_cell: false,
         new_page: false,
         has_body: false,
+        known_fonts: document.known_fonts(),
         font_numbers: HashMap::new(),
         out: Parts::default(),
     };
@@ -101,6 +102,7 @@ struct Writer<'a> {
     new_page: bool,
     /// Something of the text itself is written.
     has_body: bool,
+    known_fonts: KnownFonts<'a>,
     font_numbers: HashMap<String, u16>,
     out: Parts<'static>,
 }

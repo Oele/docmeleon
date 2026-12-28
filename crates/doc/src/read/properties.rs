@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
 use docmeleon_packing::language;
-use docmeleon_text::{Alignment, Border, Capitals, LineSpacing, Lines, Position, Strike, TabStop};
+use docmeleon_text::{
+    Alignment, Border, Capitals, Font, FontFamily, LineSpacing, Lines, Position, Strike, TabStop,
+};
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::mixed;
 use docmeleon_word::read::paras::{Paras, Side};
@@ -31,6 +33,19 @@ impl Fonts {
             fonts.signs.push(font.charset == 2 || has_signs(&font.name));
         }
         fonts
+    }
+
+    /// What is known of them.
+    pub(super) fn known(&self, records: &Records) -> Vec<Font> {
+        let known = self.names.iter().zip(&records.fonts).filter_map(|(name, font)| {
+            Some(Font {
+                name: name.clone()?,
+                family: FontFamily::from_windows(font.family),
+                is_fixed: [None, Some(true), Some(false), None][usize::from(font.pitch & 3)],
+                other: Some(&font.other[..]).filter(|other| !other.is_empty()).map(Arc::from),
+            })
+        });
+        known.filter(Font::says_more).collect()
     }
 
     pub(super) fn name(&self, number: u16) -> Option<Arc<str>> {

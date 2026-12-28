@@ -20,10 +20,12 @@ and drawings, which have the same packing, are no text documents and are refused
 | Automatic styles | Nothing by themselves: what they say goes to the text that has them |
 | `text:p`, `text:h` | Paragraphs. The level of a heading is the paragraph's own if its style has another |
 | An empty paragraph with an empty `text:span` | The mark at its end looks like the span, for the empty line is as high as that |
+| `style:font-family-generic`, `style:font-pitch` | What is known of a font, with the document, if its name does not say as much |
 | Percents for sizes and margins | Worked out from the style below |
 | Page breaks, master pages and page layouts | Sections, with paper, margins, columns, headers and footers, the first number and the kind of numbers |
 | A master page that is followed by another | A first page that differs, and another section where the text says that this page ends and the next ones have other margins; two that follow each other in turn are right and left pages |
 | Text, headings and lists without a style, or with one that is not there | The style "Standard"; the one for headings of that level; bullets, 18 points further in for each level. The standard leaves these to the program, and so they are in LibreOffice |
+| An automatic style that is based on nothing, or on a style that is not there | Text with it is in the style "Standard", also if it is a heading. LibreOffice does that; the standard has it on nothing |
 | `style:rel-width`, `table:align="margins"`, columns without a width | Widths, worked out from the page, or from the cell that the table is in |
 | Lists that count all their levels in one row | The numbers, each said by its item; told, for the list itself does not go on so |
 | `text:section` with columns | A section that goes on on the same page |

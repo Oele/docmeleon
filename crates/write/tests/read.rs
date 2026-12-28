@@ -3,7 +3,7 @@
 use docmeleon_core::{Error, How, Length, Limits, Losses, What};
 use docmeleon_text::*;
 use docmeleon_write::{
-    Alignment as Along, Band, File, Font, Look, Paper, Parts, Ruler, Stop, is_write, read,
+    Alignment as Along, Band, File, Font, Look, Paper, Parts, Ruler, Stop, is_write, read, write,
 };
 
 fn twips(n: i64) -> Length {
@@ -229,6 +229,22 @@ fn fonts_of_signs_and_of_other_countries() {
         body(&document)[0].inlines[2].props.font.as_deref().or(document.default_chars.font.as_deref()),
         Some("明朝")
     );
+}
+
+#[test]
+fn what_is_known_of_fonts() {
+    let mut parts = parts(b"abc");
+    let named = |family, name: &'static [u8]| Font { family, name: name.into() };
+    parts.fonts = vec![named(0x20, b"Arial"), named(0x40, b"Mine"), named(0, b"Its")];
+    parts.looks = (0..3).map(|font| (usize::from(font) + 1, Look { font, ..Look::default() })).collect();
+    let document = open_well(&parts);
+    let known: Vec<_> = document.fonts.iter().map(|font| (&*font.name, font.family, font.is_fixed)).collect();
+    assert_eq!(known, [("Mine", FontFamily::Script, None)]);
+    let written = write(&document, &Limits::default()).unwrap().0;
+    let written = written.parts(&Limits::default()).unwrap();
+    let kinds =
+        |parts: &Parts| parts.fonts.iter().map(|font| (font.family, font.name.to_vec())).collect::<Vec<_>>();
+    assert_eq!(kinds(&written), kinds(&parts));
 }
 
 /// A picture as Write has it: its first word, the words with its sizes, and its bytes.

@@ -205,7 +205,7 @@ impl Writer<'_> {
             tables.push((table::OVERRIDES, lists));
         }
         tables.push((table::STYLES, self.styles.table(0)));
-        tables.push((table::FONTS, self.fonts.table()));
+        tables.push((table::FONTS, self.fonts.table(self.document)));
         tables.push((table::SETTINGS, self.settings()));
         // All of the text is one piece.
         let mut pieces = vec![2];

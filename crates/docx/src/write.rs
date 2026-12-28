@@ -165,6 +165,8 @@ impl Relations {
 struct Fonts {
     letters: HashSet<Arc<str>>,
     signs: BTreeSet<Arc<str>>,
+    /// All that text has.
+    used: HashSet<Arc<str>>,
     /// The font for letters whose own one has signs in their place.
     usual: Option<Arc<str>>,
 }
@@ -180,31 +182,56 @@ impl Fonts {
         if text.contains(is_sign) {
             self.signs.insert(font.clone());
         }
-        if !text.contains(is_letter) {
-            return font.clone();
-        }
-        if has_signs(font) {
+        let has_letters = text.contains(is_letter);
+        if has_letters && has_signs(font) {
             lost.push((What::Font, How::Replaced));
             return self.usual.clone().unwrap_or_else(|| USUAL_FONT.into());
         }
-        if !self.letters.contains(font) {
+        if !self.used.contains(font) {
+            self.used.insert(font.clone());
+        }
+        if has_letters && !self.letters.contains(font) {
             self.letters.insert(font.clone());
         }
         font.clone()
     }
 
-    /// The part that says which fonts have signs only.
-    fn part(&self) -> Option<String> {
-        let mut signs = self.signs.iter().filter(|font| !self.letters.contains(*font)).peekable();
-        signs.peek()?;
+    /// The part that says what the fonts are like, and which have signs only.
+    fn part(&self, document: &Document) -> Option<String> {
+        let of_styles = document.styles.iter().map(|style| &style.chars);
+        let of_lists = document.lists.iter().flat_map(|list| &list.levels).map(|level| &level.chars);
+        let said = of_styles.chain(of_lists).chain([&document.default_chars]);
+        let mut names: BTreeSet<&Arc<str>> = said.filter_map(|chars| chars.font.as_ref()).collect();
+        names.extend(self.signs.iter().chain(&self.used).chain(document.fonts.iter().map(|font| &font.name)));
+        let known = document.known_fonts();
         let mut out = format!("{HEAD}<w:fonts {MAIN}>");
-        for font in signs {
+        let start = out.len();
+        for name in names {
+            let font = known.get(name);
+            let is_signs = self.signs.contains(name) && !self.letters.contains(name);
+            if !is_signs && !font.is_known() {
+                continue;
+            }
             out.push_str("<w:font");
-            attribute(&mut out, "w:name", font);
-            out.push_str("><w:charset w:val=\"02\"/></w:font>");
+            attribute(&mut out, "w:name", name);
+            out.push('>');
+            if let Some(other) = &font.other {
+                out.push_str("<w:altName");
+                attribute(&mut out, "w:val", other);
+                out.push_str("/>");
+            }
+            if is_signs {
+                out.push_str("<w:charset w:val=\"02\"/>");
+            }
+            if let Some(family) = font.family.to_word() {
+                put!(out, "<w:family w:val=\"{family}\"/>");
+            }
+            if let Some(is_fixed) = font.is_fixed {
+                put!(out, "<w:pitch w:val=\"{}\"/>", if is_fixed { "fixed" } else { "variable" });
+            }
+            out.push_str("</w:font>");
         }
-        out.push_str("</w:fonts>");
-        Some(out)
+        (out.len() > start).then(|| out + "</w:fonts>")
     }
 }
 
@@ -271,7 +298,7 @@ impl<'a> Writer<'a> {
         let mut texts = vec![("styles", self.styles.part(document, &mut self.lost)), ("settings", settings)];
         let numbers = lists::part(&self.numbers, &self.styles, document, &mut self.fonts, &mut self.lost);
         texts.extend(numbers.map(|text| ("numbering", text)));
-        texts.extend(self.fonts.part().map(|text| ("fontTable", text)));
+        texts.extend(self.fonts.part(document).map(|text| ("fontTable", text)));
         self.tell_all();
         let mut parts = std::mem::take(&mut self.parts);
         parts.extend(

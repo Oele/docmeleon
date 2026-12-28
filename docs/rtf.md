@@ -14,6 +14,7 @@ are no reason to refuse a file: the reader closes what is open at the end, and s
 |---|---|
 | `\ansi`, `\mac`, `\pc`, `\pca`, `\ansicpg`, `\fcharset`, `\cpg`, `\u`, `\upr` | Unicode. The font's character set goes before the document's |
 | A font with `\fcharset2` | The codes, at U+F000 and up, with the font |
+| `\froman`, `\fswiss`, `\fmodern`, `\fscript`, `\fdecor`, `\fprq`, `\falt` | What is known of a font, with the document, if its name does not say as much |
 | `\stylesheet` | Styles for paragraphs and characters, each with only what differs from the one it is based on |
 | `\deff`, `\deflang`, `\defchp`, `\defpap` | The document's defaults |
 | `\trowd` … `\row`, `\nestcell` … | Tables, in each other too. Cells that are one with the cell at their left (`\clmrg`) become one cell |

@@ -10,7 +10,7 @@ use docmeleon_docx::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true, other_fonts: true };
 
 fn plain() -> (CharProps, ParaProps) {
     let zero = Some(Length::ZERO);

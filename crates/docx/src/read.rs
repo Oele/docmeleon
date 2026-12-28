@@ -64,8 +64,10 @@ struct Reader<'p> {
 
 impl<'p> Reader<'p> {
     fn new(package: &'p Package<'p>, mut budget: Budget) -> Result<Reader<'p>, Error> {
-        let mut names = Names::new(package);
-        let mut document = Document::default();
+        // What it says of a font takes some fifty bytes there.
+        budget.memory(2 * package.fonts.len())?;
+        let (mut names, fonts) = Names::new(package);
+        let mut document = Document { fonts, ..Document::default() };
         let mut lost = Lost::new();
         let mut lists = Lists::read(&package.numbering.text, &mut names, &mut lost, &mut budget)?;
         let sheet =

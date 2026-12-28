@@ -127,12 +127,23 @@ fn columns_that_are_not_as_wide() {
     assert!(!losses.is_empty() && !String::from_utf8(bytes).unwrap().contains(r"\colno"));
 }
 
+#[test]
+fn what_is_known_of_fonts() {
+    let fonts = r"{\fonttbl{\f0\froman\fprq2 Times;}{\f1\fscript\fcharset0\fprq1{\*\panose 0}{\*\falt Courier New;}Mine;}{\f2\fnil Its;}}";
+    let text = format!(r"{{\rtf1\deff0{fonts} a\f1 b\f2 c}}");
+    let mine = r"{\f2\fscript\fcharset0\fprq1{\*\falt Courier New}Mine;}";
+    has(&text, &[r"{\f0\froman\fcharset0\fprq2 Times;}", mine, r"{\f1\fnil\fcharset0 Its;}"], &[]);
+    let other = Some("Courier New".into());
+    let mine = Font { name: "Mine".into(), family: FontFamily::Script, is_fixed: Some(true), other };
+    assert_eq!(read(&text).fonts, [mine]);
+}
+
 /// The font of spaces that are wider is that of letters of East Asia.
 #[test]
 fn the_default_font_for_east_asia() {
     let fonts = r"{\fonttbl{\f0 Times;}{\f1 Arial;}{\f2 Times;}}";
     has(&format!(r"{{\rtf1\deff0\stshfdbch2{fonts}a  b}}"), &[r"\deff0\stshfdbch0"], &[r"\dntblnsbdb"]);
-    let other = [r"\deff0\stshfdbch1", r"{\f1\fnil\fcharset0 Arial;}"];
+    let other = [r"\deff0\stshfdbch1", r"{\f1\fswiss\fcharset0\fprq2 Arial;}"];
     has(&format!(r"{{\rtf1\deff0\stshfdbch1{fonts}a  b}}"), &other, &[r"\dntblnsbdb"]);
     let theme = r"{\rtf1\deff0\stshfdbch5{\fonttbl{\f0 Times;}{\fdbminor\f5 Arial;}}a  b}";
     has(theme, &[], &[r"\stshfdbch", r"\dntblnsbdb"]);

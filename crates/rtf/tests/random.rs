@@ -8,7 +8,7 @@ use docmeleon_rtf::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true, other_fonts: true };
 
 /// A random document with only what RTF has.
 fn random(seed: u64) -> Document {

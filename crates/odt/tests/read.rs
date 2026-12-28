@@ -107,6 +107,32 @@ fn table(document: &Document) -> &Table {
     blocks.find_map(|block| if let Block::Table(table) = block { Some(table) } else { None }).unwrap()
 }
 
+/// LibreOffice puts these on the usual style, though the standard puts them on nothing.
+#[test]
+fn automatic_styles_on_nothing() {
+    let common = r#"<style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:style>"#;
+    let automatic = r#"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>
+<style:style style:name="P2" style:family="paragraph" style:parent-style-name="Missing"/>"#;
+    let text = r#"<text:p text:style-name="P1">a</text:p><text:h text:style-name="P1">b</text:h><text:p text:style-name="P2">c</text:p>"#;
+    let document = read(&styles(common, automatic), text);
+    let all = paragraphs(&document);
+    assert_eq!(all.iter().map(|p| p.style).collect::<Vec<_>>(), [Some(StyleId(0)); 3]);
+    assert_eq!(all[0].props.alignment, Some(Alignment::Center));
+}
+
+#[test]
+fn what_is_known_of_fonts() {
+    let face = r#"<office:font-face-decls><style:font-face style:name="F" svg:font-family="Mine" style:font-family-generic="script"
+ style:font-pitch="fixed"/><style:font-face style:name="G" svg:font-family="Arial" style:font-family-generic="swiss"
+ style:font-pitch="variable"/></office:font-face-decls>"#;
+    let looks = r#"<style:style style:name="T1" style:family="text"><style:text-properties style:font-name="F"/></style:style>"#;
+    let text = r#"<text:p><text:span text:style-name="T1">a</text:span></text:p>"#;
+    let document = read(&format!("{face}{}", styles("", looks)), text);
+    let mine = Font { name: "Mine".into(), family: FontFamily::Script, is_fixed: Some(true), other: None };
+    // The name of the other says as much.
+    assert_eq!(document.fonts, [mine]);
+}
+
 #[test]
 fn text_and_paragraphs() {
     for (xml, expected) in [

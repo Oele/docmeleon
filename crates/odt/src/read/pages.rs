@@ -581,7 +581,7 @@ impl<'a> Reader<'a> {
             self.turn(out, Turn::default())?;
         }
         if out.is_empty() && self.pages.made.len() == 1 {
-            out.push(Block::Paragraph(Paragraph::default()));
+            out.push(Block::Paragraph(self.sheet.empty_paragraph()));
         }
         self.end_section(out);
         let made = std::mem::take(&mut self.pages.made);

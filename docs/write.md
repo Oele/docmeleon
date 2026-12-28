@@ -22,6 +22,7 @@ Word for DOS has files with the same start and other contents. They say 0 where 
 | Bold, italic, underline | The same |
 | Raised and lowered letters | Raised by as many half points as the file says. They have the smaller size already |
 | Fonts with "Cyr", "CE", "Greek", "Tur" or "Baltic" in their names, and those of the Far East | Text in the character set of that country |
+| What sort of letters a font has | With the document, if its name does not say as much |
 | Text in Symbol, Wingdings and the like | The codes, at U+F000 and up, with the font |
 | Code 31 | A place where a word may be parted |
 | Code 11 | A new line in the same paragraph. Write has none, but Word leaves its own in files that it makes |

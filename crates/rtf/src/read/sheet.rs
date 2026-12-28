@@ -27,6 +27,8 @@ pub(super) struct Font {
     pub(super) has_signs: bool,
     /// It is the one of the document's theme for some letters.
     pub(super) is_of_theme: bool,
+    /// What else is known of it.
+    pub(super) known: docmeleon_text::Font,
 }
 
 /// A style as the file has it.
@@ -147,6 +149,13 @@ impl Reader {
         match name {
             "fcharset" if number == 2 => font.has_signs = true,
             "fcharset" => font.page = font.page.or(page_of_charset(number)),
+            "froman" | "fswiss" | "fmodern" | "fscript" | "fdecor" => {
+                let word = if name == "fdecor" { "decorative" } else { &name[1..] };
+                font.known.family = docmeleon_text::FontFamily::from_word(word);
+            }
+            "fprq" => {
+                font.known.is_fixed = [None, Some(true), Some(false)].get(number as usize).copied().flatten()
+            }
             "cpg" => font.page = u16::try_from(number).ok().filter(|&page| charset::is_known(page)),
             _ => {}
         }
@@ -159,6 +168,15 @@ impl Reader {
             font.name = Arc::from(name);
             // Old programs do not say that these have signs.
             font.has_signs |= font.page.is_none() && has_signs(name);
+        }
+    }
+
+    /// The end of the name of a font that can take the place of the one that is spoken of.
+    pub(super) fn end_other_font(&mut self) {
+        let other = std::mem::take(&mut self.other_name);
+        let other = other.trim_matches(|c: char| c == ';' || c.is_whitespace());
+        if let Some(font) = self.font.and_then(|n| self.fonts.get_mut(&n)).filter(|_| !other.is_empty()) {
+            font.known.other = Some(Arc::from(other));
         }
     }
 

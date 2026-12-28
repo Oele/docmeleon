@@ -61,6 +61,27 @@ fn letters_in_a_font_of_signs() {
     assert!(fonts.contains("<w:font w:name=\"Mine\"><w:charset w:val=\"02\"/></w:font>"), "{fonts}");
 }
 
+/// Where a font is not there, LibreOffice takes one with or without serifs by what the file says of it.
+#[test]
+fn what_is_known_of_fonts() {
+    let font = |font: &str| CharProps { font: Some(font.into()), ..CharProps::default() };
+    let inline = |name: &str| Inline { props: font(name), ..Inline::text("a") };
+    let mut document = with(vec![paragraph(vec![inline("Mine"), inline("Calibri"), inline("Its")])]);
+    let other = Some("Courier New".into());
+    document.fonts =
+        vec![Font { name: "Mine".into(), family: FontFamily::Script, is_fixed: Some(true), other }];
+    let fonts = part(&document, "word/fontTable.xml").0;
+    let (_, fonts) = fonts.split_once("<w:font ").unwrap();
+    assert_eq!(
+        fonts,
+        "w:name=\"Calibri\"><w:family w:val=\"swiss\"/><w:pitch w:val=\"variable\"/></w:font>\
+        <w:font w:name=\"Mine\"><w:altName w:val=\"Courier New\"/><w:family w:val=\"script\"/>\
+        <w:pitch w:val=\"fixed\"/></w:font></w:fonts>"
+    );
+    let (bytes, _) = save(&document, &Limits::default()).unwrap();
+    assert_eq!(open(&bytes, &Limits::default()).unwrap().0.fonts, document.fonts);
+}
+
 #[test]
 fn text_without_a_style() {
     let mut document =

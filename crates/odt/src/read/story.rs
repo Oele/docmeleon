@@ -256,7 +256,7 @@ impl<'a> Reader<'a> {
                 let looks = self.looks(&Resolved::default());
                 let mut line = Line::new();
                 self.drawing(xml, element, &mut line, &looks, flow)?;
-                self.end_line(line, Paragraph::default(), out)?;
+                self.end_line(line, self.sheet.empty_paragraph(), out)?;
             }
             (Of::Text | Of::Office | Of::Table | Of::Style | Of::LibreOffice | Of::Other, _) => {
                 self.lose(What::Unknown, How::Dropped);
@@ -783,7 +783,7 @@ impl<'a> Reader<'a> {
             }
         }
         if blocks.is_empty() {
-            blocks.push(Block::Paragraph(Paragraph::default()));
+            blocks.push(Block::Paragraph(self.sheet.empty_paragraph()));
         }
         // The number is before the text without a word.
         if let Some(Block::Paragraph(first)) = blocks.first_mut() {

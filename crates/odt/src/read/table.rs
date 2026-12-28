@@ -365,7 +365,7 @@ impl<'a> Reader<'a> {
             }
             let rows = whole("number-rows-spanned");
             if blocks.is_empty() {
-                blocks.push(Block::Paragraph(Paragraph::default()));
+                blocks.push(Block::Paragraph(self.sheet.empty_paragraph()));
             }
             let times = whole("number-columns-repeated").min(MOST_COLUMNS);
             for _ in 0..times {

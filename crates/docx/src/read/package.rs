@@ -1,10 +1,12 @@
 //! The parts that a .docx consists of, and what belongs to what (ECMA-376 part 2, and part 1, 11).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error};
 use docmeleon_packing::xml::decode;
 use docmeleon_packing::zip::{Zip, plain_name};
+use docmeleon_text::{Font, FontFamily};
 
 use crate::names::{Event, Of, Xml};
 
@@ -140,21 +142,37 @@ impl<'d> Package<'d> {
         Ok(self.zip.part(name, budget)?.map(|part| (part.data.into_owned(), part.is_whole)))
     }
 
-    /// Which fonts have signs in the place of letters, and which do not.
-    pub(crate) fn sign_fonts(&self) -> HashMap<String, bool> {
-        let mut signs = HashMap::new();
+    /// What the file says of fonts, and which have signs in the place of letters, and which do not.
+    pub(crate) fn fonts(&self) -> (Vec<Font>, HashMap<String, bool>) {
+        let (mut fonts, mut signs) = (Vec::new(), HashMap::new());
         let mut xml = Xml::new(&self.fonts);
         while let Some(event) = xml.next() {
             let Event::Start(e) = event else { continue };
             if e.is(Of::Word, "font") {
                 let node = xml.node(e);
-                let charset = node.child("charset").and_then(|n| n.get("val"));
-                if let (Some(name), Some(charset)) = (node.get("name"), charset) {
-                    signs.insert(name.trim().to_owned(), matches!(charset.trim(), "2" | "02"));
+                let val = |name: &str| node.child(name).and_then(|n| n.get("val")).map(str::trim);
+                let Some(name) = node.get("name").map(str::trim).filter(|name| !name.is_empty()) else {
+                    continue;
+                };
+                if let Some(charset) = val("charset") {
+                    signs.insert(name.to_owned(), matches!(charset, "2" | "02"));
+                }
+                let font = Font {
+                    name: name.into(),
+                    family: val("family").map(FontFamily::from_word).unwrap_or_default(),
+                    is_fixed: match val("pitch") {
+                        Some("fixed") => Some(true),
+                        Some("variable") => Some(false),
+                        _ => None,
+                    },
+                    other: val("altName").filter(|other| !other.is_empty()).map(Arc::from),
+                };
+                if font.says_more() {
+                    fonts.push(font);
                 }
             }
         }
-        signs
+        (fonts, signs)
     }
 
     /// The fonts for headings and for text in the file's theme, each for the letters of the West, of East Asia and of

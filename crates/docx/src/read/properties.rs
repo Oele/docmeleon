@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
 use docmeleon_text::{
-    Alignment, Border, BorderKind, Capitals, LineSpacing, Lines, Position, Strike, TabKind, TabLeader,
+    Alignment, Border, BorderKind, Capitals, Font, LineSpacing, Lines, Position, Strike, TabKind, TabLeader,
     TabStop, Underline,
 };
 use docmeleon_word::Lost;
@@ -31,9 +31,11 @@ pub(super) struct Names {
 }
 
 impl Names {
-    pub(super) fn new(package: &Package) -> Names {
+    /// The names, and what the file says of the fonts that have them.
+    pub(super) fn new(package: &Package) -> (Names, Vec<Font>) {
         let theme = package.theme_fonts().map(|fonts| fonts.map(|name| name.map(Arc::from)));
-        Names { theme, fonts: HashMap::new(), signs: package.sign_fonts() }
+        let (known, signs) = package.fonts();
+        (Names { theme, fonts: HashMap::new(), signs }, known)
     }
 
     /// Whether the letters of a font are signs. Text in it says them by the codes that letters have elsewhere.

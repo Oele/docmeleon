@@ -79,6 +79,39 @@ fn letters_in_a_font_of_signs() {
 }
 
 #[test]
+fn what_is_known_of_fonts() {
+    let inline = |font: &str| Inline {
+        props: CharProps { font: Some(font.into()), ..CharProps::default() },
+        ..Inline::text("a")
+    };
+    let long = "x".repeat(60);
+    let mut document = with(vec![paragraph(vec![inline("Mine"), inline("Calibri"), inline(&long)])]);
+    let font = |name: &str, other: &str| Font {
+        name: name.into(),
+        family: FontFamily::Script,
+        is_fixed: Some(true),
+        other: Some(other.into()),
+    };
+    document.fonts = vec![font("Mine", "Courier New"), font(&long, &long)];
+    let (bytes, losses) = bytes(&document);
+    assert!(losses.is_empty());
+    let limits = Limits::default();
+    let file = File::parse(&bytes, &limits).unwrap();
+    let fonts = file.records(&limits).unwrap().fonts;
+    let fonts: Vec<_> =
+        fonts.iter().map(|font| (&font.name[..], font.family, font.pitch, &font.other[..])).collect();
+    // A record has 255 bytes at most, so that the second long name is shorter.
+    let all = [
+        ("Times New Roman", 1, 2, ""),
+        ("Mine", 4, 1, "Courier New"),
+        ("Calibri", 2, 2, ""),
+        (&long, 4, 1, &long[..46]),
+    ];
+    assert_eq!(fonts, all);
+    assert_eq!(again(&document).fonts[0], document.fonts[0]);
+}
+
+#[test]
 fn text_without_a_style() {
     let mut document =
         with(vec![paragraph(vec![Inline::text("none")]), paragraph(vec![Inline::text("some")])]);

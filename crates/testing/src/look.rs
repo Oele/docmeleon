@@ -1,6 +1,9 @@
 //! What a document comes to, whichever way it says it.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::sync::Arc;
 
 use docmeleon_text::*;
 
@@ -9,13 +12,16 @@ struct Looker<'a> {
     plain_chars: &'a CharProps,
     plain_paras: &'a ParaProps,
     lines: Vec<String>,
+    /// The fonts that letters have.
+    fonts: RefCell<BTreeSet<Arc<str>>>,
 }
 
 /// The document as lines, one for each paragraph, row and section, with everything that holds there. Two documents that
 /// come to the same have the same lines, whether a style says a thing or the text does. `plain_chars` and `plain_paras`
 /// are what a format means where nothing is said.
 pub fn look(document: &Document, plain_chars: &CharProps, plain_paras: &ParaProps) -> Vec<String> {
-    let mut looker = Looker { document, plain_chars, plain_paras, lines: Vec::new() };
+    let mut looker =
+        Looker { document, plain_chars, plain_paras, lines: Vec::new(), fonts: RefCell::default() };
     let Document { info, default_tab, even_pages_differ, mirrored_margins, shared_room, .. } = document;
     looker
         .lines
@@ -54,6 +60,10 @@ pub fn look(document: &Document, plain_chars: &CharProps, plain_paras: &ParaProp
         looker.lines.push("text".to_owned());
         looker.blocks(blocks);
     }
+    // What is said of the fonts that letters have, where it is not what their names tell.
+    let known = document.known_fonts();
+    let fonts = looker.fonts.take().into_iter().map(|name| known.get(&name)).filter(Font::says_more);
+    looker.lines.extend(fonts.map(|font| format!("{font:?}")));
     looker.lines
 }
 
@@ -119,6 +129,9 @@ impl Looker<'_> {
             let chars = self.document.chars_at(&inline.props, inline.style, style).over(self.plain_chars);
             let looks = format!("{:?} {chars:?}", inline.style);
             if let InlineKind::Text(text) = &inline.kind {
+                if !text.is_empty() {
+                    self.fonts.borrow_mut().extend(chars.font);
+                }
                 // Pieces of text that look the same are one.
                 if looks != last {
                     write!(line, "\n    {looks}: ").unwrap();

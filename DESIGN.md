@@ -47,6 +47,8 @@ Table      rows of cells; a cell has blocks
   to work them out.
 - **Text is only text.** It is Unicode, without control characters or private codes that mean something here. Whatever is not a
   letter is an inline of its own. Where only a font knows what a code shows, the code stays, at U+F000 and up, with that font.
+- **Fonts** go by their names. What a file says of one beyond that (serifs or not, letters of one width, a font to take in its place) is with the document, for programs that do not have the font. `known_fonts` adds what the
+  name of a font tells by itself, so that a file from an old program says it too. A format without a place for it leaves it out without a word: with the font at hand it changes nothing.
 - **Notes and pictures** are kept in lists of the document and named by number. A picture keeps its original bytes.
 - **An item of a list** has its number or sign as it shows, and beside it which list and level it is of. A format without lists writes what it shows as text; one with
   lists writes the list, and its program counts. Every format counts in ways of its own, so the reader counts as its program does, and where the

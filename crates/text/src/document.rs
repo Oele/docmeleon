@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, Length};
 
-use crate::{Alignment, CharProps, Label, List, NumberKind, ParaProps, Style, StyleId};
+use crate::{Alignment, CharProps, Font, Label, List, NumberKind, ParaProps, Style, StyleId};
 
 /// A text document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct Document {
     /// How far tab stops are apart after a paragraph's own ones. None is only for a document that was not read from a file: then it is
     /// as each program likes.
     pub default_tab: Option<Length>,
+    /// What it says of fonts beyond what their names tell. Not every font that it names is here; see [`Document::known_fonts`].
+    pub fonts: Vec<Font>,
     /// Its styles; a [`StyleId`] is a place in it.
     pub styles: Vec<Style>,
     /// Its lists; a [`ListId`](crate::ListId) is a place in it.
