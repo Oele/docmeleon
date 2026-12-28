@@ -24,7 +24,7 @@ use list::Lists;
 pub(crate) use list::is_same_label;
 pub(crate) use picture::DESCRIPTION;
 use picture::PictureBuild;
-use properties::{Chars, Edge, Fonts, Para, SectionProps};
+use properties::{Chars, Edge, Fonts, OldNumber, Para, SectionProps};
 use sheet::{Entry, Flat, Font};
 use story::{Frame, Story};
 
@@ -71,6 +71,9 @@ enum Dest {
     Lists,
     Level,
     LevelText,
+    /// What stands before a paragraph, as files without lists say it, and the text of that.
+    OldNumber,
+    OldText,
     /// A field, of which the groups count.
     Field,
     Instruction,
@@ -124,6 +127,7 @@ enum End {
     /// a fault in both.
     Label,
     ListNumber,
+    OldNumber,
 }
 
 /// The pages a header or footer is for.
@@ -188,6 +192,8 @@ struct Reader {
     other_name: String,
     /// The name of a place in the text, so far.
     bookmark: String,
+    /// What is said of a number of a file without lists, so far.
+    old_number: OldNumber,
     colors: Vec<Color>,
     color: [Option<u8>; 3],
     entries: Vec<Entry>,
@@ -265,6 +271,7 @@ impl Reader {
             name: String::new(),
             other_name: String::new(),
             bookmark: String::new(),
+            old_number: OldNumber::default(),
             colors: Vec::new(),
             color: [None; 3],
             entries: Vec::new(),
@@ -412,6 +419,11 @@ impl Reader {
                 self.settle_reference()?;
                 self.story().end_label();
             }
+            End::OldNumber => {
+                if let Some(around) = self.stack.last_mut() {
+                    around.para.number = Some(std::mem::take(&mut self.old_number).into());
+                }
+            }
             End::Bookmark { is_end } => self.end_bookmark(is_end)?,
         }
         match self.stack.pop() {
@@ -489,7 +501,7 @@ impl Reader {
         let bytes = std::mem::take(&mut self.bytes);
         let number = match self.state.dest {
             Dest::Fonts | Dest::OtherFont => self.font,
-            Dest::Text | Dest::Math => self.state.chars.font.or(self.default_font),
+            Dest::Text | Dest::Math | Dest::OldText => self.state.chars.font.or(self.default_font),
             // Names are in the document's own set, whatever font is spoken of.
             _ => None,
         };
@@ -500,7 +512,7 @@ impl Reader {
             b => char::from(b),
         };
         let signs = || bytes.iter().map(sign).collect::<String>();
-        if self.state.dest == Dest::Text && font.is_some_and(|font| font.has_signs) {
+        if matches!(self.state.dest, Dest::Text | Dest::OldText) && font.is_some_and(|font| font.has_signs) {
             return self.put(&signs());
         }
         let page = font.and_then(|font| font.page).unwrap_or(self.page);
@@ -549,6 +561,10 @@ impl Reader {
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
             Dest::Generator => self.generator.push_str(text),
+            Dest::OldText => {
+                self.old_number.font = self.state.chars.font;
+                self.old_number.text.extend(text.chars().filter(|c| !c.is_control()));
+            }
             Dest::LevelText => self.lists.put_text(text, text),
             Dest::Bookmark => self.bookmark.extend(text.chars().filter(|c| !c.is_control())),
             Dest::PropName | Dest::PropValue => {
@@ -682,7 +698,13 @@ impl Reader {
         let dest = self.state.dest;
         let has_text = matches!(
             dest,
-            Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction | Dest::Math | Dest::Level
+            Dest::Text
+                | Dest::Style
+                | Dest::Defaults
+                | Dest::Instruction
+                | Dest::Math
+                | Dest::Level
+                | Dest::OldText
         );
         match dest {
             Dest::Fonts => self.font_word(name, n),
@@ -692,6 +714,7 @@ impl Reader {
             }
             Dest::Style if self.style_word(name, n, starred) => return Ok(()),
             Dest::Lists | Dest::Level => self.list_word(name, n, dest == Dest::Level),
+            Dest::OldNumber => self.old_number.word(name, n),
             _ => {}
         }
         if matches!(dest, Dest::Text | Dest::RowProps) && self.table_word(name, n)? {
@@ -748,7 +771,7 @@ impl Reader {
             }
             let has_end =
                 matches!(name, "field" | "fldrslt" | "pict" | "fonttbl" | "falt" | "defchp" | "defpap")
-                    || matches!(name, "generator" | "bkmkstart" | "bkmkend" | "listlevel");
+                    || matches!(name, "generator" | "bkmkstart" | "bkmkend" | "listlevel" | "pn");
             if has_end {
                 self.lose(What::Damage, How::Dropped);
                 self.state.dest = Dest::Skip;
@@ -839,12 +862,24 @@ impl Reader {
                 if self.state.end == End::Nothing {
                     // Behind other text it is a part of that.
                     let is_label = self.story().start_label();
+                    if is_label && name == "pntext" {
+                        self.story().bare_label = Some(self.state.chars.clone());
+                    }
                     self.state.end = if is_label { End::Label } else { End::ListNumber };
                 }
                 if self.state.end != End::Label {
                     self.lose(What::List, How::Replaced);
                 }
                 return Ok(true);
+            }
+            "pn" if is_text => {
+                self.old_number = OldNumber::default();
+                (Dest::OldNumber, End::OldNumber)
+            }
+            "pntxta" | "pntxtb" if dest == Dest::OldNumber => {
+                self.state.chars = Chars::default();
+                self.state.chars.font = self.old_number.font;
+                (Dest::OldText, End::Nothing)
             }
             "listtable" | "listoverridetable" if is_text => {
                 self.lists.start_table(name == "listoverridetable");

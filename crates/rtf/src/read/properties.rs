@@ -52,6 +52,39 @@ enum Letters {
     Double,
 }
 
+/// What stands before a paragraph, as files without lists say it to who can make it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct OldNumber {
+    /// What it has of its own looks.
+    pub(super) chars: CharProps,
+    pub(super) font: Option<i32>,
+    /// The sign, or what stands before a number and behind it.
+    pub(super) text: String,
+    pub(super) has_number: bool,
+    /// The paragraph goes on in the list, without anything before it.
+    pub(super) is_nothing: bool,
+}
+
+impl OldNumber {
+    pub(super) fn word(&mut self, name: &str, n: Option<i32>) {
+        let on = Some(n != Some(0));
+        match name {
+            "pnf" => self.font = n,
+            "pnfs" => {
+                let size = n.filter(|n| *n > 0);
+                self.chars.size = size.map(|n| Length::new(n.into(), Unit::HALF_POINT));
+            }
+            "pnb" => self.chars.bold = on,
+            "pni" => self.chars.italic = on,
+            "pnlvlcont" => self.is_nothing = true,
+            "pncard" | "pndec" | "pnucltr" | "pnucrm" | "pnlcltr" | "pnlcrm" | "pnord" | "pnordt" => {
+                self.has_number = true;
+            }
+            _ => {}
+        }
+    }
+}
+
 /// How paragraphs stand, as far as the file has said it since the last `\pard`.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Para {
@@ -66,6 +99,8 @@ pub(super) struct Para {
     /// Which list it is an item of, and of which level.
     pub(super) list: Option<i32>,
     pub(super) level: Option<i32>,
+    /// What stands before it in a file without lists.
+    pub(super) number: Option<Arc<OldNumber>>,
     pub(super) in_table: bool,
     pub(super) nesting: usize,
     /// Where it stands, if that is not in the flow of the text.
@@ -295,6 +330,7 @@ impl Reader {
             "plain" => {
                 self.state.chars = Chars { is_deleted: self.state.chars.is_deleted, ..Chars::default() };
                 self.state.fonts = Fonts::default();
+                self.story().is_plain();
             }
             "loch" => self.state.fonts.next = Letters::Low,
             "hich" => self.state.fonts.next = Letters::High,

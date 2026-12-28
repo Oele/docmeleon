@@ -27,6 +27,8 @@ pub(super) struct Story {
     /// What stands before it as an item of a list. While that is read, the pieces are of it, and what was before them waits.
     label: Option<Vec<Piece>>,
     before_label: Option<Vec<Piece>>,
+    /// How text looked before it, if it says nothing of its own looks but perhaps a font.
+    pub(super) bare_label: Option<Chars>,
     /// How far the lists have come in it.
     pub(super) counts: Counts,
     /// The fields that are open.
@@ -198,6 +200,13 @@ impl Story {
         // Its paragraph may have ended before it.
         if let Some(before) = self.before_label.take() {
             self.label = Some(std::mem::replace(&mut self.pieces, before));
+        }
+    }
+
+    /// A `\plain`, after which a label has the looks that it says.
+    pub(super) fn is_plain(&mut self) {
+        if self.before_label.is_some() {
+            self.bare_label = None;
         }
     }
 
@@ -474,7 +483,46 @@ impl Reader {
         let mark = mark.beyond(&below, &unsaid);
         let plain = (below, unsaid);
         let inlines = self.inlines(pieces, style, &plain);
-        let label = self.story().label.take();
+        let mut label = self.story().label.take();
+        let bare = self.story().bare_label.take();
+        if let Some(number) = self.state.para.number.clone() {
+            // Word makes it itself, in the looks of the paragraph's mark.
+            let mut looks = self.chars_of("");
+            looks.props = number.chars.over(&looks.props);
+            if number.is_nothing && self.state.para.list.is_none() {
+                // Some programs write it all the same, for who does not know that word.
+                label.take_if(|label| !label.iter().any(Piece::is_bookmark));
+            }
+            match (&mut label, bare) {
+                (Some(label), Some(before)) => {
+                    for piece in label {
+                        let own = (piece.chars.font, piece.chars.props.font.take());
+                        let has_own = own.0 != before.font;
+                        piece.chars = looks.clone();
+                        if has_own {
+                            (piece.chars.font, piece.chars.props.font) = own;
+                        }
+                    }
+                }
+                (None, _) if self.state.para.list.is_none() && !number.is_nothing => {
+                    if number.has_number {
+                        self.lose(What::List, How::Dropped);
+                    } else if !number.text.is_empty() {
+                        if let Some(font) = number.font {
+                            (looks.font, looks.props.font) = (Some(font), self.font_name(font));
+                        }
+                        let text = InlineKind::Text(number.text.clone());
+                        self.budget.memory(2 * size_of::<Piece>() + number.text.len())?;
+                        label = Some(
+                            [text, InlineKind::Tab]
+                                .map(|kind| Piece { chars: looks.clone(), kind: PieceKind::Inline(kind) })
+                                .into(),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
         let found = self.item(self.state.para.list, self.state.para.level)?;
         let item = found.map(|found| self.count(found));
         if label.is_some() && item.is_none() {

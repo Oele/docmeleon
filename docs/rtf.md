@@ -20,6 +20,7 @@ are no reason to refuse a file: the reader closes what is open at the end, and s
 | `\trowd` … `\row`, `\nestcell` … | Tables, in each other too. Cells that are one with the cell at their left (`\clmrg`) become one cell |
 | `\listtable`, `\listoverridetable`, `\ls`, `\ilvl` | Lists that have items, and of each item its list, its level, and its number if that is not the next one: see below |
 | `\listtext`, `\pntext` | What stands before an item |
+| `\pn` | How a number or sign looks that stands there without looks of its own, and the sign itself if no `\pntext` has it. A number that only this says is not counted; that is told |
 | `\chftn` with `\footnote`, `\ftnnar`, `\ftnstart`, … | A note with a number or with a typed mark, and how notes are numbered |
 | `\bkmkstart`, `\bkmkend` | A place with a name |
 | `\brdrt`, `\box`, …, `\cbpat`, `\shading` | Lines around a paragraph and the colour behind it. A pattern becomes one colour |

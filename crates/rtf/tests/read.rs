@@ -1,6 +1,6 @@
 //! What control words mean, one thing at a time.
 
-use docmeleon_core::{Error, How, Length, Limits, What};
+use docmeleon_core::{Error, How, Length, Limits, Unit, What};
 use docmeleon_rtf::{open, save};
 use docmeleon_text::*;
 
@@ -336,6 +336,62 @@ fn two_headers_of_a_kind() {
         assert_eq!(document.sections[0].headers.other.as_deref().map(text).as_deref(), Some(is), "{rtf}");
         assert_eq!(losses.contains(&(What::Section, How::Dropped)), lost_, "{rtf}");
     }
+}
+
+/// Files without lists have the number of an item as text. Word makes it itself, and gives it the looks of the paragraph.
+#[test]
+fn numbers_of_old_files_look_as_their_paragraph() {
+    let looks = |label: &str| {
+        let rtf = format!(
+            r"{{\rtf1{{\fonttbl{{\f0 A;}}{{\f1 B;}}}}\f0\fs24{{\pntext{label}\tab}}\pard{{\*\pn\pnlvl1\pnb\pndec{{\pntxta .}}}}{{\plain\fs20 a\par}}}}"
+        );
+        let (losses, document) = lost(rtf.as_bytes());
+        assert_eq!(losses, [(What::List, How::Replaced)]);
+        let Block::Paragraph(p) = &document.sections[0].blocks[0] else { panic!() };
+        let CharProps { font, size, bold, .. } = p.label.as_ref().unwrap().inlines[0].props.clone();
+        (font, size.map(|size| size.in_units(Unit::HALF_POINT)), bold)
+    };
+    assert_eq!(looks(" 1."), (None, Some(20), Some(true)));
+    assert_eq!(looks(r"\f1 1."), (Some("B".into()), Some(20), Some(true)));
+    assert_eq!(looks(r"\plain\fs30 1."), (None, Some(30), None));
+}
+
+/// Some have only what Word makes it from.
+#[test]
+fn signs_that_only_word_would_make() {
+    let label = |pn: &str| {
+        let rtf = format!(
+            r"{{\rtf1{{\fonttbl{{\f0 A;}}{{\f1\fcharset2 Symbol;}}}}\pard{{\*\pn{pn}}}\f0\fs20 a\par\pard b\par}}"
+        );
+        let (losses, document) = lost(rtf.as_bytes());
+        let labels: Vec<_> = document.sections[0]
+            .blocks
+            .iter()
+            .map(|block| {
+                let Block::Paragraph(p) = block else { panic!() };
+                p.label.as_ref().map(|label| {
+                    let CharProps { font, size, .. } = label.inlines[0].props.clone();
+                    let kinds: Vec<_> = label.inlines.iter().map(|inline| inline.kind.clone()).collect();
+                    (kinds, font, size)
+                })
+            })
+            .collect();
+        (losses, labels)
+    };
+    let sign = |text: &str, font: &str| {
+        let kinds = vec![InlineKind::Text(text.into()), InlineKind::Tab];
+        vec![Some((kinds, Some(font.into()), Some(Length::new(20, Unit::HALF_POINT)))), None]
+    };
+    let replaced = vec![(What::List, How::Replaced)];
+    let dot = r"\pnlvlblt\pnf1\pnindent0{\pntxtb \'B7}";
+    assert_eq!(label(dot), (replaced.clone(), sign("\u{f0b7}", "Symbol")));
+    assert_eq!(label(r"\pnlvl1\pnindent0{\pntxta{\f1 \'B7}}"), (replaced, sign("\u{f0b7}", "Symbol")));
+    // Counting is not for a reader.
+    assert_eq!(label(r"\pnlvl1\pndec{\pntxta .}"), (vec![(What::List, How::Dropped)], vec![None, None]));
+    assert_eq!(label(r"\pnlvlcont{\pntxtb \'B7}"), (vec![], vec![None, None]));
+    let both = br"{\rtf1\pard{\pntext -\tab}{\*\pn\pnlvlcont{\pntxtb -}}a\par}";
+    let Block::Paragraph(p) = &read(both).sections[0].blocks[0] else { panic!() };
+    assert_eq!(p.label, None);
 }
 
 /// A group that begins as one thing and goes on as another ends as what it began as.
