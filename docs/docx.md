@@ -66,17 +66,18 @@ Two tables with nothing between them look like one in Word. That is told.
 
 ## On what this rests
 
-On 2026-12-27:
+On 2026-12-27 and 28:
 
 - 20,000 random documents written and read back, and all the same but for what stands above; and the same once more after that. Damaged files are read without harm. By themselves the tests take fewer; `DOCMELEON_SEEDS` and
   `DOCMELEON_FROM` set how many.
-- 10,442 files of others. 73 are none of ours: they have a password, are no .docx, or have no text in them on purpose. Of the other 10,369, 8,051 are read without a loss. The text of all was
+- 10,442 files of others. 72 are none of ours: they have a password, are no .docx, or have no text in them on purpose. Of the other 10,370, 8,779 are read without a loss. The text of all was
   compared with the text in the file: only what Word does not show either is missing.
-- All 10,369 written and read again: 10,297 are the same, and what differs in the others stands above.
+- All 10,370 written and read again: 10,300 are the same, and what differs in the others stands above.
 - 400 random documents and 660 of those files fit the schemas of the standard, part by part.
-- 323 files that are read without a loss, and what this library makes of them, laid out by LibreOffice with one font for all letters: in 274 every word stands in the same place. The others were looked at one by one.
-  In them LibreOffice goes its own way (files without styles, page numbers in a simple field, numbers that go on from another list), a paragraph stands after a last table, or the page has the
-  grid of a Chinese page. That grid was not told as a loss then; it is now.
+- 643 files, nearly all of them read without a loss, and what this library makes of them, laid out by LibreOffice with one font for all letters: in 553 every word stands in the same place. In about half of the others the file says nothing of
+  styles, and LibreOffice takes 11 points where this library takes 10. In the rest LibreOffice goes its own way (tables that do not say where they stand, `w:firstLineChars` of 0, page numbers in a simple field, numbers that go on from
+  another list), a paragraph stands after a last table, or the page has the grid of a Chinese page, which is told as a loss.
+- With the fonts of a computer that does not have Calibri it is so in 299 of them. LibreOffice takes a font with serifs for Calibri if the text has it from the file's theme, and one without if the text names it, as it does in what this library writes.
 - 648 files to the other formats of this library: the same words, but for what those formats have no place for.
 
 Not tested: Word itself.

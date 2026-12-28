@@ -93,8 +93,8 @@ are of another format or broken beyond reading (7).
 
 - **Written and read again:** 236 of the 256 give the same document. For 18 of the others the writer tells what changes: fields of forms, two styles of one name, the start of a list. In one file only the order of names of places at one character
   differs, and one gets an empty paragraph in a header. Of 970 .docx files that were written as .doc and read again 895 are the same; the rest are mostly told losses.
-- **LibreOffice 26.2** opens all 256 files that were written. It was asked to save them and the originals as .docx: 130 of the 254 pairs are exactly the same, and 109 of the 148 without a loss. As pages, 132 of 245 pairs have each word in
-  the same place. What differs was looked at by kind, not file by file: text boxes and frames, space between letters (kerning), second names of fonts, wanted widths of tables, and numbers of lists that start anew.
+- **LibreOffice 26.2** opens all 256 files that were written. It was asked to save them and the originals as .docx: 130 of the 254 pairs are exactly the same, and 109 of the 148 without a loss. As pages, 156 of 245 pairs have each word in
+  the same place, and 136 of the 146 of these without a loss. What differs was looked at by kind, not file by file: text boxes and frames, wanted widths of tables, and numbers of lists that start anew.
 - **Random documents,** 20,000 of them, are the same after writing and reading, and 20,000 damaged files do no harm.
 
 

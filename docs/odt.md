@@ -101,21 +101,20 @@ This is of LibreOffice 26.2, the only one that was tried.
 
 ## On what this rests
 
-On 2026-12-27:
+On 2026-12-27 and 28:
 
 - 30,000 random documents written and read back, and all the same but for what stands above. As many with anything in them that a document can have: no letter was lost without a word. As many damaged files are read without
   harm. By themselves the tests take fewer; `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
-- 851 files of others. 846 are read, 4 have a password, and 1 is no such file. Written and read again, 781 are the same. In the others these differ: a header that is empty where a page had none, cells without a width, the styles of
+- 851 files of others. 846 are read, 4 have a password, and 1 is no such file. Written and read again, 805 are the same. In the others these differ: a header that is empty where a page had none, cells without a width, the styles of
   labels, links in links, the order of lists, and a cut of a picture by less than a point.
 - 279 files that LibreOffice made of old documents. All are read; written and read again, 266 are the same. In the others these differ: widths of columns by less than a twip, and the styles of the numbers of notes.
 - What this library wrote of 600 random documents and of all those files fits the schemas of the standard, part by part, but for the one attribute named above. One file has links to `http://` and nothing more, which is no address by the
   standard; they are kept as they are.
-- How LibreOffice lays out a file and what this library makes of it, word by word. This was done while the library was being made, and not again after the last repairs, most of which came from it. Of the 279 files every word stands in the
-  same place in 198. Of 805 files of others that is so in 172, from before those repairs: numbers of headings, margins that a file does not say, and the room between paragraphs were wrong then. The rest
-  was looked at in part: pictures and frames beside the text, room in cells, and columns with room at their left.
+- How LibreOffice lays out a file and what this library makes of it, word by word. Of 805 files of others every word stands in the same place in 459. The rest was looked at in part: pictures and
+  frames beside the text, room in cells, and columns with room at their left. Of the 279 files it was so in 198, from before many repairs.
 - 216 RTF files, as they are and as `.odt` by this library, laid out by LibreOffice: every word in the same place in 5. LibreOffice sets letters closer in pairs in RTF by itself. With that on in both, and the same documents written as RTF by this
-  library, it is 69. Why the others differ was not looked into.
+  library, it is 69. That too is from before many repairs.
 
 Not tested: Word, OpenOffice, Google Docs and every other program but LibreOffice; and whether colours, lines and shades look the same, for only the places of words were compared.
 
-Still open: the kind of a font (with or without serifs) is not kept, so a program without that font may take another one than before; a formula is its letters only.
+Still open: a formula is its letters only.
