@@ -17,6 +17,7 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | The defaults and the styles for paragraphs and characters | The same, each with what it says itself. The name is the one that Word shows |
 | Properties that a paragraph style and a character style both switch on | Off, as in Word |
 | Fonts of the theme | Their names |
+| Superscript and subscript that is raised or lowered as well | Superscript or subscript. That is told |
 | A font whose letters are signs | The codes, at U+F000 and up, with the font |
 | Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
 | Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text. A cell that is wider stays so; cells that are one down the page are joined |

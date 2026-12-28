@@ -208,6 +208,11 @@ impl Names {
             (None, None) => None,
             _ => Some(Capitals::None),
         };
+        let is_raised = raised.is_some_and(|by| by != Length::ZERO);
+        if is_raised && matches!(script, Some("superscript" | "subscript")) {
+            // In Word both hold.
+            lost.push((What::CharacterFormat, How::Approximated));
+        }
         props.position = match (script, raised) {
             (Some("superscript"), _) => Some(Position::Super),
             (Some("subscript"), _) => Some(Position::Sub),

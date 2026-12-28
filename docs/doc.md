@@ -19,6 +19,7 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 | Styles for paragraphs and characters | The same, each with what it says itself. Word's own styles have their English names, in whatever language the file was made |
 | Properties that a paragraph style and a character style both switch on | Off, as in Word |
 | A property in the form of Word 97 and in that of a later one | The one that comes last |
+| Superscript and subscript that is raised or lowered as well | Superscript or subscript. That is told |
 | A font whose letters are signs | The codes, at U+F000 and up, with the font |
 | Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
 | Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text |

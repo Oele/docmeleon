@@ -302,14 +302,21 @@ pub(super) fn read_chars<'b>(
             0x8840 => props.spacing = Some(Length::twips(i64::from(prl.short()))),
             0x4845 => {
                 let by = Length::new(i64::from(prl.short()), Unit::HALF_POINT);
+                let is_none = by == Length::ZERO;
                 if !matches!(props.position, Some(Position::Super | Position::Sub)) {
-                    let is_none = by == Length::ZERO;
                     props.position = Some(if is_none { Position::Normal } else { Position::Raised(by) });
+                } else if !is_none {
+                    // In Word both hold.
+                    lost.push((What::CharacterFormat, How::Approximated));
                 }
             }
             0x2a48 => match prl.byte() {
-                1 => props.position = Some(Position::Super),
-                2 => props.position = Some(Position::Sub),
+                script @ (1 | 2) => {
+                    if matches!(props.position, Some(Position::Raised(_))) {
+                        lost.push((What::CharacterFormat, How::Approximated));
+                    }
+                    props.position = Some(if script == 1 { Position::Super } else { Position::Sub });
+                }
                 _ if matches!(props.position, Some(Position::Raised(_))) => {}
                 _ => props.position = Some(Position::Normal),
             },

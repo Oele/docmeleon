@@ -276,14 +276,11 @@ impl Reader {
     fn place_chars(&mut self, script: Option<Position>, raised: Option<Length>) {
         let chars = &mut self.state.chars;
         (chars.script, chars.raised) = (script.or(chars.script), raised.or(chars.raised));
-        let is_script = matches!(chars.script, Some(Position::Super | Position::Sub));
-        chars.props.position = match chars.raised.filter(|&by| by != Length::ZERO) {
-            Some(by) => Some(Position::Raised(by)),
-            None if is_script => chars.script,
-            None => Some(Position::Normal),
-        };
-        if is_script && matches!(chars.props.position, Some(Position::Raised(_))) {
-            // Word makes them small as well.
+        let raised = chars.raised.filter(|&by| by != Length::ZERO).map(Position::Raised);
+        let script = chars.script.filter(|&script| script != Position::Normal);
+        chars.props.position = script.or(raised).or(Some(Position::Normal));
+        if script.is_some() && raised.is_some() {
+            // In Word both hold.
             self.lose(What::CharacterFormat, How::Approximated);
         }
     }

@@ -358,6 +358,19 @@ fn colors_and_lines_as_older_ones_say_them() {
 }
 
 #[test]
+fn raised_and_superscript() {
+    let of = |all: [&[u8]; 2]| {
+        let (document, losses) = Made::new(vec![Part { chars: all.concat(), ..part("a\r") }]).open();
+        (paragraphs(&document)[0].inlines[0].props.position, losses.iter().map(|loss| loss.how).collect())
+    };
+    let (raised, level, script) = (prl(0x4845, &[6, 0]), prl(0x4845, &[0, 0]), prl(0x2a48, &[1]));
+    assert_eq!(of([&raised, &[]]), (Some(Position::Raised(Length::points(3))), vec![]));
+    assert_eq!(of([&raised, &script]), (Some(Position::Super), vec![How::Approximated]));
+    assert_eq!(of([&script, &raised]), (Some(Position::Super), vec![How::Approximated]));
+    assert_eq!(of([&script, &level]), (Some(Position::Super), vec![]));
+}
+
+#[test]
 fn fields_and_one_without_an_end() {
     let (document, losses) =
         Made::new(vec![part("a\u{13} PAGE \u{14}7\u{15}b\u{13} HYPERLINK \"http://x.nl\" \u{14}y\u{15}\r")])

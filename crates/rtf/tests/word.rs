@@ -44,8 +44,9 @@ fn raised_characters() {
         (r"\dn0\sub", Some(Position::Sub)),
         (r"\super\dn0\nosupersub", None),
         (r"\up8\nosupersub", raised(8)),
-        (r"\super\up8", raised(8)),
-        (r"\dn8\sub", raised(-8)),
+        (r"\super\up8", Some(Position::Super)),
+        (r"\dn8\sub", Some(Position::Sub)),
+        (r"\super\up8\nosupersub", raised(8)),
         (r"\up8\up0", None),
         (r"\super\plain", None),
     ] {

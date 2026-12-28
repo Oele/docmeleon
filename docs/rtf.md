@@ -110,7 +110,7 @@ The writer does the reverse, and gives all text everything that it comes to.
   writer says `\brdrnone` there, and likewise `\hyphpar1`.
 - **`\pard` in a group** that ends before its paragraph does: by the specification what the paragraph had before comes back. In LibreOffice the `\pard` holds on.
 - **Raised and superscript.** RTF says apart that a text is superscript (`\super`) and how far it is raised (`\up`), and a file can say both. By the specification both hold then, and the text
-  is small as well. LibreOffice 26.2 only raises it, whatever comes first. The model can say one of them: it is raised, and the reader tells a loss. `\up0` and `\dn0` leave a superscript as it is, and `\nosupersub` does not lower
+  is small as well. LibreOffice 26.2 only raises it, whatever comes first. The model can say one of them: it is superscript, as in .doc and .docx, and the reader tells a loss. `\up0` and `\dn0` leave a superscript as it is, and `\nosupersub` does not lower
   what is raised. A style that says `\up` is a superscript in LibreOffice, and where a style says either, no word brings its text back to the line.
 - **The mark of a paragraph that is raised.** If the paragraph itself has `\super`, LibreOffice 26.2 forgets the indents of the next one, if that begins with a raised character. So the
   writer puts such a mark in a group, `{\super\par}`, as Word does.

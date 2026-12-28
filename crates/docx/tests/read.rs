@@ -140,6 +140,20 @@ fn styles_and_what_is_said_twice() {
 }
 
 #[test]
+fn raised_and_superscript() {
+    let of = |props: &str| {
+        let (document, losses) =
+            read(&format!("<w:p><w:r><w:rPr>{props}</w:rPr><w:t>a</w:t></w:r></w:p>"), &[]);
+        (paragraphs(&document)[0].inlines[0].props.position, losses.iter().map(|loss| loss.how).collect())
+    };
+    let raised = "<w:position w:val=\"6\"/>";
+    assert_eq!(of(raised), (Some(Position::Raised(Length::points(3))), vec![]));
+    let both = format!("{raised}<w:vertAlign w:val=\"superscript\"/>");
+    assert_eq!(of(&both), (Some(Position::Super), vec![How::Approximated]));
+    assert_eq!(of(&both.replace("\"6\"", "\"0\"")), (Some(Position::Super), vec![]));
+}
+
+#[test]
 fn lists_are_counted_as_word_does() {
     let numbering = "<w:abstractNum w:abstractNumId=\"4\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>\
         <w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/>\
