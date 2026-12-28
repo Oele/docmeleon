@@ -80,4 +80,5 @@ On 2026-12-28:
 Some things rest on the description only, for none of those documents has them: notes, comments, pictures, marks for an index and colours. The description does not say from what place the sequence with a note's mark is counted. Notes with a number do without it. For a
 note with a mark it is counted from the start of the note's text, which is a guess.
 
-Still open: writing styles with their names, and the numbers of paragraphs as a list.
+Left as it is: the names of styles are not written, and the numbers of paragraphs are not read as a list. Of the 798 documents 24 choose a style and 7 have such numbers. The description leaves open how WordStar numbers the styles that it makes while
+somebody writes, and a list of styles that nobody could try would be a risk for the whole file.
