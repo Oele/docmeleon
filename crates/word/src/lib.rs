@@ -1,4 +1,4 @@
-//! What .doc and .docx have in common, the formats of Microsoft Word since 1997. Only for these two packages.
+//! What .doc and .docx have in common, the formats of Microsoft Word since 1997. Only for these two packages, and for RTF what it shares with them.
 
 pub mod layout;
 pub mod read;

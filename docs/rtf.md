@@ -45,7 +45,7 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 | `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
 | `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers. Only if the document cannot have all of it, such as a pattern or a rare kind of line, and only written if the document still has what it says |
-| `spacing` | a paragraph, a style | `\sbauto` and `\saauto` |
+| `spacing` | a paragraph, a style | `\sbauto` and `\saauto`: the room is up to Word. The document has the length that comes to, as [docx.md](docx.md) tells |
 | `font` | a style | It names its font, although that is the document's default one. Only kept if the text has double spaces: see below |
 
 ## Lists

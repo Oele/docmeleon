@@ -1,7 +1,7 @@
 //! What a file says of paragraphs.
 
 use docmeleon_core::Length;
-use docmeleon_text::{Border, Borders, ParaProps, Sides, TabStop};
+use docmeleon_text::{Border, Borders, Own, ParaProps, Sides, TabStop};
 
 use crate::mirrored;
 
@@ -17,6 +17,8 @@ pub struct Paras {
     pub tabs: Vec<(Length, Option<TabStop>)>,
     /// The lines above, at the right, below, at the left and between.
     pub borders: [Option<Side>; 5],
+    /// Whether the room above and below is up to Word, whatever is said of it.
+    pub automatic: [Option<bool>; 2],
 }
 
 impl Paras {
@@ -27,7 +29,8 @@ impl Paras {
         tabs.extend(self.tabs.iter().cloned());
         let mut borders = self.borders;
         borders.iter_mut().zip(base.borders).for_each(|(own, base)| *own = own.or(base));
-        Paras { props: self.props.over(&base.props), tabs, borders }
+        let automatic = [0, 1].map(|side| self.automatic[side].or(base.automatic[side]));
+        Paras { props: self.props.over(&base.props), tabs, borders, automatic }
     }
 
     /// How many tab stops it says something of.
@@ -44,6 +47,16 @@ impl Paras {
         if self.borders != [None; 5] {
             props.borders = Some(full.lines());
         }
+        let own = [&mut props.above, &mut props.below];
+        for (side, (own, there)) in own.into_iter().zip([full.props.above, full.props.below]).enumerate() {
+            let is_said = own.is_some() || self.automatic[side].is_some();
+            if is_said && full.automatic[side] == Some(true) {
+                *own = Some(super::room::SHARED);
+            } else if is_said {
+                // The length that was said before it was up to Word.
+                *own = own.or(there.filter(|_| below.automatic[side] == Some(true)));
+            }
+        }
         let [is_right, was_right] = [full, below].map(|paras| paras.props.right_to_left == Some(true));
         if is_right != was_right {
             // What is below it holds for the other side.
@@ -57,6 +70,11 @@ impl Paras {
             props.alignment = props.alignment.map(mirrored);
         }
         props
+    }
+
+    /// Marks a paragraph or a style that comes to this, if its room is up to Word.
+    pub fn mark_room(&self, own: &mut Vec<Own>) {
+        super::room::mark(own, self.automatic.map(|is_so| is_so == Some(true)));
     }
 
     fn tab_stops(&self) -> Vec<TabStop> {

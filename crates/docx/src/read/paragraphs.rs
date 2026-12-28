@@ -90,7 +90,10 @@ impl<'p> Reader<'p> {
         let tabs = said.tab_count() + full.paras.tab_count();
         self.budget.memory(3 * tabs * size_of::<TabStop>())?;
         let below = full.paras.over(&self.sheet.paras);
-        let props = said.beyond(&below, &said.over(&below));
+        let all = said.over(&below);
+        let props = said.beyond(&below, &all);
+        let mut own = Vec::new();
+        all.mark_room(&mut own);
 
         let of_mark = marks.map(|m| self.names.chars(m, &mut self.lost)).unwrap_or_default();
         let mark_style = marks.and_then(|m| val_of(m, "rStyle")).and_then(|id| self.sheet.character(id));
@@ -122,7 +125,7 @@ impl<'p> Reader<'p> {
         if let Some(build) = &mut self.story().build {
             let paragraph = &mut build.paragraph;
             (paragraph.style, paragraph.props, paragraph.mark) = (style, props, mark);
-            paragraph.label = label;
+            (paragraph.label, paragraph.own) = (label, own);
             (build.is_known, build.joins, build.is_initial) = (true, joins, is_initial);
             build.section = section;
         }

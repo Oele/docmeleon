@@ -345,18 +345,19 @@ pub(super) fn read_paras(node: &Node, lost: &mut Lost) -> Paras {
                 props.first_line = length("hanging").map(|n| -n).or_else(|| length("firstLine"));
             }
             "spacing" => {
-                // As a browser would have it, in hundredths of a line, or in twips.
-                let room = |by_itself, lines, name| {
-                    let browser = || has(n, by_itself).then_some(Length::points(14));
+                // In hundredths of a line, or in twips.
+                let room = |lines, name| {
                     let lines = || {
                         let n = n.get(lines)?.parse::<i64>().ok().filter(|&n| n != 0)?;
                         Some(Length::new(n.clamp(-100_000, 100_000) * 12, Unit::per_inch(1440 * 5)))
                     };
-                    browser().or_else(lines).or_else(|| length(name))
+                    lines().or_else(|| length(name))
                 };
-                props.above = room("beforeAutospacing", "beforeLines", "before");
-                props.below = room("afterAutospacing", "afterLines", "after");
-                if has(n, "beforeAutospacing") || has(n, "afterAutospacing") {
+                props.above = room("beforeLines", "before");
+                props.below = room("afterLines", "after");
+                paras.automatic = ["beforeAutospacing", "afterAutospacing"]
+                    .map(|name| n.get(name).is_some().then(|| has(n, name)));
+                if paras.automatic.contains(&Some(true)) {
                     lost.push((What::ParagraphFormat, How::Approximated));
                 }
                 props.line_spacing = n.get("line").and_then(measure).map(|line| {

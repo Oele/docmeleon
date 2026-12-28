@@ -9,6 +9,7 @@ use docmeleon_text::{
     Alignment, Borders, Capitals, CharProps, LineSpacing, Own, ParaProps, Position, Strike, Style, StyleId,
     StyleKind, Underline,
 };
+use docmeleon_word::read::room;
 
 use crate::{NAME, kept};
 
@@ -200,8 +201,8 @@ impl Reader {
             entry.paras = self.state.para.props();
             entry.own = self.state.para.own();
             entry.item = [self.state.para.list, self.state.para.level];
-            let lists = [kept::FRAME, kept::BORDERS, kept::SHADING, kept::SPACING];
-            entry.says = lists.iter().map(|list| list.key).filter(|key| self.state.para.says(key)).collect();
+            let keys = [kept::FRAME.key, kept::BORDERS.key, kept::SHADING.key, room::KEY];
+            entry.says = keys.into_iter().filter(|key| self.state.para.says(key)).collect();
             if entry.chars.font.is_some() {
                 entry.says.push(kept::NAMED);
                 entry.own.push(Own { format: NAME, key: kept::NAMED, data: [].into() });

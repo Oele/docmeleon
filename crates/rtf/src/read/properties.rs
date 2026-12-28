@@ -10,6 +10,7 @@ use docmeleon_text::{
     NumberKind, Own, Page, ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind,
     TabLeader, TabStop, Underline, VerticalAlign,
 };
+use docmeleon_word::read::room;
 
 use super::story::RowProps;
 use super::{Dest, Reader};
@@ -83,19 +84,11 @@ impl Para {
         (key == kept::FRAME.key && !self.frame.is_empty())
             || (key == kept::BORDERS.key && !self.borders.is_empty())
             || (key == kept::SHADING.key && !self.shading.is_empty())
-            || (key == kept::SPACING.key && self.auto != [None; 2])
+            || (key == room::KEY && self.auto != [None; 2])
     }
 
     /// What it says that only RTF has.
     pub(super) fn own(&self) -> Vec<Own> {
-        let mut spacing = Kept::default();
-        for (word, length, is_auto) in
-            [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
-        {
-            if is_auto == Some(true) {
-                spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
-            }
-        }
         // The model has what it can say.
         let (borders, shading) = (self.borders.lines().colored(), self.shading.colored());
         let rest = |kept: Kept, is_all: bool| if is_all { Kept::default() } else { kept };
@@ -103,9 +96,11 @@ impl Para {
             (&self.frame, &kept::FRAME),
             (&rest(borders, self.borders.borders().1), &kept::BORDERS),
             (&rest(shading, self.shading.background().1), &kept::SHADING),
-            (&spacing, &kept::SPACING),
         ];
-        all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
+        let mut own: Vec<Own> =
+            all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect();
+        room::mark(&mut own, self.auto.map(|is_so| is_so == Some(true)));
+        own
     }
 
     pub(super) fn props(&self) -> ParaProps {
@@ -119,7 +114,10 @@ impl Para {
             1.. => LineSpacing::AtLeast(Length::twips(n.into())),
             n => LineSpacing::Exactly(-Length::twips(n.into())),
         });
+        let room = |side: usize, said| if self.auto[side] == Some(true) { Some(room::SHARED) } else { said };
         ParaProps {
+            above: room(0, self.said.above),
+            below: room(1, self.said.below),
             tabs: (!tabs.is_empty()).then_some(tabs),
             line_spacing,
             borders: (!self.borders.is_empty()).then(|| self.borders.borders().0),

@@ -19,6 +19,7 @@ use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{Bookmark, Document, NoteKind, Section};
 use docmeleon_word::Lost;
+use docmeleon_word::read::room::settle;
 
 use crate::File;
 use crate::bytes::{part, short, wide, word};
@@ -39,6 +40,7 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     let records = Records::read(file.data(), &mut budget)?;
     let mut reader = Reader::new(&records, budget)?;
     reader.body()?;
+    settle(&mut reader.document, &mut reader.budget, &mut |_, _| {})?;
     Ok((reader.document, reader.losses))
 }
 

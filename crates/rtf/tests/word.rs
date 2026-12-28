@@ -312,14 +312,18 @@ fn paragraphs_out_of_the_flow() {
 #[test]
 fn room_that_the_program_decides_on() {
     let rtf = r"{\rtf1\pard\sb100\sa100\sbauto1\saauto1 a\par\pard\sb100\sbauto0 b\par}";
-    has(rtf, &[r"\sb100\sa100\sbauto1\saauto1"], &[]);
+    has(rtf, &[r"\sb100\sa200\sbauto1\saauto1"], &[]);
     let mut document = read(rtf);
     let Block::Paragraph(p) = &mut document.sections[0].blocks[0] else { panic!() };
-    assert_eq!(p.props.above, Some(Length::twips(100)));
+    assert_eq!((p.props.above, p.props.below), (Some(Length::points(5)), Some(Length::points(10))));
     // If the room is another now, that holds.
     p.props.above = Some(Length::twips(300));
     let written = String::from_utf8(save(&document, &Limits::default()).unwrap().0).unwrap();
-    assert!(written.contains(r"\sb300\sa100\saauto1"), "{written}");
+    assert!(written.contains(r"\sb300\sa200\saauto1"), "{written}");
+    // Where paragraphs share it, there is more, but none above the first.
+    let rtf =
+        r"{\rtf1\htmautsp\pard\sb100\sa100\sbauto1\saauto1 a\par\pard\sb100\sa100\sbauto1\saauto1 b\par}";
+    has(rtf, &[r"\pard\plain\sa280\sbauto1\saauto1", r"\sb280\sa280\sbauto1\saauto1"], &[]);
 }
 
 #[test]
@@ -631,8 +635,11 @@ fn lines_of_the_style_below() {
     // It takes over what is not said, so it is said that there is none.
     let bytes = save(&document, &Limits::default()).unwrap().0;
     let written = String::from_utf8(bytes).unwrap();
-    assert!(written.contains(&format!(r"\snext3 Child;}}{0}{{\s4{none}\cbpat1\hyphpar1", '\n')), "{written}");
-    assert!(written.contains(&format!(r"\pard\plain\s2{none}\cbpat0\hyphpar1\fs24{{")), "{written}");
+    assert!(
+        written.contains(&format!(r"\snext3 Child;}}{0}{{\s4\sb100{none}\cbpat1\hyphpar1", '\n')),
+        "{written}"
+    );
+    assert!(written.contains(&format!(r"\pard\plain\s2\sb0{none}\cbpat0\hyphpar1\fs24{{")), "{written}");
     // Others say everything everywhere.
     let document = file("Riched20 10.0");
     assert_eq!(styles(&document)[2], plain);

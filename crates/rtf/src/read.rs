@@ -10,12 +10,13 @@ mod story;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
+use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, Unit, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
     Bands, Block, Bookmark, Break, CharProps, Document, FieldKind, Formula, InlineKind, Note, NoteId,
     NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, StyleId,
 };
+use docmeleon_word::read::room;
 
 use crate::kept::{self, EAST, Kept, PLAIN};
 use crate::{File, Kind, NAME, numbers};
@@ -1114,6 +1115,15 @@ impl Reader {
         self.document.sections = sections.collect();
         self.settle_numbers()?;
         self.keep_options();
+        room::settle(&mut self.document, &mut self.budget, &mut |own, now| {
+            let mut spacing = Kept::default();
+            for (word, room) in ["sbauto", "saauto"].into_iter().zip(now) {
+                if let Some(room) = room {
+                    spacing.push(word, Some(room.in_units(Unit::TWIP) as i32));
+                }
+            }
+            own.push(spacing.own(&kept::SPACING));
+        })?;
         Ok((self.document, self.losses))
     }
 

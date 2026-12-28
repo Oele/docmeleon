@@ -5,6 +5,7 @@ pub mod inlines;
 pub mod lists;
 pub mod paras;
 pub mod pictures;
+pub mod room;
 pub mod styles;
 pub mod tables;
 

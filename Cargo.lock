@@ -121,6 +121,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-testing",
  "docmeleon-text",
+ "docmeleon-word",
 ]
 
 [[package]]

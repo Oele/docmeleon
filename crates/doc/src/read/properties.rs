@@ -15,9 +15,6 @@ use crate::names::{SIGN_FONTS, border_kind, color_of, pattern, tab_of, underline
 use crate::prl::Prl;
 use crate::records::Records;
 
-/// What Word shows for "as a browser would have it" above and below a paragraph.
-const BROWSER: Length = Length::points(14);
-
 /// The fonts of a file.
 #[derive(Debug, Default)]
 pub(super) struct Fonts {
@@ -352,10 +349,11 @@ pub(super) fn read_paras<'b>(
             0x8411 | 0x8460 => props.first_line = Some(twips),
             0xa413 => props.above = Some(room(&prl)),
             0xa414 => props.below = Some(room(&prl)),
-            0x245b | 0x245c if on => {
-                let side = if prl.code == 0x245b { &mut props.above } else { &mut props.below };
-                *side = Some(BROWSER);
-                lost.push((What::ParagraphFormat, How::Approximated));
+            0x245b | 0x245c => {
+                paras.automatic[usize::from(prl.code - 0x245b)] = Some(on);
+                if on {
+                    lost.push((What::ParagraphFormat, How::Approximated));
+                }
             }
             // In hundredths of a line.
             0x4458 | 0x4459 if prl.short() != 0 => {

@@ -32,6 +32,7 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 | Formulas and other objects, also those in a file of their own | Their pictures, if the file has these with the pictures. That is told |
 | Boxes to check in a form | ☐ or ☒ |
 | The switches for how older versions of Word, and WordPerfect, lay out a page | With the document, for .doc and .docx only. Those that came with Word 2007 ask for what Word 2003 did, so an older file has them too |
+| Room above and below a paragraph that is up to Word | The length that Word gives it, as [docx.md](docx.md) tells. That is told |
 | A large letter at the start of a paragraph | The letter in the text. That is told |
 
 Left out, and told: comments, drawings, objects without a picture of their own, frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of

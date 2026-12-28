@@ -221,7 +221,9 @@ impl Sheet {
             full.paras = said.over(&under.paras);
             full.bare = own.over(&under.bare);
             let below = under.paras.over(&self.paras);
-            style.paras = said.beyond(&below, &full.paras.over(&self.paras));
+            let all = full.paras.over(&self.paras);
+            style.paras = said.beyond(&below, &all);
+            all.mark_room(&mut style.own);
         }
         self.full[at] = full;
         Ok(style)

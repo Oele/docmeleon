@@ -29,11 +29,16 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | Changes that were tracked | As if they were accepted. That is told |
 | Formulas | Text on one line: `(a+b)/2`. That is told |
 | How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for .doc and .docx only |
+| Room above and below a paragraph that is up to Word (`w:beforeAutospacing`) | The length that Word gives it, see below. That is told |
 | Content controls, smart tags | What is in them |
 
 Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
 
 Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and what the table of fonts says of a font.
+
+**Automatic room** is what a browser would leave, says the standard. In LibreOffice that is 14 points above and below; none above the first paragraph of a text, a cell or a note, none below the last one of a cell or a note, and none between
+two items of the same list. In a file with the switch `doNotUseHTMLParagraphAutoSpacing` it is 5 points above and 10 below by the standard, and only items of a list have nothing between them; there LibreOffice takes the numbers that stand
+beside it in the file, which mostly are 5 and 5. The reader does as the standard says. RTF and .doc have the same, by the same code.
 
 Where a file has a thing in two forms, one for newer programs, the reader takes the one that it knows all of.
 

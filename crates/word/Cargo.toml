@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-word"
-description = "What the formats of Microsoft Word since 1997 have in common"
+description = "What the formats of Microsoft Word have in common"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -131,7 +131,10 @@ impl Reader<'_> {
         said.props = said.props.over(&self.sheet.unsaid_paras(style, &look));
         let tabs = said.tab_count() + full.paras.tab_count();
         self.budget.memory(3 * tabs * size_of::<TabStop>())?;
-        let props = said.beyond(&below, &said.over(&below));
+        let all = said.over(&below);
+        let props = said.beyond(&below, &all);
+        let mut own = Vec::new();
+        all.mark_room(&mut own);
 
         // What the mark at its end looks like.
         let (mut mark, mut joins) = (CharProps::default(), false);
@@ -172,6 +175,7 @@ impl Reader<'_> {
         if let Some(build) = &mut self.current().build {
             let paragraph = &mut build.paragraph;
             (paragraph.props, paragraph.mark, paragraph.label) = (props, mark, label);
+            paragraph.own = own;
             (build.joins, build.is_initial) = (joins, place.is_initial);
         }
         Ok(())
