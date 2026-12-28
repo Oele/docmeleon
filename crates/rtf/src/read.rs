@@ -746,7 +746,10 @@ impl Reader {
                 self.lose(What::Damage, How::Approximated);
                 return Ok(true);
             }
-            if matches!(name, "field" | "fldrslt" | "pict" | "fonttbl" | "defchp" | "defpap" | "generator") {
+            let has_end =
+                matches!(name, "field" | "fldrslt" | "pict" | "fonttbl" | "falt" | "defchp" | "defpap")
+                    || matches!(name, "generator" | "bkmkstart" | "bkmkend" | "listlevel");
+            if has_end {
                 self.lose(What::Damage, How::Dropped);
                 self.state.dest = Dest::Skip;
                 return Ok(true);

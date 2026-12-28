@@ -348,6 +348,8 @@ fn damaged_groups() {
         (r"\pict 00", "b¶"),
         (r"\fonttbl c", "b¶"),
         (r"\defchp c", "b¶"),
+        (r"\bkmkend c", "b¶"),
+        (r"\listtable\listlevel c", "b¶"),
     ] {
         let (losses, document) = lost(format!(r"{{\rtf1 a\chftn{{\footnote b{inside}}}d\par e}}").as_bytes());
         assert!(
