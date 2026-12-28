@@ -476,6 +476,8 @@ fn for_text(name: [u8; 2], value: &str, settings: &mut Settings) -> bool {
                 _ => return false,
             });
         }
+        // The lines of a document are always set anew, and the writer says so in each file.
+        b"PF" => return value.eq_ignore_ascii_case("on"),
         b"UL" => match is_on(value) {
             Some(is_on) => settings.look.underlines_spaces = is_on,
             None => return false,

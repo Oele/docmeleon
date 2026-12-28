@@ -76,7 +76,7 @@ On 2026-12-28:
 
 **Not tested: WordStar itself.** No program was at hand that opens these files, so nobody has seen yet what WordStar makes of a file that this library writes. LibreOffice does not open them.
 
-Some things rest on the description only, for none of those documents has them: notes, comments, pictures, marks for an index, colours and landscape paper. The description does not say from what place the sequence with a note's mark is counted. Notes with a number do without it. For a
+Some things rest on the description only, for none of those documents has them: notes, comments, pictures, marks for an index and colours. The description does not say from what place the sequence with a note's mark is counted. Notes with a number do without it. For a
 note with a mark it is counted from the start of the note's text, which is a guess.
 
 Still open: writing styles with their names, and the numbers of paragraphs as a list.

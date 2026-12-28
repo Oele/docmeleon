@@ -58,6 +58,7 @@ fn what_the_format_has_comes_back() {
         let (again, losses) = save(&second, &limits).unwrap();
         assert!(losses.is_empty(), "seed {seed}: {losses:?}");
         let (third, _) = open(&again, &limits).unwrap();
+        assert_eq!(save(&third, &limits).unwrap().0, again, "seed {seed}");
         let (was, is) = (lines(&second), lines(&third));
         for (was, is) in was.iter().zip(&is) {
             assert_eq!(was, is, "seed {seed}");

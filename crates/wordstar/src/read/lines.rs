@@ -137,11 +137,11 @@ impl Reader {
                         let beside = at.and_then(|at| line.get(at)).map(|beside| beside.1);
                         matches!(beside, Some(Code::Letter(b' ') | Code::Control(b'\t')))
                     };
-                    let run = line[at..].iter().take_while(|(_, code)| *code == Code::SoftSpace).count();
-                    let before =
-                        line[..at].iter().rev().take_while(|(_, code)| *code == Code::SoftSpace).count();
-                    let is_filling =
-                        before > 0 || is_space(at.checked_sub(1 + before)) || is_space(Some(at + run));
+                    let is_next = at > 0 && line[at - 1].1 == Code::SoftSpace;
+                    let is_filling = is_next || is_space(at.checked_sub(1)) || {
+                        let run = line[at..].iter().take_while(|(_, code)| *code == Code::SoftSpace);
+                        is_space(Some(at + run.count()))
+                    };
                     if !is_soft || !is_filling {
                         self.letter(' ', flow)?;
                     }
@@ -373,6 +373,8 @@ impl Reader {
                 let has = |stop: &TabStop| stop.kind == TabKind::Decimal;
                 !*is_main || !settings.tabs.as_deref().unwrap_or_default().iter().any(has)
             }
+            // In a paragraph that a tab has set already this one only goes to its place.
+            b'!' | b'[' | b']' if open.aligned.is_some() => true,
             _ => match sets(letter) {
                 Some((_, TabKind::Center)) => {
                     stop.position = (settings.left + settings.right).scaled(1, 2);

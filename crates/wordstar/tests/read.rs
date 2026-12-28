@@ -286,6 +286,7 @@ fn a_page_has_its_number_below() {
 #[test]
 fn commands_that_are_kept() {
     let document = without_losses(b".cp 5\r\n.. a word aside\r\nText\r\n.av name\r\n");
+    assert!(paragraphs(&without_losses(b".pf on\r\nx\r\n"))[0].own.is_empty());
     let kept = |p: &Paragraph| -> Vec<Vec<u8>> { p.own.iter().map(|own| own.data.to_vec()).collect() };
     let all = paragraphs(&document);
     assert_eq!(kept(all[0]), [&b".cp 5"[..], b".. a word aside"]);
@@ -417,6 +418,11 @@ fn a_file_is_its_parts() {
     let parts = file.parts(&Limits::default()).unwrap();
     assert_eq!((parts.damaged, parts.styles.iter().filter(|style| !style.name.is_empty()).count()), (0, 20));
     assert_eq!(File::from_parts(&parts).unwrap().to_bytes().len(), data.len());
+    // Its end may be where a list would be, and then there is none.
+    let mut whole = self::file(b"text\r\n");
+    let end = whole.len() as u32;
+    whole[16..20].copy_from_slice(&end.to_le_bytes());
+    assert_eq!(File::parse(&whole).unwrap().parts(&Limits::default()).unwrap().damaged, 0);
     // A list that is cut off.
     let cut = &data[..data.len() - 1024];
     assert!(File::parse(cut).unwrap().parts(&Limits::default()).unwrap().damaged > 0);
