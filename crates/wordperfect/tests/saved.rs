@@ -57,12 +57,12 @@ fn sorted(letters: &str) -> String {
 }
 
 fn has_joined(document: &Document) -> bool {
-    document.sections.iter().flat_map(|section| &section.blocks).any(|block| match block {
-        Block::Table(table) => {
-            table.rows.iter().flat_map(|row| &row.cells).any(|cell| cell.join == CellJoin::WithAbove)
-        }
-        Block::Paragraph(_) => false,
-    })
+    fn is_joined(block: &Block) -> bool {
+        let Block::Table(table) = block else { return false };
+        let mut cells = table.rows.iter().flat_map(|row| &row.cells);
+        cells.any(|cell| cell.join == CellJoin::WithAbove || cell.blocks.iter().any(is_joined))
+    }
+    document.sections.iter().flat_map(|section| &section.blocks).any(is_joined)
 }
 
 type With<T> = Result<(T, Losses), Error>;
