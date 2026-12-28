@@ -6,6 +6,7 @@ use docmeleon_text::{
     Alignment, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position, Strike, TabKind, TabLeader,
     Underline,
 };
+use docmeleon_word::write::paras;
 
 use super::{Writer, twips};
 
@@ -45,7 +46,11 @@ impl Writer<'_> {
             self.out.number("f", number);
         }
         if let Some(size) = chars.size {
-            self.out.number("fs", in_units(size, Unit::HALF_POINT).max(1));
+            let (size, is_same) = paras::size(size, [1, i32::MAX.into()]);
+            if !is_same {
+                self.lose(What::CharacterFormat, How::Approximated);
+            }
+            self.out.number("fs", size as i32);
         }
         self.switch("b", chars.bold, style, |c| &c.bold);
         self.switch("i", chars.italic, style, |c| &c.italic);

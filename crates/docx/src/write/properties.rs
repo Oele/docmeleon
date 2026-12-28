@@ -8,7 +8,7 @@ use docmeleon_text::{
     Position, Strike, TabKind, TabLeader, TabStop, Underline,
 };
 use docmeleon_word::Lost;
-use docmeleon_word::write::paras::{FARTHEST, LARGEST, room, twips};
+use docmeleon_word::write::paras::{self, FARTHEST, LARGEST, room, twips};
 
 /// Adds to a text, which never fails.
 macro_rules! put {
@@ -104,7 +104,10 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
         put!(out, "<w:position w:val=\"{raised}\"/>");
     }
     if let Some(size) = props.size {
-        let size = half_points(size).clamp(1, LARGEST);
+        let (size, is_same) = paras::size(size, [1, LARGEST]);
+        if !is_same {
+            lost.push((What::CharacterFormat, How::Approximated));
+        }
         put!(out, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
     }
     if let Some(kind) = props.underline {
@@ -300,15 +303,10 @@ fn borders(out: &mut String, borders: &Borders, lost: &mut Lost) {
 /// The tab stops that differ from those that are there `already`: a paragraph adds its own to these, and takes away what it does
 /// not want.
 fn tabs(out: &mut String, own: &[TabStop], already: &[TabStop], lost: &mut Lost) {
-    let place = |tab: &TabStop| twips(tab.position);
-    let is_known = |tab: &TabStop| already.contains(tab);
-    // Each with its place, where two may come together.
-    let mut all: Vec<(i64, Option<&TabStop>)> =
-        own.iter().filter(|tab| !is_known(tab)).map(|tab| (place(tab), Some(tab))).collect();
-    let gone = already.iter().map(place).filter(|at| !own.iter().any(|tab| place(tab) == *at));
-    all.extend(gone.map(|at| (at, None)));
+    let (gone, new) = paras::tab_changes(own, already, lost);
+    let mut all: Vec<(i64, Option<&TabStop>)> = gone.into_iter().map(|at| (at, None)).collect();
+    all.extend(new.into_iter().map(|(at, tab)| (at, Some(tab))));
     all.sort_by_key(|(at, _)| *at);
-    all.dedup_by_key(|(at, _)| *at);
     if all.is_empty() {
         return;
     }

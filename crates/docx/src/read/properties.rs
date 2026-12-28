@@ -375,7 +375,7 @@ pub(super) fn read_paras(node: &Node, lost: &mut Lost) -> Paras {
             }
             "tabs" => {
                 let tabs = n.children.iter().filter(|tab| tab.is(Of::Word, "tab"));
-                paras.tabs.extend(tabs.filter_map(|tab| tab_stop(tab)));
+                paras.tabs.add(tabs.filter_map(|tab| tab_stop(tab)));
             }
             "pBdr" => paras.borders = borders(n, lost),
             "shd" => props.background = shading(n),

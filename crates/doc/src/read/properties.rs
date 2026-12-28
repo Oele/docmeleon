@@ -9,7 +9,7 @@ use docmeleon_text::{
 };
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::mixed;
-use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::read::paras::{Paras, Side, Tabs};
 use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::{Lost, mirrored};
 
@@ -435,16 +435,10 @@ fn line_spacing(prl: &Prl) -> LineSpacing {
 }
 
 /// Takes the tab stops that a paragraph adds or takes away.
-fn add_tabs(tabs: &mut Vec<(Length, Option<TabStop>)>, bytes: &[u8], has_reach: bool) {
+fn add_tabs(tabs: &mut Tabs, bytes: &[u8], has_reach: bool) {
     let gone = usize::from(bytes.first().copied().unwrap_or(0));
     let length = |at: usize| short(bytes, at).map(|n| Length::twips(i64::from(n)));
-    let mut put = |place: Length, stop: Option<TabStop>| {
-        tabs.retain(|(own, _)| *own != place);
-        tabs.push((place, stop));
-    };
-    for place in (0..gone).filter_map(|k| length(1 + 2 * k)) {
-        put(place, None);
-    }
+    let mut all: Vec<_> = (0..gone).filter_map(|k| length(1 + 2 * k)).map(|place| (place, None)).collect();
     let from = 1 + gone * if has_reach { 4 } else { 2 };
     let new = usize::from(bytes.get(from).copied().unwrap_or(0));
     for k in 0..new {
@@ -453,8 +447,9 @@ fn add_tabs(tabs: &mut Vec<(Length, Option<TabStop>)>, bytes: &[u8], has_reach: 
             break;
         };
         let (kind, leader) = tab_of(*byte);
-        put(position, Some(TabStop { position, kind, leader }));
+        all.push((position, Some(TabStop { position, kind, leader })));
     }
+    tabs.add(all);
 }
 
 /// Which stretches of changes are said of a paragraph: those with it, and those that were too long for that and are in the stream with

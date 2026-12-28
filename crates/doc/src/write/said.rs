@@ -7,7 +7,7 @@ use docmeleon_text::{
     Alignment, Border, Borders, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, TabStop,
 };
 use docmeleon_word::Lost;
-use docmeleon_word::write::paras::{FARTHEST, LARGEST, room, twips};
+use docmeleon_word::write::paras::{self, FARTHEST, LARGEST, room, tab_changes, twips};
 
 use super::Fonts;
 use crate::names::{byte_of_tab, number_of, number_of_border, number_of_underline};
@@ -163,12 +163,12 @@ pub(super) fn chars(props: &CharProps, fonts: &mut Fonts, lost: &mut Lost) -> Sa
     }
     if let Some(size) = props.size {
         // At least one point.
-        let size = half_points(size);
-        if size < 2 {
+        let (size, is_same) = paras::size(size, [2, LARGEST]);
+        if !is_same {
             lost.push((What::CharacterFormat, How::Approximated));
         }
-        out.word(0x4a43, size.clamp(2, LARGEST) as u16);
-        out.word(0x4a61, size.clamp(2, LARGEST) as u16);
+        out.word(0x4a43, size as u16);
+        out.word(0x4a61, size as u16);
     }
     if let Some(background) = props.background {
         out.word(0x4866, old_shade(background));
@@ -300,22 +300,15 @@ fn borders(out: &mut Said, borders: &Borders, is_right: bool, lost: &mut Lost) {
 /// The tab stops that differ from those that are there `already`: a paragraph adds its own to these, and takes away what it does not
 /// want.
 fn say_tabs(out: &mut Said, own: &[TabStop], already: &[TabStop], lost: &mut Lost) {
-    let place = |tab: &TabStop| twips(tab.position) as i16;
-    let mut new: Vec<&TabStop> = own.iter().filter(|tab| !already.contains(tab)).collect();
-    new.sort_by_key(|tab| place(tab));
-    new.dedup_by_key(|tab| place(tab));
-    let mut gone: Vec<i16> =
-        already.iter().map(place).filter(|at| !own.iter().any(|tab| place(tab) == *at)).collect();
-    gone.sort_unstable();
-    gone.dedup();
+    let (gone, new) = tab_changes(own, already, lost);
     // All in one where it fits, as in LibreOffice a second one takes the place of the first.
     let fits = gone.len() <= TABS_AT_ONCE && new.len() <= TABS_AT_ONCE;
-    let mut say = |gone: &[i16], new: &[&TabStop]| {
+    let mut say = |gone: &[i64], new: &[(i64, &TabStop)]| {
         let mut bytes = vec![gone.len() as u8];
-        bytes.extend(gone.iter().flat_map(|at| at.to_le_bytes()));
+        bytes.extend(gone.iter().flat_map(|at| (*at as i16).to_le_bytes()));
         bytes.push(new.len() as u8);
-        bytes.extend(new.iter().flat_map(|tab| place(tab).to_le_bytes()));
-        for tab in new {
+        bytes.extend(new.iter().flat_map(|(at, _)| (*at as i16).to_le_bytes()));
+        for (_, tab) in new {
             let (byte, is_all) = byte_of_tab(tab.kind, tab.leader);
             if !is_all {
                 lost.push((What::ParagraphFormat, How::Approximated));
