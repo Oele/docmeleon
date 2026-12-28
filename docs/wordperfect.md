@@ -55,7 +55,7 @@ but its words stay:
 - the text of cells that are joined comes together in the first of them;
 - a note in a header, a note or a box is text below the paragraph, with a `*`.
 
-The room between two paragraphs is that below a hard return. What has no paragraph before it (at the top of a page or a cell, or after a table) is itself further down.
+The room between two paragraphs is that below a hard return. Where a document leaves only the larger of the room below the one and that above the other, so does the file. What has no paragraph before it (at the top of a page or a cell, or after a table) is itself further down.
 
 A line below a paragraph without text is drawn, in black or grey. Other lines and colours around paragraphs are left out, and told.
 

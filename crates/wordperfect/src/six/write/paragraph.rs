@@ -193,7 +193,8 @@ impl<'a> Writer<'a> {
             return 0;
         }
         let above = self.said(next, |props| props.above).unwrap_or_default();
-        units(below).max(0) + units(above).max(0)
+        let (below, above) = (units(below).max(0), units(above).max(0));
+        if self.document.shared_room { below.max(above) } else { below + above }
     }
 
     fn paragraph(&mut self, p: &'a Paragraph, next: Option<&Block>) -> Result<(), Error> {

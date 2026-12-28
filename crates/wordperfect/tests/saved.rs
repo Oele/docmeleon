@@ -1,6 +1,6 @@
 //! Random documents that are saved, read and saved again. `DOCMELEON_SEEDS` says how many, `DOCMELEON_FROM` from which seed on.
 
-use docmeleon_core::{Error, How, Limits, Loss, Losses, What};
+use docmeleon_core::{Error, How, Length, Limits, Loss, Losses, What};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 use docmeleon_wordperfect::{File, open, save, six};
@@ -169,6 +169,32 @@ fn can_be_written(Format { open, save, .. }: &Format) {
             Ok((file, _)) => drop(open(&file, &Limits::default()).unwrap()),
             Err(Error::DoesNotFit(_) | Error::Limit(_)) => {}
             Err(e) => panic!("seed {seed}: {e}"),
+        }
+    }
+}
+
+#[test]
+fn room_that_paragraphs_share() {
+    let limits = Limits::default();
+    for Format { open, save, .. } in [&FIVE, &SIX] {
+        for (shared_room, expected) in [(true, 12), (false, 18)] {
+            let of = |above, below| {
+                let [above, below] = [above, below].map(|points| Some(Length::points(points)));
+                let props = ParaProps { above, below, ..ParaProps::default() };
+                Block::Paragraph(Paragraph {
+                    props,
+                    inlines: vec![Inline::text("a")],
+                    ..Paragraph::default()
+                })
+            };
+            let section = Section { blocks: vec![of(0, 12), of(6, 0)], ..Section::default() };
+            let first = Document { sections: vec![section], shared_room, ..Document::default() };
+            let (file, losses) = save(&first, &limits).unwrap();
+            assert!(losses.is_empty(), "{losses:?}");
+            let (second, _) = open(&file, &limits).unwrap();
+            let Block::Paragraph(p) = &second.sections[0].blocks[0] else { panic!("no paragraph") };
+            let below = p.props.over(&second.default_paras).below;
+            assert_eq!(below, Some(Length::points(expected)), "{shared_room}");
         }
     }
 }

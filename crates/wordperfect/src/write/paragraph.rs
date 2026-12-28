@@ -178,7 +178,8 @@ impl<'a> Writer<'a> {
             return 0;
         }
         let above = self.said(next, |props| props.above).unwrap_or_default();
-        units(below).max(0) + units(above).max(0)
+        let (below, above) = (units(below).max(0), units(above).max(0));
+        if self.document.shared_room { below.max(above) } else { below + above }
     }
 
     /// From line to line: in 256ths of a line, and how high a line is, or 0 for as high as its letters are, which are at most so

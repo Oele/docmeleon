@@ -75,6 +75,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         Feature::PageNumbers,
         Feature::PageAlign,
         Feature::NoteNumbers,
+        Feature::SharedRoom,
     ];
     docmeleon_text::tell_absent(document, &has, &mut writer.losses, &mut writer.budget)?;
     let parts = writer.document()?;

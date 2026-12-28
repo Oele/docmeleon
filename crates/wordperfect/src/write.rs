@@ -65,7 +65,12 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         depth: 0,
         is_label: false,
     };
-    docmeleon_text::tell_absent(document, &[Feature::Borders], &mut writer.losses, &mut writer.budget)?;
+    docmeleon_text::tell_absent(
+        document,
+        &[Feature::Borders, Feature::SharedRoom],
+        &mut writer.losses,
+        &mut writer.budget,
+    )?;
     let parts = writer.document()?;
     Ok((File::from_parts(&parts, Version::V51)?, writer.losses))
 }

@@ -59,7 +59,7 @@ A character that WordPerfect has not is a `?`, or a bullet if it is the sign bef
 
 A table in a cell is a table in a box with a text, as WordPerfect has no other place for it. The box is as wide as the cell and stands in a line of its own.
 
-The room between two paragraphs is that below a hard return, as in WordPerfect. What has no paragraph before it (at the top of a page or a cell, or after a table) is itself further down.
+The room between two paragraphs is that below a hard return, as in WordPerfect. Where a document leaves only the larger of the room below the one and that above the other, so does the file. What has no paragraph before it (at the top of a page or a cell, or after a table) is itself further down.
 
 How high things are is known only to a program that lays text out, so the height of a header, which is in the file, is worked out from its fonts and the number of its lines.
 
