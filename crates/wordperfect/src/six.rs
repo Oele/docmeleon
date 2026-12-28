@@ -7,7 +7,6 @@ use docmeleon_core::{Error, Limits, Losses};
 use docmeleon_text::Document;
 
 mod codes;
-mod compound;
 mod file;
 mod packets;
 mod read;

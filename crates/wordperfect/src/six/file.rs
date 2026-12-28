@@ -9,8 +9,7 @@
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Error, Limits, What};
-
-use super::compound;
+use docmeleon_packing::ole::{Ole, is_ole};
 
 /// How the file starts, and where its length stands.
 const HEAD: usize = 16;
@@ -104,6 +103,17 @@ impl Packet<'_> {
     }
 }
 
+/// The document in an OLE file.
+fn stream_in(data: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
+    let mut budget = Budget::new(&Limits::default());
+    let ole = Ole::open(data, &mut budget)?;
+    // It may be in a storage.
+    let is_document = |name: &&str| name.rsplit('/').next() == Some("PerfectOffice_MAIN");
+    let name = ole.names().find(is_document).ok_or(Error::NotThisFormat)?;
+    let stream = ole.stream(name, &mut budget)?.ok_or(Error::NotThisFormat)?;
+    Ok(stream.data)
+}
+
 /// Whether the bytes are a document of WordPerfect 6 or later, not looking further than its first bytes.
 pub fn is_wordperfect(data: &[u8]) -> bool {
     matches!(File::parse(data), Ok(_) | Err(Error::Protected))
@@ -112,10 +122,10 @@ pub fn is_wordperfect(data: &[u8]) -> bool {
 impl<'a> File<'a> {
     /// Takes a file, if it is a document of WordPerfect 6 or later.
     pub fn parse(data: &'a [u8]) -> Result<File<'a>, Error> {
-        let around = data.starts_with(&compound::MARK).then_some(data);
+        let around = is_ole(data).then_some(data);
         let data = match around {
             // As WordPerfect 7 and later save one with objects of other programs.
-            Some(data) => compound::stream(data, "PerfectOffice_MAIN").ok_or(Error::NotThisFormat)?,
+            Some(data) => stream_in(data)?,
             None => Cow::Borrowed(data),
         };
         let head =

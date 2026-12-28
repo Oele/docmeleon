@@ -3,8 +3,9 @@
 mod six;
 
 use docmeleon_core::{Color, Error, How, Length, Limits, Rgb, Unit, What};
+use docmeleon_packing::ole;
 use docmeleon_text::*;
-use docmeleon_wordperfect::six::{Packet, open};
+use docmeleon_wordperfect::six::{File, Packet, is_wordperfect, open};
 use six::*;
 
 #[test]
@@ -616,4 +617,19 @@ fn files_that_are_not_these() {
     assert_eq!(with(10, 0), Some(Error::UnsupportedVersion));
     assert_eq!(with(12, 1), Some(Error::Protected));
     assert_eq!(open(&good[..12], &Limits::default()).err(), Some(Error::NotThisFormat));
+}
+
+#[test]
+fn a_document_in_an_ole_file() {
+    let around = |name: &str| {
+        let mut writer = ole::Writer::new([0; 16]);
+        writer.add("Other", vec![1; 5000]);
+        writer.add(name, file(Vec::new(), b"a".to_vec()));
+        writer.finish().expect("a file")
+    };
+    let data = around("PerfectOffice_MAIN");
+    assert_eq!(File::parse(&data).map(|file| file.to_bytes()), Ok(data.clone()));
+    let (document, losses) = read_file(&data);
+    assert_eq!((texts(&document.sections[0].blocks), losses.is_empty()), (vec!["a".to_owned()], true));
+    assert!(is_wordperfect(&data) && !is_wordperfect(&around("WordDocument")));
 }
