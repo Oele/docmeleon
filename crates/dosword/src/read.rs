@@ -308,7 +308,8 @@ impl<'a> Reader<'a> {
 
     /// What a paragraph says itself.
     fn said(&mut self, ruler: &Ruler, props: &mut ParaProps) {
-        // The edges of a header are those of the paper, but for the room where pages are bound.
+        // The edges of a header are those of the paper, but for the room where pages are bound. Its tab stops are where those of the text
+        // are.
         let [before, after] = if ruler.band.is_some() && !ruler.from_margin {
             [self.page.margins.left, self.page.margins.right]
         } else {
@@ -325,8 +326,7 @@ impl<'a> Reader<'a> {
         (props.above, props.below) = (some(twips(ruler.above.max(0))), some(twips(ruler.below.max(0))));
         props.keep_together = ruler.keep_together.then_some(true);
         props.keep_with_next = ruler.keep_with_next.then_some(true);
-        let stops = ruler.stops.iter().map(stop);
-        let stops: Vec<_> = stops.map(|stop| TabStop { position: stop.position - before, ..stop }).collect();
+        let stops: Vec<TabStop> = ruler.stops.iter().map(stop).collect();
         props.tabs = (!stops.is_empty()).then_some(stops);
         props.borders = self.borders(ruler);
         props.background = (ruler.shade > 0).then(|| Color::Rgb(shade(ruler.shade, ruler.shade_color)));

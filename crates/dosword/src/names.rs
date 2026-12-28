@@ -92,7 +92,7 @@ const FONTS: [(u8, &str); 7] = [
 /// after that have.
 pub(crate) fn font(number: u8) -> (&'static str, bool) {
     let (_, name) = FONTS.iter().rev().find(|font| font.0 <= number).unwrap_or(&FONTS[0]);
-    (name, FONTS.iter().any(|font| *font == (number, name)) && !matches!(number, 40 | 48))
+    (name, FONTS.contains(&(number, name)) && !matches!(number, 40 | 48))
 }
 
 /// The number for a font with this name, and whether it is the one that [`font`] gives for it.
