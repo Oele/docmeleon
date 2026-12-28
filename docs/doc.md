@@ -85,7 +85,7 @@ Files differ from the description, or say more than one would think:
 
 ## On what this rests
 
-On the published descriptions, and on 285 files (without doubles) from seven public repositories, on 2026-12-28. Of these 256 are read, 144 of them without a loss. The other 29 are of Word 6 or 95 or older (17), have a password (5), or
+On the published descriptions, and on 285 files (without doubles) from seven public repositories, on 2026-12-28. Of these 256 are read, 148 of them without a loss. The other 29 are of Word 6 or 95 or older (17), have a password (5), or
 are of another format or broken beyond reading (7).
 
 - **Written and read again:** 236 of the 256 give the same document. For 18 of the others the writer tells what changes: fields of forms, two styles of one name, the start of a list. In one file only the order of names of places at one character
