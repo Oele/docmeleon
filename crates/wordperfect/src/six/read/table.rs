@@ -29,6 +29,11 @@ pub(super) fn line(parts: &Parts<'_>, packet: u16) -> Option<Border> {
     Some(Border { kind, width: length(number(first, 3)), color: ink(color(first, 7)?) })
 }
 
+/// WordPerfect's single line, which it has if nobody asked for another.
+pub(super) fn single() -> Border {
+    Border { kind: BorderKind::Single, width: length(SINGLE), color: Color::Auto }
+}
+
 /// The colour of a line, or of letters.
 pub(super) fn ink(color: Rgb) -> Color {
     if color == Rgb::BLACK { Color::Auto } else { Color::Rgb(color) }
@@ -74,8 +79,7 @@ pub(super) fn definition(parts: &Parts<'_>, group: &Group<'_>) -> Definition {
         },
         left: if place == 4 { number(data, 2) } else { 0 },
         line: match group.packet(2) {
-            // The one that WordPerfect has if nobody asked for another.
-            0 => Some(Border { kind: BorderKind::Single, width: length(SINGLE), color: Color::Auto }),
+            0 => Some(single()),
             packet => line(parts, packet),
         },
         around: border(parts, group.packet(1)).map(|border| border.sides).unwrap_or_default(),

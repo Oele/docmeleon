@@ -12,7 +12,7 @@ use docmeleon_text::*;
 
 use pages::{Pages, Start};
 use state::{HALF_INCH, State, length};
-use story::{Edges, Jump, Kind, Open, Room, Story};
+use story::{Along, Edges, Jump, Kind, Open, Room, Rule, Story};
 use table::Frame;
 
 /// A document on its way.
@@ -60,10 +60,11 @@ impl Builder {
         }
         // Below a table the text goes on, if only with a line that has nothing.
         let is_below = story.kind == Kind::Main && matches!(story.blocks.last(), Some(Block::Table(_)));
-        if story.open.state.is_some() || story.is_new_line || story.blocks.is_empty() || is_below {
+        if story.has_line() || story.is_new_line || story.blocks.is_empty() || is_below {
             story.is_last = story.kind != Kind::Main;
-            self.close(story)?;
+            return self.close(story);
         }
+        self.no_line(story);
         Ok(())
     }
 
@@ -72,6 +73,7 @@ impl Builder {
     /// Puts letters at the end of the paragraph.
     pub(crate) fn letters(&mut self, story: &mut Story, letters: &str) -> Result<(), Error> {
         self.begin(story)?;
+        self.go_on(story);
         self.budget.memory(letters.len())?;
         story.open.has_text = true;
         self.dress(story);
@@ -91,10 +93,34 @@ impl Builder {
     /// Puts something else there.
     pub(crate) fn put(&mut self, story: &mut Story, kind: InlineKind) -> Result<(), Error> {
         self.begin(story)?;
+        self.go_on(story);
         self.budget.memory(size_of::<Inline>())?;
         let props = self.dress(story).clone();
         story.open.inlines.push(Inline { props, ..Inline::new(kind) });
         Ok(())
+    }
+
+    /// What comes next is further down by so much, or further up.
+    pub(crate) fn move_down(&mut self, by: i32, story: &mut Story) {
+        let open = &mut story.open;
+        let room = if open.has_text { &mut open.below } else { &mut open.above };
+        *room = room.saturating_add(by);
+    }
+
+    /// Something else comes on the line of the text. If it is not as high as the first of it, there is no place for that.
+    fn go_on(&mut self, story: &mut Story) {
+        if story.open.below != 0 {
+            self.lose(What::ParagraphFormat, How::Dropped);
+        }
+    }
+
+    /// Draws a line on the line that the text is in.
+    pub(crate) fn rule(&mut self, rule: Rule, story: &mut Story) {
+        if story.open.rule.is_none() {
+            story.open.rule = Some((rule, story.state.clone()));
+        } else {
+            self.lose(What::Object, How::Dropped);
+        }
     }
 
     /// Puts a tab, with a line below it only if this says so of tabs.
@@ -135,7 +161,12 @@ impl Builder {
 
     /// Something starts here, a paragraph or a table: now it is known on which page it is.
     pub(crate) fn begin(&mut self, story: &mut Story) -> Result<(), Error> {
-        if story.open.state.is_some() {
+        let is_bare = story.open.is_bare();
+        if let Some(state) = &mut story.open.state {
+            if is_bare {
+                // What codes say here still holds for the paragraph. How high its lines are goes by its first font.
+                *state = State { font: state.font.clone(), ..story.state.clone() };
+            }
             return Ok(());
         }
         story.open.state = Some(story.state.clone());
@@ -184,7 +215,26 @@ impl Builder {
         self.begin(story)?;
         self.budget.memory(size_of::<Block>())?;
         story.open.close_link();
-        let open = std::mem::take(&mut story.open);
+        let mut open = std::mem::take(&mut story.open);
+        let is_rule = open.is_rule();
+        // There is no text in the text above it.
+        let is_alone = open.is_box && open.inlines.is_empty();
+        if is_alone && (open.above, open.below) != (0, 0) {
+            self.lose(What::ParagraphFormat, How::Dropped);
+            (open.above, open.below) = (0, 0);
+        }
+        let moved = [open.above, open.below];
+        if is_rule {
+            self.lose(What::Object, How::Approximated);
+            open.state = open.rule.as_ref().map(|rule| rule.1.clone());
+        }
+        let below_text = if is_rule { None } else { open.rule.take() };
+        let below_text = below_text.map(|(rule, _)| rule);
+        if let Some(rule) = &below_text {
+            // Only one from margin to margin can be the line below a paragraph with text.
+            let is_wide = matches!(rule.along, Along::All) && !open.is_box;
+            self.lose(What::Object, if is_wide { How::Approximated } else { How::Dropped });
+        }
         if open.is_box {
             if open.inlines.is_empty() && !story.after.is_empty() {
                 // The line has only a box, and its text is there already.
@@ -212,9 +262,27 @@ impl Builder {
             // The room below is of a hard return, and there is none.
             paragraph.props.below = Some(Length::ZERO).filter(|zero| default.below != Some(*zero));
         }
+        let last = match story.blocks.last_mut() {
+            Some(Block::Paragraph(last)) => Some(last),
+            _ => None,
+        };
+        if !move_text(&mut paragraph, last, moved, default) {
+            self.losses.add(What::ParagraphFormat, How::Dropped, at);
+        }
         if !story.frames.is_empty() {
             // In a table that holds for its rows.
             paragraph.props.keep_together = None;
+        }
+        if let Some(Rule { look, along: Along::All }) = below_text {
+            paragraph.props.borders.get_or_insert_default().sides.bottom = Some(look);
+        }
+        if is_rule
+            && let Some(Block::Paragraph(last)) = story.blocks.last()
+            && last.props.borders == paragraph.props.borders
+            && let Some(borders) = &mut paragraph.props.borders
+        {
+            // Paragraphs with the same lines around them have those together.
+            borders.between = borders.sides.bottom;
         }
         story.blocks.push(Block::Paragraph(paragraph));
         story.blocks.append(&mut story.after);
@@ -224,7 +292,25 @@ impl Builder {
 
     /// Ends the paragraph if there is something in it.
     pub(crate) fn close_any(&mut self, story: &mut Story) -> Result<(), Error> {
-        if story.open.state.is_some() { self.close(story) } else { Ok(()) }
+        if story.open.is_there() {
+            return self.close(story);
+        }
+        self.no_line(story);
+        Ok(())
+    }
+
+    /// There is no paragraph here. What comes next may be further down all the same, and that goes below the last one.
+    fn no_line(&mut self, story: &mut Story) {
+        let by = length(std::mem::take(&mut story.open.above));
+        let usual = self.document.default_paras.below;
+        let is_right = match story.blocks.last_mut() {
+            _ if by == Length::ZERO => true,
+            Some(Block::Paragraph(last)) => move_by(&mut last.props.below, usual, by),
+            _ => false,
+        };
+        if !is_right {
+            self.lose(What::ParagraphFormat, How::Dropped);
+        }
     }
 
     /// Jumps to a place in the line, where the text goes on.
@@ -367,13 +453,14 @@ impl Builder {
         if matches!(story.frames.last(), Some(Frame::Table { table, .. }) if !table.has_cell()) {
             return Ok(());
         }
-        if story.open.state.is_some()
+        if story.open.is_there()
             || story.is_new_line
             || !matches!(story.blocks.last(), Some(Block::Paragraph(_)))
         {
             story.is_last = true;
             self.close(story)?;
         }
+        self.no_line(story);
         self.budget.memory(size_of::<Cell>())?;
         match story.frames.last_mut() {
             Some(Frame::Table { table, .. }) => table.end_cell(std::mem::take(&mut story.blocks)),
@@ -450,9 +537,10 @@ impl Builder {
             return Ok(());
         }
         if story.kind == Kind::Main && story.frames.is_empty() && self.pages.next.columns.is_some() {
-            if story.open.state.is_some() || story.is_new_line || story.is_new_column {
+            if story.has_line() || story.is_new_line || story.is_new_column {
                 self.close(story)?;
             }
+            self.no_line(story);
             (story.is_new_column, story.is_new_line) = (true, true);
             return Ok(());
         }
@@ -465,14 +553,49 @@ impl Builder {
             return self.close(story);
         }
         // A line without anything is a line too, and so is a page.
-        if story.open.state.is_some() || story.is_new_line || self.pages.is_fresh() {
+        if story.has_line() || story.is_new_line || self.pages.is_fresh() {
             self.close(story)?;
         }
+        self.no_line(story);
         not_with_next(story.blocks.last_mut().map(std::slice::from_mut).unwrap_or_default());
         self.pages.break_page();
         story.is_new_line = true;
         Ok(())
     }
+}
+
+/// Puts a paragraph so much further down, and what comes after it further down than that. This gives false if there is no room to go
+/// up.
+fn move_text(p: &mut Paragraph, last: Option<&mut Paragraph>, by: [i32; 2], default: &ParaProps) -> bool {
+    let [above, mut below] = by.map(length);
+
+    let mut is_right = true;
+    if above != Length::ZERO {
+        let is_break = matches!(p.inlines.first(), Some(Inline { kind: InlineKind::Break(_), .. }));
+        // The room between paragraphs is that below the first, also where else it is told.
+        let last = last.filter(|_| !is_break && p.props.page_break_before != Some(true));
+        let (room, usual) = match last {
+            Some(last) => (&mut last.props.below, default.below),
+            None => (&mut p.props.above, default.above),
+        };
+        if !move_by(room, usual, above) {
+            (is_right, below) = (false, below + above);
+        }
+    }
+    if below != Length::ZERO {
+        is_right &= move_by(&mut p.props.below, default.below, below);
+    }
+    is_right
+}
+
+/// Makes room so much more, if that can be.
+fn move_by(room: &mut Option<Length>, usual: Option<Length>, by: Length) -> bool {
+    let new = room.or(usual).unwrap_or_default() + by;
+    let can_be = new >= Length::ZERO;
+    if can_be {
+        *room = Some(new).filter(|&new| new != usual.unwrap_or_default());
+    }
+    can_be
 }
 
 /// Moves what is in a box to where the line with it starts.

@@ -9,14 +9,16 @@ use docmeleon_text::*;
 use super::table::ink;
 use crate::build::state::{Ruler, State, Stop};
 use crate::six::codes::Group;
-use crate::six::packets::{LANGUAGES, number, parts, signed, word};
+use crate::six::packets::{LANGUAGES, number, signed, word};
 
 /// Of a tab stop: how many times the one before it comes again, each so much further.
 const AGAIN: u8 = 0x80;
 /// No more tab stops than this are read. WordPerfect has 40.
 const MOST_STOPS: usize = 200;
 /// More lines than this are not between paragraphs, and not in one line.
-const MOST_LINES: u32 = 100 * 256;
+const MOST_LINES: u32 = 100 * ONE;
+/// One line.
+const ONE: u32 = 0x1_0000;
 
 /// The tab stops of a code.
 fn ruler(data: &[u8]) -> Option<Ruler> {
@@ -57,17 +59,24 @@ fn ruler(data: &[u8]) -> Option<Ruler> {
 pub(super) fn change(state: &mut State, group: &Group<'_>) -> bool {
     let data = group.data;
     let first = data.first().copied().unwrap_or(0);
-    let lines = |at: usize| parts(data, at).filter(|&lines| lines <= MOST_LINES);
+    let lines = data.first_chunk().map(|&lines| u32::from_le_bytes(lines)).filter(|&n| n <= MOST_LINES);
     let more = &mut state.more;
     match (group.group, group.which) {
         (0xd1, 0x06) => state.no_lone_lines = first & 1 != 0,
-        (0xd2, which @ (0 | 1)) => state.margins[usize::from(which)] = number(data, 0),
+        // One that is wider than any paper is a mistake.
+        (0xd2, which @ (0 | 1)) => {
+            if let Some(margin) = word(data, 0).filter(|&margin| margin < 0x8000) {
+                state.margins[usize::from(which)] = margin.into();
+            }
+        }
         (0xd3, 0x00) => {
             state.height = word(data, 0).unwrap_or(0);
             more.least = word(data, 2).unwrap_or(0);
         }
         (0xd3, 0x01) => {
-            state.spacing = lines(0).filter(|&lines| lines > 0).map_or(state.spacing, |lines| lines as u16)
+            if let Some(lines) = lines.filter(|&lines| lines > 0) {
+                (state.spacing, more.spacing) = ((lines >> 8) as u16, Some(lines));
+            }
         }
         (0xd3, 0x04) => {
             if let Some(ruler) = ruler(data) {
@@ -87,7 +96,7 @@ pub(super) fn change(state: &mut State, group: &Group<'_>) -> bool {
         }
         (0xd3, 0x07) => state.leading = signed(data, 0) as i16,
         (0xd3, 0x0a) => {
-            more.lines_below = lines(0).map_or(0, |lines| lines.saturating_sub(256));
+            more.lines_below = lines.map_or(0, |lines| lines.saturating_sub(ONE));
             more.below = number(data, 4);
         }
         (0xd3, 0x0b) => more.first_line = signed(data, 0),

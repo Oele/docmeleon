@@ -6,13 +6,13 @@ mod table;
 
 use std::rc::Rc;
 
-use docmeleon_core::{Error, How, Limits, Losses, Place as Where, What};
+use docmeleon_core::{Color, Error, How, Limits, Losses, Place as Where, Rgb, What};
 use docmeleon_packing::wordperfect::{Version, combining, text_of};
 use docmeleon_text::*;
 
-use crate::build::pages::{self, Band};
+use crate::build::pages::{self, Band, MarginCounts};
 use crate::build::state::{HALF_INCH, REDLINE, Ruler, State, length};
-use crate::build::story::{Columns as Defined, Edges, Jump, Kind, Story};
+use crate::build::story::{Along, Columns as Defined, Edges, Jump, Kind, Rule, Story};
 use crate::build::table::{Definition, Frame, TableFrame};
 use crate::build::{Builder, not_with_next};
 use crate::codes::{Code, codes};
@@ -47,6 +47,26 @@ fn word(data: &[u8], at: usize) -> Option<u16> {
 
 fn number(data: &[u8], at: usize) -> i32 {
     word(data, at).map_or(0, i32::from)
+}
+
+/// A line that is drawn from left to right on the line of the text. There is no place for one that is elsewhere on the page.
+fn rule(data: &[u8]) -> Option<Rule> {
+    let (&down, &across, &shade) = (data.get(2)?, data.get(3)?, data.get(32)?);
+    let (long, thick, at) = (number(data, 4), number(data, 6), number(data, 8));
+    let along = match across & 7 {
+        0 => Along::Part(Alignment::Left, long),
+        1 => Along::Part(Alignment::Right, long),
+        2 => Along::Part(Alignment::Center, long),
+        3 => Along::All,
+        _ => Along::Places([at, at + long]),
+    };
+    if down >> 2 & 7 != 0 || thick == 0 || long == 0 && !matches!(along, Along::All) {
+        return None;
+    }
+    // So much of it is black, in percents.
+    let grey = ((100 - u16::from(shade.min(100))) * 255 / 100) as u8;
+    let color = if grey == 0 { Color::Auto } else { Color::Rgb(Rgb::from_bytes([grey; 3])) };
+    Some(Rule { look: Border { kind: BorderKind::Single, width: length(thick), color }, along })
 }
 
 impl Reader<'_> {
@@ -85,24 +105,18 @@ impl Reader<'_> {
 
     /// The margins that most letters have. Those of a table or of columns are not among them.
     fn most_margins(&mut self) -> [i32; 2] {
-        let mut counts: Vec<([i32; 2], usize)> = Vec::new();
+        let mut counts = MarginCounts::default();
         let mut now = self.out.first.margins;
-        let mut add = |margins: [i32; 2], count: usize| {
-            if let Some(known) = counts.iter_mut().find(|known| known.0 == margins) {
-                known.1 += count;
-            } else if counts.len() < 256 {
-                // A text has not more than some; with very many of them the first ones do.
-                counts.push((margins, count));
-            }
-        };
         for (_, code) in codes(&self.parts.text) {
             match code {
-                Code::Letters(letters) => add(now, letters.len()),
+                Code::Letters(letters) => counts.add(now, letters.len()),
+                // Letters that ASCII does not have, and the hyphen.
+                Code::Single(0xa9) | Code::Fixed(0xc0, _) => counts.add(now, 1),
                 Code::Group(0xd0, 1, data) if data.len() >= 8 => now = [number(data, 4), number(data, 6)],
                 _ => {}
             }
         }
-        counts.iter().rev().max_by_key(|count| count.1).map_or(self.out.first.margins, |count| count.0)
+        counts.most().unwrap_or(self.out.first.margins)
     }
 
     fn info(&mut self) {
@@ -332,7 +346,8 @@ impl Reader<'_> {
         let target = if target > 0 { target } else { story.state.ruler.after(margins[0], place) };
         self.out.begin(story)?;
         if data[0] & 1 != 0 {
-            let more = if more > 0 { more } else { target - story.open.left.unwrap_or(margins[0]) };
+            let from = if story.open.has_text { story.open.left.unwrap_or(margins[0]) } else { place };
+            let more = if more > 0 { more } else { target - from };
             story.open.right = story.open.right.saturating_add(more.max(0));
         }
         let leader = if data[0] & 0x10 != 0 { TabLeader::Dots } else { TabLeader::None };
@@ -396,6 +411,10 @@ impl Reader<'_> {
             // The numbers of notes, and lines with numbers.
             (0xd3, 2 | 3) | (0xd2, 3 | 4) => self.out.lose(What::Note, How::Approximated),
             (0xd3, 5) => self.out.lose(What::Section, How::Dropped),
+            (0xd3, 6) if data.first().is_some_and(|flags| flags & 3 == 0) => {
+                let by = word(data, 3).unwrap_or(0);
+                self.out.move_down(i32::from(by.cast_signed()), story);
+            }
             // Text at a place of its own.
             (0xd3, 6) => self.out.lose(What::ParagraphFormat, How::Dropped),
             // What a number is put on in its column: a point or a comma, or something else.
@@ -453,6 +472,10 @@ impl Reader<'_> {
             (0xd9, 1) => story.is_held = true,
             (0xd9, 2) => self.out.lose(What::Comment, How::Dropped),
             (0xda, 0..=4) => return self.a_box(data, story, depth),
+            (0xda, 5) => match rule(data) {
+                Some(rule) => self.out.rule(rule, story),
+                None => self.out.lose(What::Object, How::Dropped),
+            },
             (0xda, _) => self.out.lose(What::Object, How::Dropped),
             (0xdb, 0 | 2) => self.out.lose(What::Style, How::Replaced),
             (0xdc, 0) => self.cell(data, story)?,

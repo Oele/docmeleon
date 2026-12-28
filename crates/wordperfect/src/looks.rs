@@ -1,5 +1,37 @@
 //! How letters look: attributes, what kinds of fonts there are, and languages.
 
+use std::borrow::Cow;
+
+use docmeleon_packing::signs::sign;
+
+/// A text in this font, with characters for the signs that only this font has at their places, as far as they are known.
+pub(crate) fn with_signs<'a>(text: &'a str, font: &str) -> Cow<'a, str> {
+    if text.contains(|c| ('\u{f000}'..='\u{f0ff}').contains(&c)) {
+        Cow::Owned(text.chars().map(|c| sign(font, c).unwrap_or(c)).collect())
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// What stands for a character that WordPerfect does not have.
+pub(crate) fn instead(c: char) -> &'static str {
+    match c {
+        '\u{2007}' | '\u{202f}' => "\u{a0}",
+        '\t' | '\u{2000}'..='\u{200a}' | '\u{205f}' | '\u{3000}' => " ",
+        // They say how what is beside them looks or which way it goes, and are not seen themselves.
+        '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' => "",
+        '\u{fe00}'..='\u{fe0f}' | '\u{feff}' => "",
+        _ if c.is_control() => "",
+        // The text with a question mark says that something is gone.
+        _ => "?",
+    }
+}
+
+/// Whether a character that WordPerfect has not can be another sign before an item of a list.
+pub(crate) fn is_bullet(c: char) -> bool {
+    !c.is_alphanumeric() && !c.is_control()
+}
+
 /// The attributes, by their numbers in codes.
 pub(crate) const SUPERSCRIPT: u8 = 5;
 pub(crate) const SUBSCRIPT: u8 = 6;

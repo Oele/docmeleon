@@ -1,8 +1,13 @@
 //! What the code of a box and the style of the box say.
 
+use docmeleon_text::{Alignment, Border};
+
+use super::table::{ink, line, single};
+use crate::build::state::length;
+use crate::build::story::{Along, Rule};
 use crate::six::codes::Group;
 use crate::six::file::Parts;
-use crate::six::packets::{BOX_STYLE, CONTENT, TEXT, number, word};
+use crate::six::packets::{BOX_STYLE, CONTENT, TEXT, color, number, word};
 
 /// What is in a box.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -13,6 +18,33 @@ pub(super) enum Content {
     Image,
     Equation,
     Other,
+}
+
+/// A line that is drawn from left to right on the line of the text. There is no place for others.
+pub(super) fn rule(parts: &Parts<'_>, group: &Group<'_>) -> Option<Rule> {
+    let data = group.data;
+    let [flags, across, down] = [*data.get(16)?, *data.get(17)?, *data.get(21)?];
+    let (at, thick, long) = (number(data, 18), number(data, 24), number(data, 26));
+    let (is_upright, is_on_line) = (flags & 1 != 0, down & 3 == 2);
+    let along = match (across & 1, across >> 2 & 7) {
+        (0, _) => Along::Places([at, at + long]),
+        (_, 0) => Along::Part(Alignment::Left, long),
+        (_, 1) => Along::Part(Alignment::Right, long),
+        (_, 2) => Along::Part(Alignment::Center, long),
+        _ => Along::All,
+    };
+    if is_upright || !is_on_line || long == 0 && !matches!(along, Along::All) {
+        return None;
+    }
+    let mut look = if group.packet(0) == 0 { single() } else { line(parts, group.packet(0))? };
+    if flags & 2 != 0 {
+        look = Border { width: length(thick), ..look };
+    }
+    // It has a colour of its own, or that of its kind of line.
+    if data.get(34).is_some_and(|flags| flags & 1 != 0) {
+        look.color = ink(color(data, 35)?);
+    }
+    Some(Rule { look, along })
 }
 
 /// A box, as far as a document has a place for it.

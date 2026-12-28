@@ -9,7 +9,7 @@ A file begins with `ff 57 50 43`, so `version` is sure of it. A head of 16 bytes
 after them comes the text. The text is a row of bytes: ASCII, codes of one byte, codes of a fixed length, and codes with their length in them, which `codes` gives one by one.
 
 `File::parse` keeps every byte, and `to_bytes` gives the same file. `File::parts` takes it apart and `File::from_parts` makes a file of 5.0 or 5.1. A file with a password gives `Error::Protected`, one of WordPerfect 6
-or later `Error::UnsupportedVersion`.
+or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of their own, `six`.
 
 ## What is read
 
@@ -17,24 +17,27 @@ or later `Error::UnsupportedVersion`.
 |---|---|
 | Hard returns; soft returns and soft pages | Paragraphs; nothing, or the space that the line ended with |
 | WordPerfect's own characters | Unicode: 1,371 of the 1,454 of 5.0 and 1,528 of the 1,618 of 5.1. The others are � and are told; most are parts of signs that are built of several |
+| A hyphen where a line can end; one where it cannot | `-` for both |
 | Codes for fonts, sizes and attributes | The properties of the characters after them. The size is that of the font that the code names, for the large and small attributes too |
 | Codes for margins, spacing, justification, tabs | The properties of the paragraphs that start after them |
 | Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones |
 | Text after a code that brings it back to the left | The first line's place |
 | "Block protect" and "conditional end of page" | Paragraphs that are kept together and with the next |
 | Room below a hard return | Room below the paragraph. The last line of a cell, a header or a note has none |
+| Text that is further down than it would be ("advance") | Room between paragraphs, if it holds for a whole line. Text that is higher up, or on another place in its line, is where it would be without that, and that is told |
 | Paper, margins at the top and bottom, page numbers | A section. A code in the middle of a page holds from the next page on, as in WordPerfect |
 | Headers and footers A and B, for all, odd or even pages | The same. If the first page has none, or others, it has headers of its own |
 | Newspaper columns; parallel columns | Columns; a table without lines |
 | Tables | Tables, with joined cells, lines and shades |
 | Footnotes and endnotes | The same. A note that WordPerfect numbered anew only says so in a loss |
 | Boxes | A picture stands in the line, as WPG with the head of a file of its own. A box with text becomes paragraphs after the one that it is in, and so does a caption |
+| Lines that are drawn | One from left to right that is alone in its line of text: the line below a paragraph without text. One as wide as the text, in a paragraph with text: the line below that. Both are told as nearly the same |
 | A formula | The text that was typed for it |
 | The number of an outline | The number as it was shown last. That is told |
 | The summary | Title, subject, author, keywords and comment |
 | Styles | The look that they give. That is told |
 
-Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, lines that are drawn, line numbers, text at a place of its own on the page, how wide letters
+Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, other lines that are drawn, line numbers, text at a place of its own on the page, how wide letters
 and spaces are, pairs of letters that come closer, text from right to left, codes for a printer, and what else the summary says, such as the date and who typed the text.
 
 Left out without a word: how far spaces may be stretched to fill a line, where words may be broken, and what WordPerfect worked out for the screen and the printer.
@@ -52,8 +55,12 @@ but its words stay:
 - the text of cells that are joined comes together in the first of them;
 - a note in a header, a note or a box is text below the paragraph, with a `*`.
 
+The room between two paragraphs is that below a hard return. What has no paragraph before it (at the top of a page or a cell, or after a table) is itself further down.
+
+A line below a paragraph without text is drawn, in black or grey. Other lines and colours around paragraphs are left out, and told.
+
 Hidden text is shown. Left out are backgrounds of text, the space between letters, languages that WordPerfect does not know, text from right to left, and pictures that are not WPG.
-Raised and lowered text becomes superscript and subscript. A character that WordPerfect has not is a `?`.
+Raised and lowered text becomes superscript and subscript. A character that WordPerfect has not is a `?`, or a bullet if it is the sign before an item of a list; signs of the fonts Symbol and Wingdings become the characters that they show. A space of another width is a space, and what is not seen, such as the sign that joins two letters, is left out.
 
 How high things are is known only to a program that lays text out, so three things are estimates:
 

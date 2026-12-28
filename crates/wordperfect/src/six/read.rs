@@ -16,7 +16,7 @@ use docmeleon_text::*;
 use super::codes::{Code, Group, codes};
 use super::file::{File, Parts};
 use super::packets::{self, number, word};
-use crate::build::pages::{self, Band};
+use crate::build::pages::{self, Band, MarginCounts};
 use crate::build::state::{BaseFont, HALF_INCH, REDLINE, Ruler, State, length};
 use crate::build::story::{Columns as Defined, Edges, Jump, Kind, Story};
 use crate::build::table::{CellLines, Definition, Frame, TableFrame};
@@ -25,7 +25,7 @@ use boxes::{Content, NewBox};
 use table::NewCell;
 
 /// The letters that have a byte of their own.
-const LETTERS: [&str; 32] = [
+pub(super) const LETTERS: [&str; 32] = [
     "å", "Å", "æ", "Æ", "ä", "Ä", "á", "à", "â", "ã", "Ã", "ç", "Ç", "ë", "é", "É", "è", "ê", "í", "ñ", "Ñ",
     "ø", "Ø", "õ", "Õ", "ö", "Ö", "ü", "Ü", "ú", "ù", "ß",
 ];
@@ -159,18 +159,13 @@ impl<'p> Reader<'p> {
 
     /// Goes through the text for what has to be known before it is read. It gives the margins that most letters have.
     fn look_ahead(&mut self, text: &[u8]) -> [i32; 2] {
-        let mut counts: Vec<([i32; 2], usize)> = Vec::new();
+        let mut counts = MarginCounts::default();
         let mut now = self.out.first.margins;
         for (_, code) in codes(text) {
             match code {
-                Code::Letters(letters) => {
-                    if let Some(known) = counts.iter_mut().find(|known| known.0 == now) {
-                        known.1 += letters.len();
-                    } else if counts.len() < 256 {
-                        // A text has not more than some; with very many of them the first ones do.
-                        counts.push((now, letters.len()));
-                    }
-                }
+                Code::Letters(letters) => counts.add(now, letters.len()),
+                // Letters that ASCII does not have, and the hyphen.
+                Code::Single(0x01..=0x20 | 0x84) | Code::Fixed(0xf0, _) => counts.add(now, 1),
                 Code::Group(Group { group: 0xd1, which: 0x16, data, .. }) => {
                     self.delayed.extend(word(data, 1));
                 }
@@ -180,7 +175,7 @@ impl<'p> Reader<'p> {
                 _ => {}
             }
         }
-        counts.iter().rev().max_by_key(|count| count.1).map_or(self.out.first.margins, |count| count.0)
+        counts.most().unwrap_or(self.out.first.margins)
     }
 
     fn info(&mut self) -> Result<(), Error> {
@@ -508,6 +503,10 @@ impl<'p> Reader<'p> {
             (0xdd, 0 | 4) => self.out.lose(What::Style, How::Replaced),
             (0xde, _) => self.out.lose(What::Field, How::Dropped),
             (0xdf, 0..=2) => self.a_box(group, story, depth)?,
+            (0xdf, 3) => match boxes::rule(self.parts, group) {
+                Some(rule) => self.out.rule(rule, story),
+                None => self.out.lose(What::Object, How::Dropped),
+            },
             (0xdf, _) => self.out.lose(What::Object, How::Dropped),
             (0xe0, _) => self.tab(which, group.rest, story)?,
             // What another program gives, and what only one kind of computer has.
@@ -528,6 +527,9 @@ impl<'p> Reader<'p> {
     ) -> Result<Option<Skip>, Error> {
         let data = group.data;
         match group.which {
+            0x05 if data.first().is_some_and(|flags| flags & 1 == 0) => {
+                self.out.move_down(packets::signed(data, 1), story);
+            }
             // Text at a place of its own.
             0x04 | 0x05 => self.out.lose(What::ParagraphFormat, How::Dropped),
             // Marks for an index, a table of contents, a list or a reference.
@@ -546,11 +548,15 @@ impl<'p> Reader<'p> {
             // So many lines from here on stay on one page.
             0x1f => story.is_held = data.first().is_some_and(|&lines| lines > 0),
             0x20 => {
+                self.out.begin(story)?;
                 story.open.has_text = true;
+                story.open.close_date();
+                story.open.date = Some(story.open.inlines.len());
                 let field = Field { kind: FieldKind::Date, result: Vec::new() };
                 self.out.put(story, InlineKind::Field(field))?;
-                return Ok(Some(Skip::Shown(0xd4, 0x21)));
             }
+            // What it shows was the date when the file was saved.
+            0x21 => story.open.close_date(),
             0x25 => self.bookmark(group, story)?,
             0x26 => story.state.is_block = true,
             0x27 => {
@@ -573,7 +579,10 @@ impl<'p> Reader<'p> {
                 if out.chars().count() != 1 {
                     self.out.lose(What::Character, How::Approximated);
                 }
-                self.out.letters(story, &(out + &marks))?;
+                out += &marks;
+                if !out.is_empty() {
+                    self.out.letters(story, &out)?;
+                }
             }
             0x2a => self.definition = Some(table::definition(self.parts, group)),
             0x2c => {
@@ -588,6 +597,8 @@ impl<'p> Reader<'p> {
             0x37 => self.out.end_link(story)?,
             0x46 => {
                 if let Some(text) = self.text_in(group.packet(0)) {
+                    // What a paragraph starts with is not hidden.
+                    self.out.begin(story)?;
                     story.state.more.is_hidden = true;
                     story.dress = None;
                     self.text(text, story, depth + 1)?;
@@ -860,17 +871,19 @@ impl<'p> Reader<'p> {
     fn tab(&mut self, which: u8, rest: &[u8], story: &mut Story) -> Result<(), Error> {
         let more = &story.state.more;
         let margins = self.out.room(story, &story.state).margins;
-        let start = margins[0] + more.indents[0] + more.first_line;
+        // The stops go along with the margin of the paragraph.
+        let left = margins[0] + more.indents[0];
+        let start = left + more.first_line;
         let place = story.open.place(start);
         let ruler = story.state.ruler.clone();
         let leader = if which & 2 != 0 { TabLeader::Dots } else { TabLeader::None };
         // The first place that WordPerfect noted is where the text went on.
         let went = number(rest, 0);
-        let next = if went > 0 { went } else { ruler.after(margins[0], place) };
+        let next = if went > 0 { went } else { ruler.after(left, place) };
         let middle = (margins[0] + margins[1]) / 2;
         let (kind, target, is_between) = match which & 0xf8 {
             0x00 => {
-                let to = if went > 0 && went < place { went } else { ruler.before(margins[0], place) };
+                let to = if went > 0 && went < place { went } else { ruler.before(left, place) };
                 if story.open.has_text {
                     self.out.lose(What::ParagraphFormat, How::Dropped);
                 } else {
@@ -883,7 +896,10 @@ impl<'p> Reader<'p> {
             0x30 | 0x38 => {
                 self.out.begin(story)?;
                 if which & 0xf8 == 0x38 {
-                    let more = next - story.open.left.unwrap_or(margins[0]);
+                    // By as much as it moves the left edge.
+                    let from =
+                        if story.open.has_text { story.open.left.unwrap_or(margins[0]) } else { place };
+                    let more = next - from;
                     story.open.right = story.open.right.saturating_add(more.max(0));
                 }
                 return self.out.indent(next, leader, story);
@@ -898,15 +914,15 @@ impl<'p> Reader<'p> {
                     _ => TabKind::Decimal,
                 };
                 // Which of the places it is depends on the version, so it is the one that has a stop.
-                let is_stop = |&place: &i32| place > 0 && ruler.stop_at(margins[0], place).is_some();
+                let is_stop = |&place: &i32| place > 0 && ruler.stop_at(left, place).is_some();
                 let noted = [6, 4, 2, 0].map(|at| number(rest, at)).into_iter().find(is_stop);
-                let noted = noted.or_else(|| ruler.next_of(margins[0], place, kind));
-                (kind, noted.unwrap_or_else(|| ruler.after(margins[0], place)), false)
+                let noted = noted.or_else(|| ruler.next_of(left, place, kind));
+                (kind, noted.unwrap_or_else(|| ruler.after(left, place)), false)
             }
             _ => (TabKind::Left, next, false),
         };
         // The code only knows dots.
-        let stop = ruler.stop_at(margins[0], target).filter(|stop| stop.kind == kind);
+        let stop = ruler.stop_at(left, target).filter(|stop| stop.kind == kind);
         let leader = stop.map_or(leader, |stop| stop.leader);
         self.out.jump(Jump { at: 0, kind, target, leader, is_between }, story)
     }
@@ -915,8 +931,8 @@ impl<'p> Reader<'p> {
     fn a_box(&mut self, group: &Group<'_>, story: &mut Story, depth: usize) -> Result<(), Error> {
         let new = NewBox::new(self.parts, group);
         let [width, height] = new.size;
-        let left = self.out.first.margins[0];
-        let edges = [left, left + if width > 0 { width } else { 6 * HALF_INCH }];
+        // Places in it are counted from its own edge.
+        let edges = [0, if width > 0 { width } else { 6 * HALF_INCH }];
         match new.content {
             Content::Image => match self.picture(new.packet)? {
                 Some(picture) => {

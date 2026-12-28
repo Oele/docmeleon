@@ -18,16 +18,16 @@ pub(crate) fn length(n: i32) -> Length {
 }
 
 /// The attributes, as bits.
-const SUPERSCRIPT: u16 = 1 << 5;
-const SUBSCRIPT: u16 = 1 << 6;
-const OUTLINE: u16 = 1 << 7;
-const ITALIC: u16 = 1 << 8;
-const SHADOW: u16 = 1 << 9;
+pub(crate) const SUPERSCRIPT: u16 = 1 << 5;
+pub(crate) const SUBSCRIPT: u16 = 1 << 6;
+pub(crate) const OUTLINE: u16 = 1 << 7;
+pub(crate) const ITALIC: u16 = 1 << 8;
+pub(crate) const SHADOW: u16 = 1 << 9;
 pub(crate) const REDLINE: u16 = 1 << 10;
-const DOUBLE_UNDERLINE: u16 = 1 << 11;
-const BOLD: u16 = 1 << 12;
-const STRIKEOUT: u16 = 1 << 13;
-const UNDERLINE: u16 = 1 << 14;
+pub(crate) const DOUBLE_UNDERLINE: u16 = 1 << 11;
+pub(crate) const BOLD: u16 = 1 << 12;
+pub(crate) const STRIKEOUT: u16 = 1 << 13;
+pub(crate) const UNDERLINE: u16 = 1 << 14;
 const SMALL_CAPS: u16 = 1 << 15;
 
 /// How large text with each of the first five attributes is, in percents of the font, unless the printer has a font for it: extra
@@ -198,7 +198,9 @@ pub(crate) struct More {
     /// How much further in than the margins paragraphs start and end, and how much further than that their first lines start.
     pub(crate) indents: [i32; 2],
     pub(crate) first_line: i32,
-    /// What comes below each paragraph: 256ths of a line more than one, and a length.
+    /// From line to line in 65536ths of a line, if that is said.
+    pub(crate) spacing: Option<u32>,
+    /// What comes below each paragraph: 65536ths of a line more than one, and a length.
     pub(crate) lines_below: u32,
     pub(crate) below: i32,
     /// How high lines are at least, or 0.
@@ -283,11 +285,14 @@ impl State {
     pub(crate) fn paras(&self) -> ParaProps {
         let line_spacing = match self.height {
             0 if self.more.least > 0 => LineSpacing::AtLeast(length(self.more.least.into())),
-            0 => LineSpacing::Multiple(Lines::new(u32::from(self.spacing), 256)),
+            0 => LineSpacing::Multiple(match self.more.spacing {
+                Some(spacing) => Lines::new(spacing, 0x1_0000),
+                None => Lines::new(u32::from(self.spacing), 256),
+            }),
             height => LineSpacing::Exactly(length(height.into()).scaled(self.spacing.into(), 256)),
         };
-        let below =
-            i32::from(self.leading) + self.more.below + self.line() * self.more.lines_below as i32 / 256;
+        let lines_below = (i64::from(self.line()) * i64::from(self.more.lines_below) + 0x8000) >> 16;
+        let below = i32::from(self.leading) + self.more.below + lines_below as i32;
         ParaProps {
             alignment: Some(self.alignment),
             left: Some(Length::ZERO),

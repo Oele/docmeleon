@@ -41,12 +41,6 @@ pub(super) fn signed(data: &[u8], at: usize) -> i32 {
     word(data, at).map_or(0, |n| i32::from(n as i16))
 }
 
-/// A number with 65536ths, in 256ths.
-pub(super) fn parts(data: &[u8], at: usize) -> Option<u32> {
-    let b = data.get(at..at.checked_add(4)?)?;
-    Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]).saturating_add(128) >> 8)
-}
-
 /// Characters of two bytes each, up to one that is zero.
 pub(super) fn words(data: &[u8]) -> impl Iterator<Item = [u8; 2]> {
     data.as_chunks::<2>().0.iter().copied().take_while(|b| *b != [0; 2])

@@ -44,6 +44,40 @@ pub(crate) struct Jump {
     pub(crate) is_between: bool,
 }
 
+/// A line that is drawn from left to right, on the line that the text is in.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rule {
+    pub(crate) look: Border,
+    pub(crate) along: Along,
+}
+
+/// From where to where such a line is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Along {
+    /// From margin to margin.
+    All,
+    /// So long, along one of the margins or in the middle between them.
+    Part(Alignment, i32),
+    /// From a place to another one, both from the left edge of the paper.
+    Places(Edges),
+}
+
+impl Along {
+    /// Its ends, between these margins.
+    fn ends(self, [left, right]: Edges) -> Edges {
+        match self {
+            Along::Part(Alignment::Left, wide) => [left, left + wide],
+            Along::Part(Alignment::Right, wide) => [right - wide, right],
+            Along::Part(Alignment::Center, wide) => {
+                let from = (left + right - wide) / 2;
+                [from, from + wide]
+            }
+            Along::Places(places) => places,
+            Along::All | Along::Part(Alignment::Justify, _) => [left, right],
+        }
+    }
+}
+
 /// A paragraph of which the end is still to come.
 #[derive(Default)]
 pub(crate) struct Open {
@@ -53,6 +87,8 @@ pub(crate) struct Open {
     pub(crate) jumps: Vec<Jump>,
     /// Which of the inlines is a link that has not ended yet.
     pub(crate) link: Option<usize>,
+    /// And which is a date whose text has not ended yet.
+    pub(crate) date: Option<usize>,
     /// Where the text starts, if codes for an indent come before it.
     pub(crate) start: Option<i32>,
     /// The left edge that such a code gives.
@@ -66,6 +102,11 @@ pub(crate) struct Open {
     pub(crate) starts_page: bool,
     /// There is a box with text in it that stands in the line like a letter.
     pub(crate) is_box: bool,
+    /// How much further down its text is than it would be, and what comes below it.
+    pub(crate) above: i32,
+    pub(crate) below: i32,
+    /// The line that is drawn in it, and what held there.
+    pub(crate) rule: Option<(Rule, State)>,
 }
 
 pub(crate) struct Story {
@@ -96,6 +137,11 @@ pub(crate) struct Story {
 }
 
 impl Story {
+    /// Whether there is a line where the text is. Below a table there is one too if that is further down.
+    pub(crate) fn has_line(&self) -> bool {
+        self.open.is_there() || self.open.above != 0 && matches!(self.blocks.last(), Some(Block::Table(_)))
+    }
+
     pub(crate) fn new(kind: Kind, state: State, edges: Option<Edges>) -> Story {
         Story {
             kind,
@@ -117,6 +163,30 @@ impl Story {
 }
 
 impl Open {
+    /// Whether anything of it is there yet.
+    pub(crate) fn is_there(&self) -> bool {
+        self.state.is_some() || self.rule.is_some()
+    }
+
+    /// Whether nothing has come yet that has a place in the line.
+    pub(crate) fn is_bare(&self) -> bool {
+        let is_nothing = |inline: &Inline| match &inline.kind {
+            InlineKind::Bookmark(_) | InlineKind::Break(_) => true,
+            InlineKind::Field(Field { kind: FieldKind::Link(_), result }) => result.is_empty(),
+            _ => false,
+        };
+        let has_indent = self.start.is_some() || self.left.is_some() || self.right != 0;
+        let has_place = self.has_text || self.is_box || has_indent || !self.jumps.is_empty();
+        self.lines == 0 && !has_place && self.inlines.iter().all(is_nothing)
+    }
+
+    /// Whether the line that is drawn in it is all there is to see.
+    pub(crate) fn is_rule(&self) -> bool {
+        let is_nothing =
+            |inline: &Inline| matches!(inline.kind, InlineKind::Bookmark(_) | InlineKind::Break(_));
+        self.rule.is_some() && !self.is_box && self.jumps.is_empty() && self.inlines.iter().all(is_nothing)
+    }
+
     /// Takes the tabs away that come before an indent: the indent says where the text starts.
     pub(crate) fn clear_start(&mut self) {
         if !self.has_text {
@@ -125,8 +195,18 @@ impl Open {
         }
     }
 
+    /// Puts all that came after the start of a date in the date.
+    pub(crate) fn close_date(&mut self) {
+        let Some(at) = self.date.take().filter(|&at| at < self.inlines.len()) else { return };
+        let shown = self.inlines.split_off(at + 1);
+        if let InlineKind::Field(field) = &mut self.inlines[at].kind {
+            field.result = shown;
+        }
+    }
+
     /// Puts all that came after the start of a link in the link.
     pub(crate) fn close_link(&mut self) {
+        self.close_date();
         let Some(at) = self.link.take().filter(|&at| at < self.inlines.len()) else { return };
         let shown = self.inlines.split_off(at + 1);
         match &mut self.inlines[at].kind {
@@ -198,6 +278,13 @@ pub(crate) fn paragraph(
     props.right = Some(length(edges[1] - margins[1] + indents[1] + open.right));
     props.first_line = Some(length(start - left));
     props.page_break_before = open.starts_page.then_some(true);
+    if let Some((Rule { look, along }, _)) = open.rule.take() {
+        // It is the line below a paragraph without text.
+        let [from, to] = along.ends(*margins).map(place);
+        (props.left, props.right) = (Some(length(from - edges[0])), Some(length(edges[1] - to)));
+        props.first_line = Some(Length::ZERO);
+        props.borders.get_or_insert_default().sides.bottom = Some(look);
+    }
 
     // A line that is in the middle or right as a whole is a paragraph that stands so.
     if let [Jump { at: 0, kind, leader: TabLeader::None, is_between: true, .. }] = open.jumps[..]
@@ -212,7 +299,8 @@ pub(crate) fn paragraph(
 
     let width = edges[1] - edges[0];
     // Tabs say themselves what they are and where they go to. Mostly that is as the tab stops say.
-    let of_ruler: Vec<TabStop> = state.ruler.stops(margins[0], edges[0], (!may_move).then_some(width));
+    let of_ruler: Vec<TabStop> =
+        state.ruler.stops(margins[0] + indents[0], edges[0], (!may_move).then_some(width));
     let is_plain = open.jumps.iter().all(|jump| {
         let stop = tab_stop(place(jump.target) - edges[0], jump.kind, jump.leader);
         jump.kind == TabKind::Left && jump.leader == TabLeader::None

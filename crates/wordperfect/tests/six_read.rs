@@ -1,163 +1,11 @@
 //! What the codes of a file of WordPerfect 6 become in a document.
 
-use std::borrow::Cow;
+mod six;
 
-use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, Unit, What};
+use docmeleon_core::{Color, Error, How, Length, Limits, Rgb, Unit, What};
 use docmeleon_text::*;
-use docmeleon_wordperfect::six::{Code, File, Group, Packet, Parts, open};
-
-/// Ends of lines and pages.
-const HRT: [u8; 1] = [0xcc];
-const SRT: [u8; 1] = [0xcf];
-const HPG: [u8; 1] = [0xc7];
-const HCOL: [u8; 1] = [0xc9];
-
-macro_rules! text {
-    ($($piece:expr),* $(,)?) => {{
-        let mut all: Vec<u8> = Vec::new();
-        $(all.extend_from_slice($piece.as_ref());)*
-        all
-    }};
-}
-
-fn wpu(n: i64) -> Length {
-    Length::new(n, Unit::per_inch(1200))
-}
-
-fn words(all: &[u16]) -> Vec<u8> {
-    all.iter().flat_map(|word| word.to_le_bytes()).collect()
-}
-
-/// A word as a file has it: two bytes for each letter, and a zero after them.
-fn wide(text: &str) -> Vec<u8> {
-    text.bytes().chain([0]).flat_map(|byte| [byte, 0]).collect()
-}
-
-fn letters(text: &str) -> Vec<u8> {
-    text.bytes().map(|byte| if byte == b' ' { 0x80 } else { byte }).collect()
-}
-
-fn code(group: u8, which: u8, packets: &[u16], data: &[u8], rest: &[u8]) -> Vec<u8> {
-    let (packets, mut out) = (words(packets), Vec::new());
-    assert!(Code::Group(Group { group, which, flags: 0, packets: &packets, data, rest }).put(&mut out));
-    out
-}
-
-fn group(group: u8, which: u8, data: &[u8]) -> Vec<u8> {
-    code(group, which, &[], data, &[])
-}
-
-/// The start or the end of an attribute.
-fn on(attribute: u8) -> [u8; 3] {
-    [0xf2, attribute, 0xf2]
-}
-
-fn off(attribute: u8) -> [u8; 3] {
-    [0xf3, attribute, 0xf3]
-}
-
-/// A code for the end of a line, a cell or a row, with what it says.
-fn end(which: u8, packets: &[u16], says: &[u8]) -> Vec<u8> {
-    code(0xd0, which, packets, &[&[9, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0x20], says].concat(), &[])
-}
-
-fn packet(kind: u8, data: impl Into<Vec<u8>>) -> Packet<'static> {
-    Packet { kind, data: Cow::Owned(data.into()), ..Packet::default() }
-}
-
-/// A packet that names others.
-fn parent(kind: u8, children: &[u16], data: &[u8]) -> Packet<'static> {
-    let data = [&words(&[children.len() as u16])[..], &words(children), data].concat();
-    Packet { flags: 1, ..packet(kind, data) }
-}
-
-fn font(name: &str) -> Packet<'static> {
-    let mut data = vec![0; 22];
-    data.extend(words(&[2 * name.len() as u16 + 2]));
-    data.extend(wide(name));
-    packet(0x55, data)
-}
-
-/// A line around cells, with this width.
-fn line(width: u16) -> Packet<'static> {
-    let mut data = vec![0, 0, 21, 0, 0, 0];
-    data.extend([15, 0, 0]);
-    data.extend(words(&[width]));
-    data.extend([1, 11, 0, 0]);
-    data.extend(words(&[width, 0]));
-    data.extend([255, 0, 0, 100, 0, 0]);
-    packet(0x42, data[2..].to_vec())
-}
-
-fn file(packets: Vec<Packet<'static>>, text: Vec<u8>) -> Vec<u8> {
-    File::from_parts(&Parts { packets, text: Cow::Owned(text), damaged: 0 }).unwrap().to_bytes()
-}
-
-fn read_file(data: &[u8]) -> (Document, Losses) {
-    open(data, &Limits::default()).expect("a document")
-}
-
-/// Reads a text in a file with these packets, without losses.
-fn read(packets: Vec<Packet<'static>>, text: Vec<u8>) -> Document {
-    let (document, losses) = read_file(&file(packets, text));
-    assert!(losses.is_empty(), "{losses:?}");
-    document
-}
-
-fn paragraphs(blocks: &[Block]) -> Vec<&Paragraph> {
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Paragraph(p) => p,
-            Block::Table(_) => panic!("a table"),
-        })
-        .collect()
-}
-
-fn words_of(inlines: &[Inline]) -> String {
-    let word = |inline: &Inline| match &inline.kind {
-        InlineKind::Text(text) => text.clone(),
-        InlineKind::Tab => "^".to_owned(),
-        InlineKind::LineBreak => "/".to_owned(),
-        InlineKind::Picture(_) => "*".to_owned(),
-        InlineKind::Field(field) => match &field.kind {
-            FieldKind::Link(target) => format!("[{target}: {}]", words_of(&field.result)),
-            kind => format!("[{kind:?}]"),
-        },
-        InlineKind::Bookmark(mark) => format!("{{{mark:?}}}"),
-        InlineKind::Note(id) => format!("[{}]", id.0),
-        InlineKind::NoteNumber => "[#]".to_owned(),
-        InlineKind::Break(kind) => format!("[{kind:?}]"),
-        other => panic!("{other:?}"),
-    };
-    inlines.iter().map(word).collect()
-}
-
-/// The text of blocks, a table as its rows with `|` between the cells.
-fn texts(blocks: &[Block]) -> Vec<String> {
-    let mut all = Vec::new();
-    for block in blocks {
-        match block {
-            Block::Paragraph(p) => all.push(words_of(&p.inlines)),
-            Block::Table(table) => all.extend(table.rows.iter().map(|row| {
-                let cells: Vec<_> = row.cells.iter().map(|cell| texts(&cell.blocks).join("/")).collect();
-                format!("|{}|", cells.join("|"))
-            })),
-        }
-    }
-    all
-}
-
-/// The text of a document of one section without losses.
-fn texts_of(text: Vec<u8>) -> Vec<String> {
-    let document = read(Vec::new(), text);
-    assert_eq!(document.sections.len(), 1);
-    texts(&document.sections[0].blocks)
-}
-
-fn kinds(losses: &Losses) -> Vec<(What, How, u32)> {
-    losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect()
-}
+use docmeleon_wordperfect::six::{Packet, open};
+use six::*;
 
 #[test]
 fn letters_and_lines() {
@@ -314,13 +162,39 @@ fn paragraphs_have_indents_and_room() {
     let lengths = [first.left, first.right, first.first_line].map(|n| n.unwrap_or_default());
     assert_eq!(lengths, [600, 300, -600].map(wpu));
     // Half a line more, and 24 units.
-    assert_eq!(first.below, Some(wpu(233 / 2 + 24)));
+    assert_eq!(first.below, Some(wpu(117 + 24)));
     assert_eq!(first.line_spacing, Some(LineSpacing::Multiple(Lines::new(3, 2))));
     assert_eq!(first.widow_control, Some(true));
     assert_eq!((words_of(&all[1].inlines).as_str(), props(1).left), ("c", Some(wpu(600))));
     assert_eq!(props(1).line_spacing, Some(LineSpacing::Exactly(wpu(240))));
     assert_eq!((props(2).left, props(2).below), (Some(Length::ZERO), Some(Length::ZERO)));
     assert_eq!(props(2).line_spacing, Some(LineSpacing::AtLeast(wpu(200))));
+}
+
+#[test]
+fn indents_from_both_sides() {
+    let tab = |which, to: &[u16]| code(0xe0, which, &[], &[], &words(to));
+    // The right edge moves as much as this code moves the left one, also after other codes.
+    let text = text![
+        tab(0x38, &[1800]),
+        b"a",
+        HRT,
+        tab(0x30, &[1800]),
+        tab(0x00, &[1200, 1800]),
+        tab(0x38, &[1800]),
+        b"b",
+        HRT,
+        tab(0x30, &[1800]),
+        tab(0x38, &[2100]),
+        b"c",
+    ];
+    let document = read(Vec::new(), text);
+    let edges = |p: &Paragraph| {
+        let props = p.props.over(&document.default_paras);
+        [props.left, props.right].map(Option::unwrap)
+    };
+    let all: Vec<_> = paragraphs(&document.sections[0].blocks).iter().map(|p| edges(p)).collect();
+    assert_eq!(all, [[600, 600], [600, 600], [900, 300]].map(|edges| edges.map(wpu)));
 }
 
 #[test]
@@ -461,16 +335,6 @@ fn notes_marks_and_links() {
     );
 }
 
-/// A table with columns of these widths.
-fn table_on(place: u8, packets: &[u16], widths: &[u16]) -> Vec<u8> {
-    let mut text = code(0xd4, 0x2a, packets, &[0, place, 0, 0, 0, 0, 0, 100, 2, 0, 0, 0], &[]);
-    for width in widths {
-        text.extend(group(0xd4, 0x2c, &[&[0][..], &words(&[*width, 100, 100, 0, 0, 0])].concat()));
-    }
-    text.extend(group(0xd4, 0x2b, &[]));
-    text
-}
-
 #[test]
 fn tables() {
     let text = text![
@@ -554,6 +418,158 @@ fn pictures_and_boxes() {
     assert_eq!([placed.width, placed.height], [Some(wpu(600)), Some(wpu(300))]);
     assert_eq!(document.pictures[0].kind, PictureKind::Wpg);
     assert_eq!(kinds(&losses), [(What::Object, How::Replaced, 1)]);
+}
+
+#[test]
+fn drawn_lines() {
+    // Across: 0x0d is from margin to margin, 0x09 in the middle, 0 at a place. Down: 2 is on the line of the text.
+    let rule = |flags: u8, across: u8, down: u8, last: &[u8]| {
+        let place =
+            [&[flags, across][..], &words(&[1500]), &[1, down], &words(&[1200, 40, 600, 0, 0])].concat();
+        let data = [&[0; 14][..], &words(&[place.len() as u16]), &place, &words(&[5]), last].concat();
+        code(0xdf, 3, &[0, 0], &data, &[])
+    };
+    let red = [1, 255, 0, 0, 100];
+    let text = text![
+        rule(0, 0x0d, 2, &[0; 5]),
+        HRT,
+        rule(2, 0x09, 2, &red),
+        HRT,
+        rule(2, 0, 2, &red),
+        HRT,
+        rule(0, 0x0d, 2, &[0; 5]),
+        b"text",
+        HRT,
+        // At a place on the page, and an upright one.
+        rule(0, 0x0d, 0, &[0; 5]),
+        rule(1, 0x0d, 2, &[0; 5]),
+        b"end"
+    ];
+    let (document, losses) = read_file(&file(Vec::new(), text));
+    let blocks = &document.sections[0].blocks;
+    assert_eq!(texts(blocks), ["", "", "", "text", "end"]);
+    let all: Vec<_> = paragraphs(blocks)
+        .iter()
+        .map(|p| {
+            let props = p.props.over(&document.default_paras);
+            let line = props.borders.and_then(|borders| borders.sides.bottom);
+            (line.map(|line| (line.width, line.color)), props.left.unwrap(), props.right.unwrap())
+        })
+        .collect();
+    let red = Color::Rgb(Rgb::from_bytes([255, 0, 0]));
+    assert_eq!(all[0], (Some((wpu(16), Color::Auto)), wpu(0), wpu(0)));
+    assert_eq!(all[1], (Some((wpu(40), red)), wpu(3600), wpu(3600)));
+    assert_eq!(all[2], (Some((wpu(40), red)), wpu(300), wpu(6900)));
+    // One with text is as wide as the text can be.
+    assert_eq!(all[3], (Some((wpu(16), Color::Auto)), wpu(0), wpu(0)));
+    assert_eq!(all[4].0, None);
+    assert_eq!(kinds(&losses), [(What::Object, How::Dropped, 2), (What::Object, How::Approximated, 4)]);
+}
+
+#[test]
+fn codes_before_the_first_letter() {
+    let packets = vec![packet(0x09, [&[0, 0, 0, 0][..], &wide("point")].concat())];
+    let centred = group(0xd3, 5, &[2]);
+    // They hold for the paragraph if only a mark is before them, and for the next one after a letter.
+    let text = text![
+        code(0xd4, 0x25, &[1], &[], &[]),
+        centred,
+        b"a",
+        HRT,
+        group(0xd3, 5, &[0]),
+        b"b",
+        centred,
+        HRT,
+        b"c"
+    ];
+    let document = read(packets, text);
+    let alignment = |p: &Paragraph| p.props.over(&document.default_paras).alignment;
+    let all: Vec<_> = paragraphs(&document.sections[0].blocks).iter().map(|p| alignment(p)).collect();
+    assert_eq!(all, [Alignment::Center, Alignment::Left, Alignment::Center].map(Some));
+}
+
+#[test]
+fn text_that_is_further_down() {
+    let down = |by: i16| {
+        let [low, high] = by.to_le_bytes();
+        code(0xd4, 5, &[], &[0, low, high], &[])
+    };
+    let text = text![
+        down(60),
+        b"a",
+        HRT,
+        // Below the paragraph before it, where all room between two is.
+        down(100),
+        b"b",
+        down(40),
+        HRT,
+        // Up into the room above it, and then further than that.
+        down(-30),
+        b"c",
+        HRT,
+        down(-20),
+        b"d",
+        down(20),
+        HRT,
+        // In one line all is as high, but where it ends counts.
+        b"e",
+        down(-40),
+        b"2",
+        down(40),
+        b"f",
+        down(-40),
+        b"2",
+        down(50),
+        HRT,
+        b"g",
+        HPG,
+        down(50),
+        b"h"
+    ];
+    let (document, losses) = read_file(&file(Vec::new(), text));
+    let all = document.sections.iter().flat_map(|section| paragraphs(&section.blocks));
+    let room = |p: &Paragraph| [p.props.above, p.props.below].map(Option::unwrap_or_default);
+    let room: Vec<_> = all.map(room).collect();
+    let expected = [[60, 100], [0, 10], [0, 0], [0, 0], [0, 10], [0, 0], [50, 0]];
+    assert_eq!(room, expected.map(|both| both.map(wpu)));
+    assert_eq!(kinds(&losses), [(What::ParagraphFormat, How::Dropped, 3)]);
+}
+
+#[test]
+fn a_table_that_is_further_down() {
+    let table = text![code(0xd4, 5, &[], &[0, 60, 0], &[]), table_on(0, &[], &[1200]), [0xc5], b"in", [0xbf]];
+    // The room is below the paragraph before it, if there is one. There is no line without text above it.
+    for (before, room, lost) in [(text![b"a", HRT], Some(wpu(60)), 0), (Vec::new(), None, 1)] {
+        let (document, losses) = read_file(&file(Vec::new(), text![before, table, b"b"]));
+        let blocks = &document.sections[0].blocks;
+        assert_eq!(texts(blocks).last().unwrap(), "b");
+        let first = match &blocks[0] {
+            Block::Paragraph(first) => first.props.below,
+            Block::Table(_) => None,
+        };
+        assert_eq!((first, losses.iter().count(), blocks.len()), (room, lost, 3 - lost));
+    }
+}
+
+#[test]
+fn places_in_a_box() {
+    // A table that stands 225 from the edge of the box, wherever that is.
+    let inside = text![
+        group(0xd4, 0x2a, &[0, 4, 225, 0, 0, 0, 0, 100, 2, 0, 0, 0]),
+        group(0xd4, 0x2c, &[&[0][..], &words(&[1200, 100, 100, 0, 0, 0])].concat()),
+        group(0xd4, 0x2b, &[]),
+        end(0x0b, &[], &[]),
+        b"in",
+        [0xbf]
+    ];
+    // Like a letter, with a text in it.
+    let data = [&[0; 18][..], &words(&[0x6000, 4, 0x4000]), &[7, 2], &words(&[3, 0x4000]), &[1]].concat();
+    let text = text![b"a", HRT, code(0xdf, 0, &[0, 1], &data, &[]), HRT, b"b"];
+    let document = read(vec![Packet::of_text(&inside)], text);
+    let blocks = &document.sections[0].blocks;
+    assert_eq!(texts(blocks), ["a", "|in|", "b"]);
+    let Block::Table(table) = &blocks[1] else { panic!("no table") };
+    assert_eq!(table.rows[0].left, wpu(225));
 }
 
 #[test]

@@ -33,6 +33,8 @@ fn long(data: &[u8], at: usize) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File<'a> {
     data: Cow<'a, [u8]>,
+    /// The OLE file that it is in, if it is in one.
+    around: Option<&'a [u8]>,
 }
 
 /// What is in a file.
@@ -110,10 +112,11 @@ pub fn is_wordperfect(data: &[u8]) -> bool {
 impl<'a> File<'a> {
     /// Takes a file, if it is a document of WordPerfect 6 or later.
     pub fn parse(data: &'a [u8]) -> Result<File<'a>, Error> {
-        let data = if data.starts_with(&compound::MARK) {
-            compound::stream(data, "PerfectOffice_MAIN").ok_or(Error::NotThisFormat)?
-        } else {
-            Cow::Borrowed(data)
+        let around = data.starts_with(&compound::MARK).then_some(data);
+        let data = match around {
+            // As WordPerfect 7 and later save one with objects of other programs.
+            Some(data) => compound::stream(data, "PerfectOffice_MAIN").ok_or(Error::NotThisFormat)?,
+            None => Cow::Borrowed(data),
         };
         let head =
             data.get(..HEAD).filter(|head| head.starts_with(b"\xffWPC")).ok_or(Error::NotThisFormat)?;
@@ -124,12 +127,12 @@ impl<'a> File<'a> {
         if head[10] != 2 {
             return Err(Error::UnsupportedVersion);
         }
-        if head[12..14] == [0, 0] { Ok(File { data }) } else { Err(Error::Protected) }
+        if head[12..14] == [0, 0] { Ok(File { data, around }) } else { Err(Error::Protected) }
     }
 
-    /// The bytes of the file, without the OLE file that it may have been in.
+    /// The bytes of the file.
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.data.to_vec()
+        self.around.unwrap_or(&self.data).to_vec()
     }
 
     /// Takes the file apart. What is damaged is as long as the file goes, or left out, and counted.
@@ -193,7 +196,7 @@ impl<'a> File<'a> {
         data.extend_from_slice(&parts.text);
         let end = place(data.len())?;
         data[LENGTH..LENGTH + 4].copy_from_slice(&end);
-        Ok(File { data: Cow::Owned(data) })
+        Ok(File { data: Cow::Owned(data), around: None })
     }
 }
 

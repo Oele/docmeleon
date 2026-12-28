@@ -63,8 +63,9 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         after: Vec::new(),
         paragraph: 0,
         depth: 0,
+        is_label: false,
     };
-    docmeleon_text::tell_absent(document, &[], &mut writer.losses, &mut writer.budget)?;
+    docmeleon_text::tell_absent(document, &[Feature::Borders], &mut writer.losses, &mut writer.budget)?;
     let parts = writer.document()?;
     Ok((File::from_parts(&parts, Version::V51)?, writer.losses))
 }
@@ -124,6 +125,8 @@ struct Out {
     goes_on: bool,
     /// Nothing is in the last line.
     is_empty_line: bool,
+    /// The room above the next paragraph is there already, below the last one.
+    has_room: bool,
     /// That ends with the last paragraph, or starts with the next table.
     ends_block: bool,
     starts_block: bool,
@@ -148,6 +151,7 @@ impl Out {
             is_held: false,
             goes_on: false,
             is_empty_line: false,
+            has_room: false,
             ends_block: false,
             starts_block: false,
             is_fresh: true,
@@ -294,6 +298,8 @@ struct Writer<'a> {
     after: Vec<&'a [Block]>,
     paragraph: u64,
     depth: usize,
+    /// It is the number or the sign before an item of a list that is being written.
+    is_label: bool,
 }
 
 impl<'a> Writer<'a> {

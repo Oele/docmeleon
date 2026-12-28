@@ -186,7 +186,8 @@ impl Pages {
             let is_same_side =
                 |i: usize| text(&next)[i] == text(&now.layout)[i] || edge(&next)[i] == edge(&now.layout)[i];
             let only_bands = next.columns == now.layout.columns && is_same_side(0) && is_same_side(1);
-            if self.is_first && only_bands {
+            // Only once: else the page may well be another, of which nothing is said.
+            if self.is_first && only_bands && (is_same || now.first.is_none()) {
                 // The number is that of this page. Headers and footers hold from the next page on.
                 now.first_page = number.or(now.first_page);
                 if !is_same {
@@ -200,8 +201,9 @@ impl Pages {
             return Ok(Start::Here);
         }
         let is_odd = self.is_odd.take();
-        let kept_away = std::mem::take(&mut self.kept_away);
-        let needs = self.next != self.now.layout || number.is_some() || is_odd.is_some() || kept_away != 0;
+        let kept_away = Some(std::mem::take(&mut self.kept_away)).filter(|&away| self.next.has(away));
+        let needs =
+            self.next != self.now.layout || number.is_some() || is_odd.is_some() || kept_away.is_some();
         if !needs && (can_say || !has_break) {
             self.is_first &= !has_break;
             return Ok(if has_break { Start::NewPage } else { Start::Here });
@@ -213,7 +215,7 @@ impl Pages {
         };
         self.cut(start, self.next.clone(), blocks, budget)?;
         self.now.first_page = number;
-        self.now.first = (kept_away != 0).then(|| (self.next.clone(), kept_away));
+        self.now.first = kept_away.map(|away| (self.next.clone(), away));
         Ok(Start::Here)
     }
 
@@ -307,6 +309,8 @@ impl Pages {
                     moves.blocks(&mut note.blocks, &document.default_paras);
                 }
             }
+            // What the first page goes without may be something that no page shows.
+            section.first_page_differs &= all[2] != all[0] || all[5] != all[3];
             for (i, blocks) in all.iter().enumerate() {
                 if i % 3 == 2 && !section.first_page_differs || *blocks == last[i] {
                     continue;
@@ -339,6 +343,26 @@ impl Pages {
 /// The number of the page.
 pub(crate) fn number() -> Inline {
     Inline::new(InlineKind::Field(Field { kind: FieldKind::PageNumber, result: Vec::new() }))
+}
+
+/// How many letters have which margins.
+#[derive(Default)]
+pub(crate) struct MarginCounts(Vec<([i32; 2], usize)>);
+
+impl MarginCounts {
+    pub(crate) fn add(&mut self, margins: [i32; 2], letters: usize) {
+        if let Some(known) = self.0.iter_mut().find(|known| known.0 == margins) {
+            known.1 += letters;
+        } else if self.0.len() < 256 {
+            // A text has not more than some; with very many of them the first ones do.
+            self.0.push((margins, letters));
+        }
+    }
+
+    /// Those that most letters have, and of some with as many the first.
+    pub(crate) fn most(&self) -> Option<[i32; 2]> {
+        self.0.iter().rev().max_by_key(|count| count.1).map(|count| count.0)
+    }
 }
 
 /// How much further in, at the left and at the right, a text was that is now between other edges.
@@ -399,6 +423,12 @@ impl Layout {
     /// Whether an even page has something else above or below than an odd one.
     fn has_even(&self) -> bool {
         matches!(self.number, 4 | 8) || self.bands.iter().flatten().any(|band| band.pages & 1 == 0)
+    }
+
+    /// Whether there is any of what is kept from a page.
+    fn has(&self, kept_away: u8) -> bool {
+        self.number != 0 && kept_away & (NO_NUMBER | NUMBER_BELOW) != 0
+            || self.bands.iter().enumerate().any(|(i, band)| band.is_some() && kept_away & 4 << i != 0)
     }
 
     /// The bands that show on odd or even pages.
@@ -468,7 +498,7 @@ impl Layout {
         let (edges, columns) = match &self.columns {
             Some(columns) if columns.edges.len() > 1 => {
                 let all = &columns.edges;
-                let edges = [all[0][0], all[all.len() - 1][1]];
+                let ends = [all[0][0], all[all.len() - 1][1]];
                 let next = all[1..].iter().map(|next| next[0]);
                 let gaps = all.iter().zip(next).map(|(column, next)| (next - column[1]).max(0));
                 // The last one has none after it.
@@ -482,8 +512,10 @@ impl Layout {
                     && each[..each.len() - 1].iter().all(|column| is_like(column[1], each[0][1]));
                 let column = |&[width, gap]: &[i32; 2]| Column { width: length(width), gap: length(gap) };
                 let uneven = if is_even { Vec::new() } else { each.iter().map(column).collect() };
+                // Columns that have widths of their own may leave room at the right.
+                let has_room = !is_even && ends[0] == edges[0] && ends[1] < edges[1];
                 (
-                    edges,
+                    if has_room { edges } else { ends },
                     Columns {
                         count: all.len() as u16,
                         gap: length(each[0][1]),
@@ -518,34 +550,48 @@ impl Layout {
 
 /// About how high blocks are, with lines that are not broken.
 pub(crate) fn height(blocks: &[Block], document: &Document) -> i32 {
-    let of_paragraph = |p: &Paragraph| {
-        let sizes = p.inlines.iter().map(|inline| inline.props.size);
-        let size =
-            sizes.chain([p.mark.size]).map(|size| size.or(document.default_chars.size)).max().flatten();
-        let line = size.unwrap_or_default().scaled(7, 6);
-        let line = match p.props.line_spacing.or(document.default_paras.line_spacing) {
-            Some(LineSpacing::Multiple(lines)) => line.scaled(lines.in_parts(256).into(), 256),
-            Some(LineSpacing::AtLeast(least)) => line.max(least),
-            Some(LineSpacing::Exactly(exactly)) => exactly,
-            None => line,
-        };
-        (line + p.props.below.unwrap_or_default()).in_units(UNIT) as i32
+    let default = &document.default_paras;
+    height_of(blocks, &|p, _| {
+        let sizes = p.inlines.iter().map(|inline| inline.props.size).chain([p.mark.size]);
+        let size = sizes.map(|size| size.or(document.default_chars.size)).max().flatten();
+        let spacing = p.props.line_spacing.or(default.line_spacing);
+        let below = p.props.below.or(default.below);
+        (size.unwrap_or_default(), spacing.unwrap_or_default(), below.unwrap_or_default())
+    })
+}
+
+/// How large the letters of a paragraph are, how high its lines, and how much room is below it if this comes after it.
+type Look<'a> = dyn Fn(&Paragraph, Option<&Block>) -> (Length, LineSpacing, Length) + 'a;
+
+/// The same, for paragraphs that look like this.
+pub(crate) fn height_of(blocks: &[Block], look: &Look<'_>) -> i32 {
+    let of_block = |(i, block): (usize, &Block)| match block {
+        Block::Paragraph(p) => {
+            let (size, spacing, below) = look(p, blocks.get(i + 1));
+            let line = size.scaled(7, 6);
+            let line = match spacing {
+                LineSpacing::Multiple(lines) => line.scaled(lines.in_parts(256).into(), 256),
+                LineSpacing::AtLeast(least) => line.max(least),
+                LineSpacing::Exactly(exactly) => exactly,
+            };
+            (line + below).in_units(UNIT).clamp(0, 0xffff) as i32
+        }
+        Block::Table(table) => {
+            let of_row = |row: &Row| row.cells.iter().map(|cell| height_of(&cell.blocks, look)).max();
+            table.rows.iter().filter_map(of_row).fold(0, i32::saturating_add)
+        }
     };
-    let of_row = |row: &Row| row.cells.iter().map(|cell| height(&cell.blocks, document)).max().unwrap_or(0);
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Paragraph(p) => of_paragraph(p),
-            Block::Table(table) => table.rows.iter().map(of_row).sum(),
-        })
-        .sum()
+    blocks.iter().enumerate().map(of_block).fold(0, i32::saturating_add)
 }
 
 /// Whether a header is only there to have none.
 pub(crate) fn is_blank(blocks: &[Block]) -> bool {
     match blocks {
         [] => true,
-        [Block::Paragraph(p)] => p.inlines.is_empty(),
+        [Block::Paragraph(p)] => {
+            // A line below it is something to see.
+            p.inlines.is_empty() && p.props.borders.is_none_or(|borders| borders == Borders::default())
+        }
         _ => false,
     }
 }
