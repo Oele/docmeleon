@@ -7,6 +7,7 @@ use docmeleon_text::*;
 /// The same document without what the format has not, and with what it says in another way said so.
 pub(crate) fn tame(was: &Document) -> Document {
     let mut document = was.clone();
+    document.default_tab.get_or_insert(Length::from_smallest(720_000));
     let chars = &mut document.default_chars;
     chars.font.get_or_insert_with(|| "Liberation Serif".into());
     chars.language.get_or_insert_with(|| "en-GB".into());

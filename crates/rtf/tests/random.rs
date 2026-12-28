@@ -274,7 +274,8 @@ fn seeds(count: u64, test: impl Fn(u64) + Sync) {
 #[test]
 fn random_documents_come_back() {
     seeds(1000, |seed| {
-        let was = random(seed);
+        let mut was = random(seed);
+        was.default_tab.get_or_insert(Length::twips(720));
         let (bytes, lost) = save(&was, &Limits::default()).unwrap();
         assert!(lost.is_empty(), "seed {seed} written: {lost:?}");
         let file = File::parse(&bytes, &Limits::default()).unwrap();

@@ -402,3 +402,10 @@ fn hostile_files_stop_at_a_limit() {
         }
     }
 }
+
+/// A file that does not say how far tab stops are apart has them at every half inch.
+#[test]
+fn the_usual_tab_stops() {
+    assert_eq!(read(b"{\\rtf1 a\\par}").default_tab, Some(Length::twips(720)));
+    assert_eq!(read(b"{\\rtf1\\deftab300 a\\par}").default_tab, Some(Length::twips(300)));
+}

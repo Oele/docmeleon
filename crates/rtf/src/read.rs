@@ -263,7 +263,8 @@ impl Reader {
             entries: Vec::new(),
             flat: None,
             stories: vec![Story::default()],
-            document: Document::default(),
+            // What a file says that does not say it.
+            document: Document { default_tab: Some(Length::twips(720)), ..Document::default() },
             picture: None,
             edge: Edge::None,
             is_opened: false,

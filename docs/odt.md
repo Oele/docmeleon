@@ -22,7 +22,10 @@ and drawings, which have the same packing, are no text documents and are refused
 | An empty paragraph with an empty `text:span` | The mark at its end looks like the span, for the empty line is as high as that |
 | Percents for sizes and margins | Worked out from the style below |
 | Page breaks, master pages and page layouts | Sections, with paper, margins, columns, headers and footers, the first number and the kind of numbers |
-| A master page that is followed by another | A first page that differs; two that follow each other in turn are right and left pages |
+| A master page that is followed by another | A first page that differs, and another section where the text says that this page ends and the next ones have other margins; two that follow each other in turn are right and left pages |
+| Text, headings and lists without a style, or with one that is not there | The style "Standard"; the one for headings of that level; bullets, 18 points further in for each level. The standard leaves these to the program, and so they are in LibreOffice |
+| `style:rel-width`, `table:align="margins"`, columns without a width | Widths, worked out from the page, or from the cell that the table is in |
+| Lists that count all their levels in one row | The numbers, each said by its item; told, for the list itself does not go on so |
 | `text:section` with columns | A section that goes on on the same page |
 | Lists, numbers of headings, `text:numbered-paragraph` | The list, the level, and a start of its own where the number is not the next one; the label as it is shown |
 | Footnotes and endnotes, with how they are numbered | The same. A note with a label of its own keeps it |
@@ -42,7 +45,8 @@ Told as a loss, but with their words kept:
 - labels that are pictures, which become a dot.
 
 Left out, and told: comments, tracked changes (what was put in is there, what was taken out is not), other embedded documents, forms, line numbers in the margin, properties that the user made, and text in cells that are covered by others.
-The document has one room for a row's cells, at the left and right only, so a cell with other room, such as above and below its text, is told. A row or cell with a note that the file has once for many has the note
+The document has one room at each side for all of a row's cells, so a cell with another room than the first is told. Room above and below a table is left out, and so is room around a paragraph that has no lines around it, above and below it; at the
+left and right that goes into the margins. Room between the lines of a paragraph (`style:line-spacing`) goes into their height. All of this is told. A row or cell with a note that the file has once for many has the note
 once, and that is told too.
 
 Of two pictures in one frame that show the same, the first is read that is not SVG: few formats have a place for that.
@@ -58,7 +62,8 @@ between its numbers.
 - A page can only end between paragraphs. A page break in a paragraph parts it, and one in a cell or a note becomes a new line. Both are told.
 - A document that has footnotes gets the styles that LibreOffice looks for by name, such as "Footnote anchor". It does not look at the names that the standard says to look at.
 - A label has its font, size and colour from a style that is called "Label" and a number, since LibreOffice does not look at what the list itself says of them. After reading such a file again these styles are in the document.
-- Where only the first page has a header, the others get an empty one, and the other way round.
+- Where only the first page has a header, or all but the first, that page is of a kind of its own. For left and right pages the one without gets an empty one.
+- Text without a style, in a document that has a style "Standard" that is not plain, would get that one: this is told.
 - Lines between paragraphs in one frame become lines around each of them. Tab stops that draw a line are left out. Both are told.
 - Fields that OpenDocument has not become the text that they show, and so do fields in which more than plain text stands.
 
@@ -74,7 +79,14 @@ This is of LibreOffice 26.2, the only one that was tried.
 - **Small capitals and capitals** are two properties in the standard and one in LibreOffice, where the last word counts. The writer says last what both come to.
 - **The room above and below a paragraph,** and whether there is none between two of the same style, are three properties in the standard and one in LibreOffice: what a style does not say is nothing there, and not what
   the style below it says. The writer says all three as soon as one is said.
-- **A page that says no margins** has 2 cm in LibreOffice, and so here.
+- **A page that says no margins** has 2 cm in LibreOffice, and so here. So far tab stops are apart if a file does not say it, too; in an `.fodt` LibreOffice has 1.25 cm for that.
+- **A table that does not say where it stands,** or says no width, takes all of the width that is there, whatever else it says. The width of a table goes before those of its columns.
+- **Lists that say where their labels stand as before 2009** count that from the margin of the paragraph. In the newer way the paragraph's own margin goes before the list's.
+- **Whether the first line of an item begins where its paragraph says** is up to a setting, `IgnoreFirstLineIndentInNumbering`. A file with settings but not this one has it, and a file without settings has not. The writer says that it does.
+- **An automatic first line** (`style:auto-text-indent`) is twice the size of the letters.
+- **How high a header is** goes by its text where the file gives it less room. That is a guess here, by the sizes of its letters, and told if there is room between the header and the text.
+- **A `styles.xml` without `office:master-styles`,** as some converters write it: LibreOffice then does not give a style what the one says that it is based on. This library follows the standard, so such files get another look.
+- **Two vocabularies have older addresses** in files from before the standard, `http://www.w3.org/1999/XSL/Format` and `http://www.w3.org/2000/svg`. They are read as the present ones.
 - **What stands before and after the sign of an item** is not shown, so it is not read.
 - **Rows with text that the file has once for many** are shown once by LibreOffice. This reader follows the standard, and repeats them.
 - **The height of a header** has the room below it in it.

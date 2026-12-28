@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use docmeleon_core::{Error, How, What};
+use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
 use docmeleon_text::{CharProps, Item, ParaProps, Style, StyleId, StyleKind};
 
@@ -12,6 +12,9 @@ use super::chars::{Fonts, Look, family_name};
 use super::paras::Stand;
 use crate::names::Of;
 use crate::units;
+
+/// How far tab stops are apart in a file that does not say it: 2 cm, as in LibreOffice.
+const USUAL_TAB: Length = Length::from_smallest(720_000);
 
 /// What styles are for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -260,6 +263,8 @@ impl<'a> Reader<'a> {
 
     fn defaults(&mut self) -> Result<(), Error> {
         let (mut look, mut stand) = (Look::default(), Stand::default());
+        // The standard has no word for this.
+        self.document.default_tab = Some(USUAL_TAB);
         // The one for characters is an error that some programs make; the one for paragraphs has both.
         for family in [Family::Text, Family::Paragraph] {
             let Some(node) = &self.sheet.defaults[family as usize] else { continue };
@@ -269,7 +274,8 @@ impl<'a> Reader<'a> {
             }
             if let Some(said) = node.child("paragraph-properties") {
                 stand.apply(said, &look, self.has_loose_tabs);
-                self.document.default_tab = said.get("tab-stop-distance").and_then(units::length);
+                let tab = said.get("tab-stop-distance").and_then(units::length);
+                self.document.default_tab = tab.or(self.document.default_tab);
             }
         }
         // Only a paragraph is somewhere, and its outline level is its own.

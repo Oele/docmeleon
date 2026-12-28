@@ -15,7 +15,8 @@ pub struct Document {
     pub default_chars: CharProps,
     /// How paragraphs stand where nothing else is said.
     pub default_paras: ParaProps,
-    /// How far tab stops are apart after a paragraph's own ones.
+    /// How far tab stops are apart after a paragraph's own ones. None is only for a document that was not read from a file: then it is
+    /// as each program likes.
     pub default_tab: Option<Length>,
     /// Its styles; a [`StyleId`] is a place in it.
     pub styles: Vec<Style>,
