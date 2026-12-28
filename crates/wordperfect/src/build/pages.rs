@@ -393,7 +393,14 @@ impl Moves {
             // Beyond the text only those that some text goes to.
             let is_of_use = |tab: &TabStop| tab.kind != TabKind::Left || tab.leader != TabLeader::None;
             tabs.retain(|tab| tab.position > Length::ZERO && (tab.position <= self.width || is_of_use(tab)));
-            without_usual(tabs);
+            let left = p.props.left.or(default.left).unwrap_or_default();
+            let start = left + p.props.first_line.or(default.first_line).unwrap_or_default();
+            let Some(tabs) = &mut p.props.tabs else { continue };
+            // A tab after a label is as one in the text.
+            let label = p.label.as_ref().map_or(&[][..], |label| &label.inlines);
+            let label = story::needed(tabs, [start, left], label);
+            let kept = label.max(story::needed(tabs, [start, left], &p.inlines));
+            without_usual(tabs, kept);
             if p.props.tabs == default.tabs {
                 p.props.tabs = None;
             }

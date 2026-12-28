@@ -20,7 +20,7 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | Codes for fonts, sizes, attributes, colours and languages | The properties of the characters after them. "Bold" and "Italic" at the end of a font's name count as that |
 | Codes for margins, indents, room, spacing, justification, tab stops, lines and shades around paragraphs | The properties of the paragraphs that start after them |
 | Text that is further down than it would be ("advance") | Room between paragraphs, if it holds for a whole line. Text that is higher up, or on another place in its line, is where it would be without that, and that is told |
-| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones |
+| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |
 | "Block protect", "conditional end of page", "keep lines together" | Paragraphs that are kept together and with the next |
 | Paper, margins at the top and bottom, page numbers with the text around them | A section. A code in the middle of a page holds from the next page on, as in WordPerfect |
 | Headers and footers A and B, for all, odd or even pages | The same. If the first page has none, or others, it has headers of its own |

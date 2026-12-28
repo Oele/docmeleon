@@ -278,6 +278,14 @@ pub(crate) fn move_table(table: &mut Table, by: Length) {
     }
 }
 
+/// How many of its tab stops a paragraph has to say also if they are usual ones, by where its first line and its others start. To many
+/// programs the last is a stop of its own, and then they have none before it of themselves.
+pub(super) fn needed(tabs: &[TabStop], [start, left]: [Length; 2], inlines: &[Inline]) -> usize {
+    let is_before = |tab: &TabStop| tab.position > start && tab.position < left;
+    let has_tab = inlines.iter().any(|inline| inline.kind == InlineKind::Tab);
+    if has_tab && tabs.iter().any(is_before) { tabs.partition_point(|tab| tab.position <= left) } else { 0 }
+}
+
 /// Makes a paragraph, and says what of it is lost.
 pub(crate) fn paragraph(
     mut open: Open,
@@ -360,7 +368,9 @@ pub(crate) fn paragraph(
         tabs.insert(at, tab_stop(hang, TabKind::Left, TabLeader::None));
     }
     if !may_move {
-        without_usual(&mut tabs);
+        let places = [start, left].map(|place| length(place - edges[0]));
+        let kept = needed(&tabs, places, &open.inlines);
+        without_usual(&mut tabs, kept);
     }
     props.tabs = Some(tabs);
     Paragraph { props: props.without(default), inlines: open.inlines, ..Paragraph::default() }

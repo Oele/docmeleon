@@ -20,7 +20,7 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | A hyphen where a line can end; one where it cannot | `-` for both |
 | Codes for fonts, sizes and attributes | The properties of the characters after them. The size is that of the font that the code names, for the large and small attributes too |
 | Codes for margins, spacing, justification, tabs | The properties of the paragraphs that start after them |
-| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones |
+| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |
 | Text after a code that brings it back to the left | The first line's place |
 | "Block protect" and "conditional end of page" | Paragraphs that are kept together and with the next |
 | Room below a hard return | Room below the paragraph. The last line of a cell, a header or a note has none |
