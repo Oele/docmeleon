@@ -49,7 +49,7 @@ more than half of them.
 
 ## What is written
 
-A file of version 5.5. It is the first version of which documents were seen with tabs for the middle and the right edge, and 6 and 7 have the same files. 5.0 has the same sequences but was not seen with those tabs. Older versions have no fonts, notes and sizes.
+A file of version 5.5. It is the first version of which documents were seen with tabs for the middle and the right edge, and the files of 6 and 7 that were seen are built the same way. 5.0 has the same sequences but was not seen with those tabs. Older versions have no fonts, notes and sizes.
 
 - Places are in hundredths of an inch. A paragraph has commands only for what is different from the one before.
 - Lines are broken at about the place where WordStar would, by guesses of how wide letters are. `.pf on` at the start asks WordStar to do it again when it prints.
@@ -70,7 +70,8 @@ On 2026-12-28:
 - 798 documents of others: 141 of version 4 and older, 198 of 5.0, 265 of 5.5, 42 of 6.0 and 152 of 7.0. All are read, 683 of them without any loss. Written and read again all have the same letters, and 680 are the same in everything. In the others these differ: the names of
   styles, new lines that became paragraphs, a page break that now stands before a paragraph and not at its start, where a header would be on pages without one, tab stops that no tab goes to, and the look of the ends of lines. Written once more, every file is the same byte for byte.
 - 23,331 other files, such as documents of other word processors, texts, programs and packed files: none is taken for one of WordStar.
-- 31,000 random documents, written and read back: no letter was lost without a word. What was read was written and read once more, and was the same, and so was the next file byte for byte. As many damaged files are read without harm.
+- 31,000 random documents, written and read back: no letter was lost without a word. What was read was written and read once more, and was the same, and so was the next file byte for byte. As many of those files were read with damage in them, and as many of an
+  old version and of one with styles: each gave a document or an error.
   By themselves the tests take fewer; `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
 - The text of some twenty of the documents was looked at by eye.
 
