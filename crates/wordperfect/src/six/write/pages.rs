@@ -251,8 +251,8 @@ impl<'a> Writer<'a> {
     /// About how high the blocks of a header are, as someone who reads the file works it out.
     fn height(&self, blocks: &[Block]) -> i32 {
         height_of(blocks, &|p, next| {
-            let sizes =
-                p.inlines.iter().map(|inline| self.chars_of(&inline.props, inline.style, p.style).size);
+            let inlines = p.typed_label().iter().chain(&p.inlines);
+            let sizes = inlines.map(|inline| self.chars_of(&inline.props, inline.style, p.style).size);
             let size = sizes
                 .chain([self.chars_of(&p.mark, None, p.style).size])
                 .map(|size| size.unwrap_or(Length::points(12)));

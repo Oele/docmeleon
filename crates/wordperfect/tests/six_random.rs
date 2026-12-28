@@ -317,3 +317,28 @@ fn many_codes_with_one_long_name() {
     let text = code(0xd4, 0x1a, &[1], &words(&[600, 0, 0, 600]), &[]).repeat(20_000);
     open_any(&file(vec![font(&name)], text), &"fonts");
 }
+
+/// Each piece of a text is looked at once with its style, however long its names are and however deep it is in others.
+#[test]
+fn many_pieces_with_styles() {
+    let dress = |packet| code(0xd4, 0x1a, &[packet], &words(&[600, 0, 0, 600]), &[]);
+    let packets =
+        vec![font(&"x".repeat(30_000)), style(2, 0, &[0x41], [&dress(1), b""]), outline(7, [0; 8], [&[]; 8])];
+    let start = |packet| text![code(0xdd, 0, &[packet], &[0, 0], &[]), group(0xdd, 1, &[])];
+    // The text has no font, though its style has one.
+    let text = text![start(2), dress(9), text![on(12), "a", off(12), "a"].repeat(100_000)];
+    open_any(&file(packets.clone(), text), &"pieces");
+    // None of these styles is there.
+    open_any(&file(packets.clone(), text![start(9), "a"].repeat(60_000)), &"deep");
+    // The numbers all look otherwise.
+    let numbers = (0..30_000u32).map(|n| {
+        text![
+            [0xfb],
+            &n.to_le_bytes()[..3],
+            [100, 0xfb],
+            number(7, 0, &[(Some(0), &(n + 1).to_string())]),
+            HRT
+        ]
+    });
+    open_any(&file(packets, numbers.flatten().collect()), &"numbers");
+}

@@ -67,7 +67,7 @@ impl Reader<'_> {
             0x00 => {
                 let style = self.style_of(StyleKind::Character, group.packet(0))?;
                 self.out.budget.memory(size_of::<Option<StyleId>>())?;
-                story.styles.push(style);
+                story.start_style(style);
             }
             0x02 => drop(story.styles.pop()),
             0x04 => {

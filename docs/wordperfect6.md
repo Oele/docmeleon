@@ -32,8 +32,8 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | A formula | The text that was typed for it |
 | Bookmarks and links | The same |
 | Hidden text | The same |
-| The number of an outline or a list | The number or sign as it was shown last. That is told |
-| Styles | The look that they give. That is told |
+| The number or the sign of a paragraph, of an outline or a list | An item of a list, with the label as the file shows it. See [below](#styles-and-lists) |
+| Styles | Styles for paragraphs or characters, with their name and look. See [below](#styles-and-lists) |
 | The summary | Title, subject, author, keywords and comment |
 
 Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, sound and other objects, other lines that are drawn, lines between columns and around the page, line numbers, text at a place of its own on the page, watermarks, large first letters, how wide letters and spaces are, pairs of letters that come closer, what changed since a document was reviewed, and what else the summary says, such as dates and who typed the text.
@@ -41,6 +41,22 @@ Left out, and told: comments, marks for tables of contents, lists and references
 Left out without a word: how far spaces may be stretched to fill a line, where words may be broken, and what WordPerfect worked out for the screen and the printer.
 
 Text that was deleted, but that WordPerfect keeps to put back, is not read.
+
+## Styles and lists
+
+A style that text uses is a style of the document. One that WordPerfect puts around whole paragraphs is for paragraphs, one with an end in the text is for characters. The text names it and says only what the style does not, so all looks as it did.
+
+- What a style says is what its codes come to in a document without other codes: those for the whole paragraph and those before its text. Text, lines and numbers that a style puts in are in the text as well, and are read from there.
+- WordPerfect's own styles have a number and no name in the file. They get the usual names: "Heading 1" to "Heading 8", which have that level in an outline, "Level 1", "TOC 1", "Caption" and so on. Of two styles with the same name the second gets a number.
+- Nothing can say that a text has no font, size or language of its own. Where a style names one and some of its text has none, the style does not say it.
+- A style that starts in a paragraph where there is text already belongs to the next one; for the first that is told. So is a style that the file does not have.
+- The style that a text starts with, which holds for all of it, is only its look. What the Enter key does in a style, and which style comes next, is not read.
+
+A number is an item of a list if it starts its paragraph and the list then shows the same label with the same look. The kinds of numbers come from the file's definition of the outline, and what stands around the number from the first item of each level. An item says its number itself where the count would come to another one. Headers, footers and notes count each for themselves.
+
+- Tabs before a number only say where the first line starts. One word before it ("Article 1") belongs to the label.
+- A level has one label, one look for it, and one answer to whether a tab comes after it. If an item has another label, or another look than most, it stays text. So does a number in the middle of a line, one of a kind that lists do not have, and one that is not right by the numbers around it. That is told.
+- Some lists have no codes for numbers, only a style with a sign and an indent before the text. Those are items with that sign.
 
 ## What is written
 

@@ -99,7 +99,7 @@ impl Reader<'_> {
             self.out.lose(What::Style, How::Replaced);
         }
         self.out.budget.memory(size_of::<Option<StyleId>>())?;
-        story.styles.push(style);
+        story.start_style(style);
         Ok(())
     }
 

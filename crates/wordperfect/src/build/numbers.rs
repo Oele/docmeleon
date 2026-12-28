@@ -354,13 +354,17 @@ fn start_of(open: &Open, from: usize, default: &CharProps) -> Option<String> {
     if open.lines > 0 || open.link.is_some() || open.date.is_some() || open.is_box {
         return None;
     }
+    // In the middle of a line, a tab before it moves the whole line.
+    let alignment = open.state.as_ref().map(|state| state.alignment);
+    let is_from_left = matches!(alignment, Some(Alignment::Left | Alignment::Justify));
     let mut start = String::new();
     for inline in open.inlines.get(..from)? {
         match &inline.kind {
             InlineKind::Bookmark(_) => {}
             InlineKind::Text(text) if start.len() + text.len() <= LONGEST_START => start.push_str(text),
             // Tabs only say where it starts.
-            InlineKind::Tab if start.is_empty() && !has_line(&inline.props.over(default)) => {}
+            InlineKind::Tab if start.is_empty() && is_from_left && !has_line(&inline.props.over(default)) => {
+            }
             _ => return None,
         }
     }

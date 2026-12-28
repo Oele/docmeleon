@@ -33,14 +33,23 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | Boxes | A picture stands in the line, as WPG with the head of a file of its own. A box with text becomes paragraphs after the one that it is in, and so does a caption |
 | Lines that are drawn | One from left to right that is alone in its line of text: the line below a paragraph without text. One as wide as the text, in a paragraph with text: the line below that. Both are told as nearly the same |
 | A formula | The text that was typed for it |
-| The number of an outline | The number as it was shown last. That is told |
+| The number or the sign of a paragraph in an outline | An item of a list, with the label as the file shows it. See [below](#styles-and-lists) |
 | The summary | Title, subject, author, keywords and comment |
-| Styles | The look that they give. That is told |
+| Styles with an end in the text | Styles for characters, with their name and look. See [below](#styles-and-lists) |
+| Styles that hold from one place on | The look that they give. That is told |
 
 Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, other lines that are drawn, line numbers, text at a place of its own on the page, how wide letters
 and spaces are, pairs of letters that come closer, text from right to left, codes for a printer, and what else the summary says, such as the date and who typed the text.
 
 Left out without a word: how far spaces may be stretched to fill a line, where words may be broken, and what WordPerfect worked out for the screen and the printer.
+
+## Styles and lists
+
+A style of WordPerfect 5 holds from one place in the text to another, whether that is a word or ten paragraphs, so it is a style for characters here. What it says of margins and the like is said by the paragraphs. The text says only what the style
+does not, so all looks as it did. The styles of an outline are named after it, with the number of their level. A style that stays on to the end of the text has no such place, and is only its look.
+
+A number is an item of a list if it starts its paragraph and the list then shows the same label with the same look; the rest is as in [version 6](wordperfect6.md#styles-and-lists). What the numbers of each level look like is in a code before
+them. A text without that code has the outline that WordPerfect has of itself: I. A. 1. a. (1) (a) i) a). A sign is one only if the text shows the sign that the code names.
 
 ## What is written
 

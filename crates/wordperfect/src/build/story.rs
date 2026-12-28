@@ -141,7 +141,7 @@ pub(crate) struct Story {
     pub(crate) link: Option<String>,
     /// How characters look here, if that is worked out already.
     pub(crate) dress: Option<CharProps>,
-    /// The styles of characters that hold here, the innermost last; none for one that cannot be read.
+    /// The style of characters that holds in each one that is open here, the innermost last.
     pub(crate) styles: Vec<Option<StyleId>>,
     /// The style that holds for paragraphs.
     pub(crate) paragraph_style: Option<StyleId>,
@@ -150,7 +150,12 @@ pub(crate) struct Story {
 impl Story {
     /// The style of characters here.
     pub(crate) fn style(&self) -> Option<StyleId> {
-        self.styles.iter().rev().find_map(|style| *style)
+        self.styles.last().copied().flatten()
+    }
+
+    /// A style of characters starts; none for one that cannot be read, in which the one around it holds.
+    pub(crate) fn start_style(&mut self, style: Option<StyleId>) {
+        self.styles.push(style.or(self.style()));
     }
 
     /// Whether there is a line where the text is. Below a table there is one too if that is further down.

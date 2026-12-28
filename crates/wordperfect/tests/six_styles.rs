@@ -325,9 +325,10 @@ fn how_most_labels_look() {
 fn numbers_that_stay_text() {
     let packets = vec![outline(7, [0, 7, 0, 0, 0, 0, 0, 0], NONE)];
     let one = |level: u8| number(7, level, &[(Some(level), "1"), (None, ".")]);
-    let all: [(Vec<u8>, &str); 9] = [
-        // In the middle of a line, after a tab to the middle, and after another number.
+    let all: [(Vec<u8>, &str); 10] = [
+        // In the middle of a line, after a tab in one that is centred, after a tab to the middle, and after another number.
         (text![letters("see also "), one(0)], "see also 1."),
+        (text![group(0xd3, 5, &[2]), tab(1800), one(0)], "1."),
         (text![group(0xe0, 0x40, &[]), one(0)], "1."),
         (text![one(0), number(7, 0, &[(Some(0), "2")])], ".2"),
         // Of a kind that the document does not have, of an outline that is not there, and of a level that is not.
