@@ -194,6 +194,8 @@ Files that Word wrote, or that others did (see [PROVENANCE.md](../PROVENANCE.md)
 - 24 others were picked because they are difficult. In the 12 with the tab that went wrong none is the same: LibreOffice leaves out numbers of lists there, up to 121 in a file, and
   ours shows them. Of the 12 with `SYMBOL` fields 7 are the same; the others have drawings, objects or pictures in them (3), merged
   cells (1), and two such signs that LibreOffice leaves out of the original (1).
+- 216 other files, saved by this library and laid out by LibreOffice with one font for all letters: every word in the same place in 173. The original first got the paper and margins that the specification has where a file says none, and lost its
+  `\generator`, for LibreOffice has other ways for files of some programs. Among the other 43 are files with old numbers that LibreOffice leaves out (8), right-to-left or Tibetan text, the time of today, and tables in tables; the rest was not looked into.
 - In 198 files, 65 of the 66 below included, every word is in the same place. Pictures of their first twelve pages, for lines and shades, look the same in 187. In 9 lines that were drawn
   are lost; in one LibreOffice leaves a line out of the original; in one the text is off by less than those 0.15 point.
 - The 66 examples that go with a book about RTF, each of one thing: 65 the same, and in one a word is off by a third of a point.

@@ -45,6 +45,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
         options: Kept::default(),
         has_hyphens: false,
         east: None,
+        in_fields: 0,
         paid: 0,
     };
     writer.options = writer.kept_with(&document.own, &kept::DOCUMENT)?.unwrap_or_else(Kept::plain);
@@ -94,9 +95,14 @@ struct Writer<'a> {
     has_hyphens: bool,
     /// The font for letters of East Asia, if spaces are to have their width from it.
     east: Option<Arc<str>>,
+    /// How many fields the text is in.
+    in_fields: usize,
     /// How many tokens are paid for.
     paid: usize,
 }
+
+/// How deep fields are in each other at most. Each is three groups or four, and readers take only so many.
+const MOST_FIELDS: usize = 30;
 
 /// About how much memory a token takes.
 const TOKEN: usize = 48;
@@ -998,6 +1004,10 @@ impl Writer<'_> {
             self.out.word(word);
             return Ok(());
         }
+        if self.in_fields >= MOST_FIELDS {
+            self.lose(What::Field, How::Replaced);
+            return self.inlines(&field.result, paragraph);
+        }
         self.out.open();
         self.out.word("field");
         self.out.open();
@@ -1019,7 +1029,9 @@ impl Writer<'_> {
             _ => false,
         };
         if !is_said {
+            self.in_fields += 1;
             self.inlines(&field.result, paragraph)?;
+            self.in_fields -= 1;
         }
         self.out.close();
         self.out.close();

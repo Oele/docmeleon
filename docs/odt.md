@@ -78,7 +78,9 @@ the documents of other word processors. Without any, it takes a file for one of 
 This is of LibreOffice 26.2, the only one that was tried.
 
 - **Tab stops** count from the paragraph's margin, unless a setting says that they count from the edge of the page's text. The document always has the second. The stops that all paragraphs have follow the setting, so a document from elsewhere is written with the second.
-- **Small capitals and capitals** are two properties in the standard and one in LibreOffice, where the last word counts. The writer says last what both come to.
+- **Small capitals and capitals** are two properties in the standard and one in LibreOffice. It says only the one that holds, also over a style that has the other, and by the standard both would hold then. So the last level that says anything of
+  either counts, and the writer says one of them too. Where a style says both, LibreOffice does not always take the last.
+- **A section that goes on in the midst of a page** has no margins or headers of its own here, so one that has them starts a page. That is told. If it was at the start of a page already, there is no empty page between.
 - **The room above and below a paragraph,** and whether there is none between two of the same style, are three properties in the standard and one in LibreOffice: what a style does not say is nothing there, and not what
   the style below it says. The writer says all three as soon as one is said.
 - **A page that says no margins** has 2 cm in LibreOffice, and so here. So far tab stops are apart if a file does not say it, too; in an `.fodt` LibreOffice has 1.25 cm for that.
@@ -110,10 +112,11 @@ On 2026-12-27 and 28:
 - 279 files that LibreOffice made of old documents. All are read; written and read again, 266 are the same. In the others these differ: widths of columns by less than a twip, and the styles of the numbers of notes.
 - What this library wrote of 600 random documents and of all those files fits the schemas of the standard, part by part, but for the one attribute named above. One file has links to `http://` and nothing more, which is no address by the
   standard; they are kept as they are.
-- How LibreOffice lays out a file and what this library makes of it, word by word. Of 805 files of others every word stands in the same place in 459. The rest was looked at in part: pictures and
-  frames beside the text, room in cells, and columns with room at their left. Of the 279 files it was so in 198, from before many repairs.
-- 216 RTF files, as they are and as `.odt` by this library, laid out by LibreOffice: every word in the same place in 5. LibreOffice sets letters closer in pairs in RTF by itself. With that on in both, and the same documents written as RTF by this
-  library, it is 69. That too is from before many repairs.
+- How LibreOffice lays out a file and what this library makes of it, word by word. Of 805 files of others every word stands in the same place in 457. The rest was looked at in part: pictures and
+  frames beside the text, room in cells, and columns with room at their left. Of the 279 files, with one font for all letters, it is so in 200.
+- 216 RTF files, saved by this library as RTF and as `.odt` and laid out by LibreOffice with one font for all letters: every word in the same place in 128, and at the same height in 6 more. Before that three things were made the
+  same that LibreOffice does by itself in RTF only: letters closer in pairs, the first of two spaces wider, and no words parted at the end of a line. Without that it is 47. In the other 82 these differ: paragraphs in a frame, which the
+  document has no place for and which mostly are page numbers (some 20); sections that go on in the midst of a page with other margins; and the line that a paragraph with nothing but the end of a section has here and in RTF not.
 
 Not tested: Word, OpenOffice, Google Docs and every other program but LibreOffice; and whether colours, lines and shades look the same, for only the places of words were compared.
 

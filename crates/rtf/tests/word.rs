@@ -944,3 +944,24 @@ fn letters_closer_in_pairs() {
         &[],
     );
 }
+
+/// What has very many fields in each other can still be read again.
+#[test]
+fn fields_in_each_other() {
+    let nest = |kind: FieldKind, depth: usize| {
+        let mut inline = Inline::new(InlineKind::Text("a".into()));
+        for _ in 0..depth {
+            let field = Field { kind: kind.clone(), result: vec![inline] };
+            inline = Inline::new(InlineKind::Field(field));
+        }
+        let blocks = vec![Block::Paragraph(Paragraph { inlines: vec![inline], ..Paragraph::default() })];
+        let document =
+            Document { sections: vec![Section { blocks, ..Section::default() }], ..Document::default() };
+        let (bytes, losses) = save(&document, &Limits::default()).unwrap();
+        let written = String::from_utf8(bytes).unwrap();
+        read(&written);
+        (written.matches("\\field{").count(), losses.count(What::Field))
+    };
+    assert_eq!(nest(FieldKind::Link("b".into()), 30), (30, 0));
+    assert_eq!(nest(FieldKind::Word("QUOTE".into()), 90), (30, 60));
+}
