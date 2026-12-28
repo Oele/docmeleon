@@ -511,16 +511,7 @@ impl Reader<'_> {
             return Ok(());
         }
         let blocks = self.story(data.get(from..).unwrap_or_default(), Kind::Note, None, depth)?;
-        self.out.budget.memory(size_of::<Note>())?;
-        let id = NoteId(u32::try_from(self.out.document.notes.len()).unwrap_or(u32::MAX));
-        self.out.document.notes.push(Note { kind, blocks, ..Note::default() });
-        story.open.has_text = true;
-        let is_super = Position::Super;
-        self.out.put(story, InlineKind::Note(id))?;
-        if let Some(note) = story.open.inlines.last_mut() {
-            note.props.position = Some(is_super);
-        }
-        Ok(())
+        self.out.note(kind, blocks, story)
     }
 
     /// A box with a picture, a text or a formula.

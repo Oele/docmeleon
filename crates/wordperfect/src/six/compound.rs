@@ -1,0 +1,74 @@
+//! OLE files, as far as it takes to get one stream out of them.
+
+use std::borrow::Cow;
+
+/// How such a file starts.
+pub(super) const MARK: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+/// How long the start is, and a line of the directory.
+const HEAD: usize = 512;
+const LINE: usize = 128;
+/// The numbers from here on are no sectors.
+const NONE: u32 = 0xffff_fffa;
+/// How many sectors of the table the start names.
+const FIRST: usize = 109;
+
+fn word(data: &[u8], at: usize) -> Option<u16> {
+    data.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
+}
+
+fn long(data: &[u8], at: usize) -> Option<u32> {
+    data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// The stream with this name, in whatever folder.
+pub(super) fn stream<'a>(data: &'a [u8], name: &str) -> Option<Cow<'a, [u8]>> {
+    let size = 1usize.checked_shl(word(data, 30)?.into()).filter(|size| matches!(size, 512 | 4096))?;
+    let small = 1usize.checked_shl(word(data, 32)?.into()).filter(|size| (8..=512).contains(size))?;
+    let sector = |number: u32| -> &'a [u8] {
+        let start = HEAD.max(size) + number as usize * size;
+        let rest = data.get(start..).unwrap_or_default();
+        &rest[..size.min(rest.len())]
+    };
+
+    // Where the table is that says which sector comes after which.
+    let mut places: Vec<u32> = (0..FIRST).filter_map(|i| long(data, 76 + 4 * i)).collect();
+    let mut more = long(data, 68)?;
+    while more < NONE && places.len() < data.len() / size + FIRST {
+        let next = sector(more);
+        let (numbers, last) = next.split_at_checked(size - 4)?;
+        places.extend(numbers.as_chunks::<4>().0.iter().map(|&b| u32::from_le_bytes(b)));
+        more = long(last, 0)?;
+    }
+    let mut table = Vec::new();
+    for place in places.into_iter().filter(|&place| place < NONE).take(data.len() / size + 1) {
+        table.extend(sector(place).as_chunks::<4>().0.iter().map(|&b| u32::from_le_bytes(b)));
+    }
+    let most = data.len() / size + 1;
+    let read = |start: u32| chain(&table, start, most).flat_map(sector).copied().collect::<Vec<u8>>();
+
+    let directory = read(long(data, 48)?);
+    let name: Vec<u8> = name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    // The first line is the root, which has the short streams.
+    let root = long(&directory, 116)?;
+    let line =
+        directory.as_chunks::<LINE>().0.iter().find(|line| line[66] == 2 && line.starts_with(&name))?;
+    let (start, len) = (long(line, 116)?, long(line, 120)? as usize);
+    let mut stream = if len >= long(data, 56)? as usize {
+        read(start)
+    } else {
+        let shorts = read(root);
+        let table = read(long(data, 60)?);
+        let table: Vec<u32> = table.as_chunks::<4>().0.iter().map(|&b| u32::from_le_bytes(b)).collect();
+        let part = |number: u32| shorts.chunks(small).nth(number as usize).unwrap_or_default();
+        chain(&table, start, shorts.len() / small + 1).flat_map(part).copied().collect()
+    };
+    stream.truncate(len);
+    Some(Cow::Owned(stream))
+}
+
+/// The sectors that belong to each other from this one on, and no more than there are.
+fn chain(table: &[u32], start: u32, most: usize) -> impl Iterator<Item = u32> {
+    let next = |&number: &u32| table.get(number as usize).copied().filter(|&next| next < NONE);
+    std::iter::successors(Some(start).filter(|&start| start < NONE), next).take(most)
+}

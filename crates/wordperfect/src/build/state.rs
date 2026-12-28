@@ -112,6 +112,16 @@ impl Ruler {
         self.at(left).filter(|stop| stop.kind != TabKind::Bar).map(|stop| stop.place)
     }
 
+    /// The stop at this place, if there is one.
+    pub(crate) fn stop_at(&self, left: i32, x: i32) -> Option<Stop> {
+        self.at(left).find(|stop| (stop.place - x).abs() <= 1)
+    }
+
+    /// The first stop of a kind after a place.
+    pub(crate) fn next_of(&self, left: i32, x: i32, kind: TabKind) -> Option<i32> {
+        self.at(left).find(|stop| stop.place > x && stop.kind == kind).map(|stop| stop.place)
+    }
+
     /// The first stop after a place, or one at the next half inch.
     pub(crate) fn after(&self, left: i32, x: i32) -> i32 {
         self.places(left).find(|&place| place > x).unwrap_or((x / HALF_INCH + 1) * HALF_INCH)
@@ -188,8 +198,12 @@ pub(crate) struct More {
     /// How much further in than the margins paragraphs start and end, and how much further than that their first lines start.
     pub(crate) indents: [i32; 2],
     pub(crate) first_line: i32,
-    /// What comes below each paragraph.
+    /// What comes below each paragraph: 256ths of a line more than one, and a length.
+    pub(crate) lines_below: u32,
     pub(crate) below: i32,
+    /// How high lines are at least, or 0.
+    pub(crate) least: u16,
+    pub(crate) is_hidden: bool,
     /// The colour behind the letters.
     pub(crate) background: Option<Color>,
     /// The kind of line below underlined text, if it is not a plain one.
@@ -250,6 +264,7 @@ impl State {
             outline: Some(has(OUTLINE) || flag(packets::OUTLINE)),
             shadow: Some(has(SHADOW) || flag(packets::SHADOW)),
             capitals: Some(if is_small { Capitals::Small } else { Capitals::None }),
+            hidden: self.more.is_hidden.then_some(true),
             color: Some(self.color),
             background: self.more.background,
             position: Some(position),
@@ -258,18 +273,27 @@ impl State {
         }
     }
 
+    /// How high a line is, about.
+    fn line(&self) -> i32 {
+        // Letters are a sixth higher than their size, and that is in smaller units.
+        if self.height > 0 { self.height.into() } else { i32::from(self.font.size) * 7 / 18 }
+    }
+
     /// How paragraphs stand here, but for their edges and tab stops.
     pub(crate) fn paras(&self) -> ParaProps {
         let line_spacing = match self.height {
+            0 if self.more.least > 0 => LineSpacing::AtLeast(length(self.more.least.into())),
             0 => LineSpacing::Multiple(Lines::new(u32::from(self.spacing), 256)),
             height => LineSpacing::Exactly(length(height.into()).scaled(self.spacing.into(), 256)),
         };
+        let below =
+            i32::from(self.leading) + self.more.below + self.line() * self.more.lines_below as i32 / 256;
         ParaProps {
             alignment: Some(self.alignment),
             left: Some(Length::ZERO),
             right: Some(Length::ZERO),
             first_line: Some(Length::ZERO),
-            below: Some(length((i32::from(self.leading) + self.more.below).max(0))),
+            below: Some(length(below.max(0))),
             line_spacing: Some(line_spacing),
             tabs: Some(Vec::new()),
             keep_together: Some(self.is_block),

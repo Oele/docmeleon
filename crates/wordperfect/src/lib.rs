@@ -12,6 +12,7 @@ mod codes;
 mod file;
 mod packets;
 mod read;
+pub mod six;
 mod write;
 
 pub use codes::{Code, Codes, MOST_DATA, codes};

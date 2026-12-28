@@ -5,7 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::*;
 
-use super::state::{HALF_INCH, length, without_usual};
+use super::state::{HALF_INCH, UNIT, length, without_usual};
 use super::story::{self, Columns as Defined, Edges};
 
 /// Letter, in 1/1200 inch: the paper if a file says none.
@@ -68,6 +68,11 @@ pub(crate) struct Layout {
     pub(crate) number: u8,
     pub(crate) number_style: Rc<Vec<Inline>>,
     pub(crate) columns: Option<Rc<Defined>>,
+    /// What only WordPerfect 6 and later have: how the numbers of pages are written, where the text stands on the page, and the
+    /// room between headers and footers and the text.
+    pub(crate) numbers: NumberKind,
+    pub(crate) align: VerticalAlign,
+    pub(crate) apart: [i32; 2],
 }
 
 /// Bits of the code that keeps something from a page.
@@ -121,6 +126,9 @@ impl Pages {
             number: 0,
             number_style: Rc::new(vec![number()]),
             columns: None,
+            numbers: NumberKind::Decimal,
+            align: VerticalAlign::Top,
+            apart: [APART; 2],
         };
         let now = Head { start: SectionStart::Page, layout: next.clone(), first: None, first_page: None };
         Pages {
@@ -384,6 +392,9 @@ fn note_ids(blocks: &[Block], out: &mut Vec<NoteId>) {
     }
 }
 
+/// Columns whose widths differ by no more than this are as wide.
+const NEARLY: i32 = 12;
+
 impl Layout {
     /// Whether an even page has something else above or below than an odd one.
     fn has_even(&self) -> bool {
@@ -442,7 +453,7 @@ impl Layout {
         let heights = [false, true].into_iter().flat_map(|is_even| self.shown(is_footer, is_even, 0));
         let band = heights.map(|band| band.height).max();
         let number = (self.number != 0 && is_footer == (self.number > 4)).then_some(APART);
-        band.max(number).map_or(0, |height| height + APART)
+        band.max(number).map_or(0, |height| height + self.apart[usize::from(is_footer)])
     }
 
     /// Margins as places from the left edge of the paper.
@@ -456,10 +467,30 @@ impl Layout {
         let ([width, height], edges) = (self.paper, self.edges(margins));
         let (edges, columns) = match &self.columns {
             Some(columns) if columns.edges.len() > 1 => {
-                let edges = [columns.edges[0][0], columns.edges[columns.edges.len() - 1][1]];
-                let gap = columns.edges[1][0] - columns.edges[0][1];
-                let count = columns.edges.len() as u16;
-                (edges, Columns { count, gap: length(gap.max(0)), ..Columns::default() })
+                let all = &columns.edges;
+                let edges = [all[0][0], all[all.len() - 1][1]];
+                let next = all[1..].iter().map(|next| next[0]);
+                let gaps = all.iter().zip(next).map(|(column, next)| (next - column[1]).max(0));
+                // The last one has none after it.
+                let each: Vec<[i32; 2]> = all
+                    .iter()
+                    .zip(gaps.chain([0]))
+                    .map(|(column, gap)| [(column[1] - column[0]).max(1), gap])
+                    .collect();
+                let is_like = |a: i32, b: i32| (a - b).abs() <= NEARLY;
+                let is_even = each.iter().all(|column| is_like(column[0], each[0][0]))
+                    && each[..each.len() - 1].iter().all(|column| is_like(column[1], each[0][1]));
+                let column = |&[width, gap]: &[i32; 2]| Column { width: length(width), gap: length(gap) };
+                let uneven = if is_even { Vec::new() } else { each.iter().map(column).collect() };
+                (
+                    edges,
+                    Columns {
+                        count: all.len() as u16,
+                        gap: length(each[0][1]),
+                        uneven,
+                        ..Columns::default()
+                    },
+                )
             }
             _ => (edges, Columns::default()),
         };
@@ -478,9 +509,36 @@ impl Layout {
                 footer: length(self.bottom),
             },
             columns,
+            align: self.align,
+            page_numbers: self.numbers,
             ..Section::default()
         }
     }
+}
+
+/// About how high blocks are, with lines that are not broken.
+pub(crate) fn height(blocks: &[Block], document: &Document) -> i32 {
+    let of_paragraph = |p: &Paragraph| {
+        let sizes = p.inlines.iter().map(|inline| inline.props.size);
+        let size =
+            sizes.chain([p.mark.size]).map(|size| size.or(document.default_chars.size)).max().flatten();
+        let line = size.unwrap_or_default().scaled(7, 6);
+        let line = match p.props.line_spacing.or(document.default_paras.line_spacing) {
+            Some(LineSpacing::Multiple(lines)) => line.scaled(lines.in_parts(256).into(), 256),
+            Some(LineSpacing::AtLeast(least)) => line.max(least),
+            Some(LineSpacing::Exactly(exactly)) => exactly,
+            None => line,
+        };
+        (line + p.props.below.unwrap_or_default()).in_units(UNIT) as i32
+    };
+    let of_row = |row: &Row| row.cells.iter().map(|cell| height(&cell.blocks, document)).max().unwrap_or(0);
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Paragraph(p) => of_paragraph(p),
+            Block::Table(table) => table.rows.iter().map(of_row).sum(),
+        })
+        .sum()
 }
 
 /// Whether a header is only there to have none.

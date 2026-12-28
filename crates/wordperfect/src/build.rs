@@ -126,7 +126,11 @@ impl Builder {
             }
         }
         // Nor is there one after a tab, or at the start of a column.
-        if matches!(kind, InlineKind::Tab | InlineKind::Break(_)) { Ok(()) } else { self.letters(story, " ") }
+        if matches!(kind, InlineKind::Tab | InlineKind::LineBreak | InlineKind::Break(_)) {
+            Ok(())
+        } else {
+            self.letters(story, " ")
+        }
     }
 
     /// Something starts here, a paragraph or a table: now it is known on which page it is.
@@ -142,6 +146,10 @@ impl Builder {
         }
         if std::mem::take(&mut story.is_new_column) {
             self.put(story, InlineKind::Break(Break::Column))?;
+        }
+        if let Some(target) = story.link.clone() {
+            // It goes on from the last paragraph.
+            self.start_link(target, story)?;
         }
         Ok(())
     }
@@ -175,6 +183,7 @@ impl Builder {
     pub(crate) fn close(&mut self, story: &mut Story) -> Result<(), Error> {
         self.begin(story)?;
         self.budget.memory(size_of::<Block>())?;
+        story.open.close_link();
         let open = std::mem::take(&mut story.open);
         if open.is_box {
             if open.inlines.is_empty() && !story.after.is_empty() {
@@ -245,6 +254,45 @@ impl Builder {
         }
         self.budget.memory(size_of::<Jump>())?;
         self.put_tab(story)
+    }
+
+    /// A link to this place starts.
+    pub(crate) fn start_link(&mut self, target: String, story: &mut Story) -> Result<(), Error> {
+        self.end_link(story)?;
+        self.begin(story)?;
+        self.budget.memory(target.len())?;
+        story.open.link = Some(story.open.inlines.len());
+        self.put(
+            story,
+            InlineKind::Field(Field { kind: FieldKind::Link(target.clone()), result: Vec::new() }),
+        )?;
+        story.link = Some(target);
+        Ok(())
+    }
+
+    /// The link ends, if there is one.
+    pub(crate) fn end_link(&mut self, story: &mut Story) -> Result<(), Error> {
+        story.link = None;
+        story.open.close_link();
+        Ok(())
+    }
+
+    /// Puts the reference to a note with this text.
+    pub(crate) fn note(
+        &mut self,
+        kind: NoteKind,
+        blocks: Vec<Block>,
+        story: &mut Story,
+    ) -> Result<(), Error> {
+        self.budget.memory(size_of::<Note>())?;
+        let id = NoteId(u32::try_from(self.document.notes.len()).unwrap_or(u32::MAX));
+        self.document.notes.push(Note { kind, blocks, ..Note::default() });
+        story.open.has_text = true;
+        self.put(story, InlineKind::Note(id))?;
+        if let Some(note) = story.open.inlines.last_mut() {
+            note.props.position = Some(Position::Super);
+        }
+        Ok(())
     }
 
     /// The picture with this number in the file, of which these are the bytes.
@@ -365,10 +413,6 @@ impl Builder {
             let before = std::mem::take(&mut story.blocks);
             story.frames.push(Frame::Parallel { columns, cells: Vec::new(), before });
         } else if story.kind == Kind::Main && story.frames.is_empty() {
-            let width = |edges: &Edges| edges[1] - edges[0];
-            if columns.edges.iter().any(|edges| (width(edges) - width(&columns.edges[0])).abs() > 12) {
-                self.lose(What::Section, How::Approximated);
-            }
             self.pages.next.columns = Some(columns);
         } else {
             self.lose(What::Section, How::Dropped);
@@ -405,15 +449,20 @@ impl Builder {
             }
             return Ok(());
         }
-        if story.kind != Kind::Main || !story.frames.is_empty() {
-            return self.close(story);
-        }
-        if self.pages.next.columns.is_some() {
+        if story.kind == Kind::Main && story.frames.is_empty() && self.pages.next.columns.is_some() {
             if story.open.state.is_some() || story.is_new_line || story.is_new_column {
                 self.close(story)?;
             }
             (story.is_new_column, story.is_new_line) = (true, true);
             return Ok(());
+        }
+        self.new_page(story)
+    }
+
+    /// A new page, also in columns.
+    pub(crate) fn new_page(&mut self, story: &mut Story) -> Result<(), Error> {
+        if story.kind != Kind::Main || !story.frames.is_empty() {
+            return self.close(story);
         }
         // A line without anything is a line too, and so is a page.
         if story.open.state.is_some() || story.is_new_line || self.pages.is_fresh() {

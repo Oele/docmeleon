@@ -40,6 +40,7 @@ pub(super) fn definition(data: &[u8]) -> Option<Definition> {
         left: number(6)?,
         headings: number(16)?.try_into().unwrap_or(0),
         columns,
+        ..Definition::default()
     })
 }
 

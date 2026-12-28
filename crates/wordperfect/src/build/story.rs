@@ -51,6 +51,8 @@ pub(crate) struct Open {
     /// What held where it starts.
     pub(crate) state: Option<State>,
     pub(crate) jumps: Vec<Jump>,
+    /// Which of the inlines is a link that has not ended yet.
+    pub(crate) link: Option<usize>,
     /// Where the text starts, if codes for an indent come before it.
     pub(crate) start: Option<i32>,
     /// The left edge that such a code gives.
@@ -87,6 +89,8 @@ pub(crate) struct Story {
     pub(crate) after: Vec<Block>,
     /// The next paragraph stays with the one after it.
     pub(crate) is_held: bool,
+    /// Where the link goes to that has not ended yet.
+    pub(crate) link: Option<String>,
     /// How characters look here, if that is worked out already.
     pub(crate) dress: Option<CharProps>,
 }
@@ -106,6 +110,7 @@ impl Story {
             is_last: false,
             after: Vec::new(),
             is_held: false,
+            link: None,
             dress: None,
         }
     }
@@ -117,6 +122,20 @@ impl Open {
         if !self.has_text {
             self.inlines.clear();
             self.jumps.clear();
+        }
+    }
+
+    /// Puts all that came after the start of a link in the link.
+    pub(crate) fn close_link(&mut self) {
+        let Some(at) = self.link.take().filter(|&at| at < self.inlines.len()) else { return };
+        let shown = self.inlines.split_off(at + 1);
+        match &mut self.inlines[at].kind {
+            InlineKind::Field(field) if !shown.is_empty() => field.result = shown,
+            // Without anything that shows it is none.
+            _ => {
+                self.inlines.truncate(at);
+                self.inlines.extend(shown);
+            }
         }
     }
 
