@@ -31,6 +31,27 @@ pub fn in_order(bases: &[Option<StyleId>]) -> Vec<usize> {
     order
 }
 
+/// Lets no style be based on itself, not by way of others either. How many circles there were.
+pub fn break_circles(based_on: &mut [Option<StyleId>]) -> usize {
+    let mut circles = 0;
+    // By which start each was seen first, counted from 1.
+    let mut seen = vec![0; based_on.len()];
+    for start in 0..based_on.len() {
+        let mut at = start;
+        while seen[at] == 0 {
+            seen[at] = start + 1;
+            let Some(next) = based_on[at] else { break };
+            if seen[next.0 as usize] == start + 1 {
+                based_on[at] = None;
+                circles += 1;
+                break;
+            }
+            at = next.0 as usize;
+        }
+    }
+    circles
+}
+
 /// What a table says of the text in a cell.
 #[derive(Debug, Default)]
 pub struct Look {
@@ -86,5 +107,16 @@ mod tests {
             |bases: &[Option<u32>]| in_order(&bases.iter().map(|base| base.map(StyleId)).collect::<Vec<_>>());
         assert_eq!(of(&[Some(2), None, Some(1)]), [1, 2, 0]);
         assert_eq!(of(&[Some(1), Some(0), Some(2)]), [1, 0, 2]);
+    }
+
+    #[test]
+    fn circles_are_broken() {
+        let ids = |all: &[i32]| -> Vec<Option<StyleId>> {
+            all.iter().map(|&n| u32::try_from(n).ok().map(StyleId)).collect()
+        };
+        let mut styles = ids(&[1, 2, 0, 0, 4, -1, 5]);
+        assert_eq!(break_circles(&mut styles), 2);
+        assert_eq!(styles, ids(&[1, 2, -1, 0, -1, -1, 5]));
+        assert_eq!(break_circles(&mut styles), 0);
     }
 }

@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use docmeleon_core::{Budget, Error, Length};
+use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::{CharProps, Document, Item, ParaProps, Style, StyleId, StyleKind, TabStop};
 use docmeleon_word::Lost;
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::Paras;
-use docmeleon_word::read::styles::{Look, in_order, unsaid, unsaid_paras};
+use docmeleon_word::read::styles::{Look, break_circles, in_order, unsaid, unsaid_paras};
 
 use super::lists::Lists;
 use super::properties::{Fonts, ItemOf, read_chars, read_paras, with_long_ones};
@@ -96,14 +96,13 @@ impl Sheet {
         }
         sheet.full.resize_with(raw.len(), Full::default);
         document.styles.resize_with(raw.len(), Style::default);
-        let bases: Vec<_> = raw.iter().map(|(_, style)| sheet.base(style)).collect();
+        let mut bases: Vec<_> = raw.iter().map(|(_, style)| sheet.base(style)).collect();
+        lost.extend(vec![(What::Style, How::Approximated); break_circles(&mut bases)]);
         for at in in_order(&bases) {
-            let base = bases[at].filter(|base| base.0 as usize != at);
             let source = Source { records, fonts, number: raw[at].0, style: raw[at].1 };
-            let style = sheet.style(&source, at, base, lists, document, lost, budget)?;
+            let style = sheet.style(&source, at, bases[at], lists, document, lost, budget)?;
             document.styles[at] = style;
         }
-        sheet.break_circles(document);
         Ok(sheet)
     }
 
@@ -118,21 +117,6 @@ impl Sheet {
         props.size = Some(Length::points(10));
         of_complex.size = Some(Length::points(10));
         self.paras.props.widow_control = Some(true);
-    }
-
-    /// Styles that are based on each other in a circle are based on none.
-    fn break_circles(&self, document: &mut Document) {
-        for start in 0..document.styles.len() {
-            let (mut at, mut steps) = (Some(StyleId(start as u32)), 0);
-            while let Some(id) = at {
-                at = document.styles.get(id.0 as usize).and_then(|style| style.based_on);
-                steps += 1;
-                if steps > document.styles.len() || at == Some(StyleId(start as u32)) {
-                    document.styles[start].based_on = None;
-                    break;
-                }
-            }
-        }
     }
 
     /// The style of the document that a number of the file means, if it is of this kind.

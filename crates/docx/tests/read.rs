@@ -206,6 +206,26 @@ fn tables() {
     assert_eq!(table.rows[0].cells[1].fill, Color::Rgb(Rgb::from_bytes([255, 0, 0])));
 }
 
+#[test]
+fn styles_in_a_circle() {
+    let style = |id: &str, base: &str, look: &str| {
+        format!(
+            "<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{id}\"/><w:basedOn w:val=\"{base}\"/>\
+             <w:rPr>{look}</w:rPr></w:style>"
+        )
+    };
+    let styles = [style("A", "B", "<w:b/>"), style("B", "A", "<w:i/>"), style("C", "C", "<w:b/>")].concat();
+    let (document, losses) =
+        read("<w:p><w:pPr><w:pStyle w:val=\"A\"/></w:pPr></w:p>", &[("styles", &styles)]);
+    let bases: Vec<_> = document.styles.iter().map(|style| style.based_on).collect();
+    assert_eq!(bases, [Some(StyleId(1)), None, None]);
+    assert_eq!(document.styles[0].chars.bold, Some(true));
+    assert_eq!(
+        losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect::<Vec<_>>(),
+        [(What::Style, How::Approximated, 2)]
+    );
+}
+
 /// Word makes up the room itself then, and how much depends on what is beside a paragraph.
 #[test]
 fn automatic_room() {

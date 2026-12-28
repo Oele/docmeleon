@@ -7,8 +7,16 @@ pub fn has_signs(font: &str) -> bool {
     windows_font::has_signs(font.trim())
 }
 
-/// The sign that a letter in such a font is: by the code that the letter has in Windows in the West.
+/// The sign that a letter in such a font is. Others, such as a dash, the font does not have.
 pub fn sign(c: char) -> char {
+    match c {
+        '\u{21}'..='\u{ff}' => own(c.into()).unwrap_or(c),
+        _ => c,
+    }
+}
+
+/// The same in a file with text in bytes, which are the letters of Windows in the West.
+pub fn sign_of_byte(c: char) -> char {
     match charset::windows_west(c) {
         Some(code @ 0x21..) => own(code.into()).unwrap_or(c),
         _ => c,
@@ -36,7 +44,9 @@ mod tests {
 
     #[test]
     fn signs_by_their_codes() {
-        assert_eq!(['a', '\u{201c}', ' ', 'ж'].map(sign), ['\u{f061}', '\u{f093}', ' ', 'ж']);
+        let letters = ['a', '\u{201c}', ' ', 'ж'];
+        assert_eq!(letters.map(sign), ['\u{f061}', '\u{201c}', ' ', 'ж']);
+        assert_eq!(letters.map(sign_of_byte), ['\u{f061}', '\u{f093}', ' ', 'ж']);
         let own = [0x61, 0x93, 0x07, 0xf0b7].map(|code| by_code(code, true));
         assert_eq!(own, [Some('\u{f061}'), Some('\u{f093}'), None, Some('\u{f0b7}')]);
         let others = [0x61, 0x93, 0xf0b7].map(|code| by_code(code, false));

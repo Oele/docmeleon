@@ -11,7 +11,7 @@ use docmeleon_text::{Alignment, Counter, Item, LabelEnd, LabelPart, Level, List,
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::lists::{self, Known, Levels, SoFar, list_of};
 use docmeleon_word::read::paras::Paras;
-use docmeleon_word::read::signs::sign;
+use docmeleon_word::read::signs::sign_of_byte;
 use docmeleon_word::{LEVELS, Lost};
 
 use super::properties::{Fonts, read_chars, read_paras};
@@ -197,7 +197,7 @@ fn level(own: &LevelOf, at: usize, records: &Records, fonts: &Fonts, lost: &mut 
                 }
             }
             _ if c.is_control() => {}
-            _ if is_bullet && has_signs => text.push(sign(c)),
+            _ if is_bullet && has_signs => text.push(sign_of_byte(c)),
             _ => text.push(c),
         }
     }

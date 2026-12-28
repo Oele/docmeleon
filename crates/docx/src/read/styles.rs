@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use docmeleon_core::{Budget, Error, Length};
+use docmeleon_core::{Budget, Error, How, Length, What};
 use docmeleon_text::{CharProps, Document, Item, ParaProps, Style, StyleId, StyleKind};
 use docmeleon_word::Lost;
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::Paras;
-use docmeleon_word::read::styles::{Look, in_order, unsaid, unsaid_paras};
+use docmeleon_word::read::styles::{Look, break_circles, in_order, unsaid, unsaid_paras};
 
 use super::lists::Lists;
 use super::properties::{Names, read_paras};
@@ -138,10 +138,10 @@ impl Sheet {
         budget.memory(raw.len().saturating_mul(size_of::<Style>() + 2 * size_of::<Full>()))?;
         sheet.full.resize_with(raw.len(), Full::default);
         document.styles.resize_with(raw.len(), Style::default);
-        let bases: Vec<_> = raw.iter().map(|raw| sheet.base(raw)).collect();
+        let mut bases: Vec<_> = raw.iter().map(|raw| sheet.base(raw)).collect();
+        lost.extend(vec![(What::Style, How::Approximated); break_circles(&mut bases)]);
         for at in in_order(&bases) {
-            let base = bases[at].filter(|base| base.0 as usize != at);
-            let style = sheet.style(&raw[at], at, base, names, lists, document, lost, budget)?;
+            let style = sheet.style(&raw[at], at, bases[at], names, lists, document, lost, budget)?;
             document.styles[at] = style;
         }
         Ok(sheet)

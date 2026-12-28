@@ -10,7 +10,7 @@ use docmeleon_text::{
     Symbol, Table,
 };
 use docmeleon_word::read::chars::Script;
-use docmeleon_word::read::inlines::{begin_with_mark, last_inlines, put};
+use docmeleon_word::read::inlines::{begin_with_mark, first_of, last_inlines, put};
 use docmeleon_word::read::styles::Look;
 use docmeleon_word::read::tables::{join_across, turn};
 
@@ -630,7 +630,7 @@ impl<'p> Reader<'p> {
         match kind {
             Some(_) if is_link && result.is_empty() => Ok(()),
             Some(kind) if is_link || !field.is_spread && !matches!(kind, FieldKind::Link(_)) => {
-                let (style, props) = match result.first() {
+                let (style, props) = match first_of(&result).or(result.first()) {
                     Some(first) => (first.style, first.props.clone()),
                     None => (self.at.run.style, self.looks(Script::West)?),
                 };
@@ -661,7 +661,7 @@ impl<'p> Reader<'p> {
             inlines.append(&mut inner);
             field.is_spread |= field.shows || !inlines.is_empty();
             let link = field.kind().filter(|kind| matches!(kind, FieldKind::Link(to) if !to.is_empty()));
-            inner = match (link, inlines.first()) {
+            inner = match (link, first_of(&inlines).or(inlines.first())) {
                 (Some(kind), Some(first)) => {
                     let (style, props) = (first.style, first.props.clone());
                     let kind = InlineKind::Field(Field { kind, result: inlines });

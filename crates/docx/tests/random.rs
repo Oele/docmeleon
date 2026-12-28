@@ -228,7 +228,9 @@ fn inlines(all: &mut Vec<Inline>) {
             }
             InlineKind::Field(field) => {
                 inlines(&mut field.result);
-                if let Some(first) = field.result.first() {
+                let is_place = |inline: &&Inline| matches!(inline.kind, InlineKind::Bookmark(_));
+                let first = field.result.iter().find(|inline| !is_place(inline));
+                if let Some(first) = first.or(field.result.first()) {
                     (inline.style, inline.props) = (first.style, first.props.clone());
                 }
             }

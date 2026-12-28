@@ -11,6 +11,7 @@ use docmeleon_text::{
 };
 use docmeleon_word::read::room;
 use docmeleon_word::read::signs::has_signs;
+use docmeleon_word::read::styles::break_circles;
 
 use crate::{NAME, kept};
 
@@ -382,41 +383,4 @@ fn inherit(entries: &mut [Entry], based_on: &[Option<StyleId>]) -> Vec<Vec<Own>>
         }
     }
     inherited.into_iter().flatten().collect()
-}
-
-/// Lets no style be based on itself, not by way of others either. How many circles there were.
-fn break_circles(based_on: &mut [Option<StyleId>]) -> usize {
-    let mut circles = 0;
-    // By which start each was seen first, counted from 1.
-    let mut seen = vec![0; based_on.len()];
-    for start in 0..based_on.len() {
-        let mut at = start;
-        while seen[at] == 0 {
-            seen[at] = start + 1;
-            let Some(next) = based_on[at] else { break };
-            if seen[next.0 as usize] == start + 1 {
-                based_on[at] = None;
-                circles += 1;
-                break;
-            }
-            at = next.0 as usize;
-        }
-    }
-    circles
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn circles_are_broken() {
-        let ids = |all: &[i32]| -> Vec<Option<StyleId>> {
-            all.iter().map(|&n| u32::try_from(n).ok().map(StyleId)).collect()
-        };
-        let mut styles = ids(&[1, 2, 0, 0, 4, -1, 5]);
-        assert_eq!(break_circles(&mut styles), 2);
-        assert_eq!(styles, ids(&[1, 2, -1, 0, -1, -1, 5]));
-        assert_eq!(break_circles(&mut styles), 0);
-    }
 }

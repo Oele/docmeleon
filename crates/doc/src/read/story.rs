@@ -6,7 +6,7 @@ use std::rc::Rc;
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, Break, Field, FieldKind, Inline, InlineKind, Note, NoteId, Row, Symbol, Table};
 use docmeleon_word::read::chars::Script;
-use docmeleon_word::read::inlines::{begin_with_mark, last_inlines, put};
+use docmeleon_word::read::inlines::{begin_with_mark, first_of, last_inlines, put};
 use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::read::styles::Look;
 use docmeleon_word::read::tables::{join_across, turn};
@@ -665,9 +665,4 @@ impl Reader<'_> {
         let usual = || Some(word(form, 10 + 2 * usize::from(word(form, 10)?) + 4)? != 0);
         if state == 25 { usual() } else { Some(state != 0) }
     }
-}
-
-/// The first of some inlines that looks like something: a place with a name does not.
-fn first_of(inlines: &[Inline]) -> Option<&Inline> {
-    inlines.iter().find(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)))
 }

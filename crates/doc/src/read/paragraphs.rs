@@ -4,7 +4,7 @@ use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, Bookmark, CharProps, Inline, InlineKind, Label, Paragraph, StyleId, TabStop};
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::{Paras, without_list};
-use docmeleon_word::read::signs::{by_code, sign};
+use docmeleon_word::read::signs::{by_code, sign_of_byte};
 
 use super::properties::{ItemOf, Marks, Place, read_chars, read_paras, with_long_ones};
 use super::text::{ParaAt, Stretch};
@@ -276,7 +276,7 @@ impl Reader<'_> {
         let mut script = Script::West;
         let mut piece = String::new();
         for c in text.chars() {
-            let c = if has_signs { sign(c) } else { c };
+            let c = if has_signs { sign_of_byte(c) } else { c };
             let own = if is_complex { Some(Script::Complex) } else { Script::of(c) };
             if let Some(own) = own.filter(|own| *own != script) {
                 self.put_piece(&mut piece, script)?;

@@ -10,6 +10,11 @@ pub fn last_inlines(blocks: &mut [Block]) -> Option<&mut Vec<Inline>> {
     }
 }
 
+/// The first of some inlines that looks like something: a place with a name does not.
+pub fn first_of(inlines: &[Inline]) -> Option<&Inline> {
+    inlines.iter().find(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)))
+}
+
 /// Puts something behind these; text becomes one with text before it that looks the same. How much memory that takes.
 pub fn put(inline: Inline, to: &mut Vec<Inline>) -> usize {
     if let InlineKind::Text(text) = &inline.kind
