@@ -527,9 +527,15 @@ impl Reader {
             "trqr" => row.alignment = Alignment::Right,
             "trleft" => row.left = length,
             "trgaph" => row.gap = length,
-            "trpaddl" => row.padding = length,
+            "trpaddt" => row.padding.top = length,
+            "trpaddr" => row.padding.right = length,
+            "trpaddb" => row.padding.bottom = length,
+            "trpaddl" => row.padding.left = length,
             // Only then it is in twips, and holds.
-            "trpaddfl" => row.has_padding = number == 3,
+            "trpaddft" => row.has_padding.top = number == 3,
+            "trpaddfr" => row.has_padding.right = number == 3,
+            "trpaddfb" => row.has_padding.bottom = number == 3,
+            "trpaddfl" => row.has_padding.left = number == 3,
             "trrh" => {
                 row.height = match number {
                     0 => RowHeight::Auto,

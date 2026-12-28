@@ -54,7 +54,7 @@ pub(super) fn table(
             alignment,
             left,
             height: RowHeight::AtLeast(points(below.unwrap_or(last) - top)),
-            padding: Length::points(PADDING),
+            padding: Sides::beside(Length::points(PADDING)),
             keep_together: true,
             ..Row::default()
         };

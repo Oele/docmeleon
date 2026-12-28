@@ -299,13 +299,9 @@ impl<'a> Reader<'a> {
         grid.above = below;
         // Where all cells began above, it is as there.
         let above = grid.rows.last().map(|row| row.padding);
-        row.padding = rooms.first().map(|room| room.left).or(above).unwrap_or_default();
-        // The document has one room for all cells of a row, at the left and the right only.
-        let is_same = |room: &Sides<Length>| {
-            let Sides { top, right, bottom, left } = *room;
-            (top, right, bottom, left) == (Length::ZERO, row.padding, Length::ZERO, row.padding)
-        };
-        if !rooms.iter().all(is_same) {
+        row.padding = rooms.first().copied().or(above).unwrap_or_default();
+        // The document has one room for all cells of a row.
+        if rooms.iter().any(|room| *room != row.padding) {
             self.lose(What::Table, How::Approximated);
         }
         let times = element.get("number-rows-repeated").and_then(units::whole).unwrap_or(1).max(1) as usize;

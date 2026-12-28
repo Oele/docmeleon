@@ -344,7 +344,11 @@ fn row(texts: &[&str]) -> Row {
         ..Cell::default()
     };
     // As much room at the sides as WriteNow has.
-    Row { cells: texts.iter().map(cell).collect(), padding: Length::points(4), ..Row::default() }
+    Row {
+        cells: texts.iter().map(cell).collect(),
+        padding: Sides::beside(Length::points(4)),
+        ..Row::default()
+    }
 }
 
 #[test]

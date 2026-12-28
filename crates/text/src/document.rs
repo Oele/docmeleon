@@ -154,6 +154,20 @@ pub struct Sides<T> {
     pub left: T,
 }
 
+impl<T> Sides<T> {
+    /// The same of what each side has.
+    pub fn map<U>(self, mut of: impl FnMut(T) -> U) -> Sides<U> {
+        Sides { top: of(self.top), right: of(self.right), bottom: of(self.bottom), left: of(self.left) }
+    }
+}
+
+impl Sides<Length> {
+    /// As much at the right as at the left, and nothing above and below.
+    pub const fn beside(length: Length) -> Sides<Length> {
+        Sides { top: Length::ZERO, right: length, bottom: Length::ZERO, left: length }
+    }
+}
+
 /// Columns.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Columns {
@@ -454,8 +468,8 @@ pub struct Row {
     pub left: Length,
     /// How high it is.
     pub height: RowHeight,
-    /// The room between a cell's edge and its text, at the left and the right.
-    pub padding: Length,
+    /// The room between the edges of its cells and their text.
+    pub padding: Sides<Length>,
     /// It is shown again on each page that the table goes on.
     pub heading: bool,
     /// All of it on one page.

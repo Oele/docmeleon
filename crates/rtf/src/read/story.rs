@@ -98,14 +98,29 @@ pub(super) struct RowProps {
     pub(super) height: RowHeight,
     /// Half the room between cells, which is how Word 97 says the padding.
     pub(super) gap: Length,
-    pub(super) padding: Length,
-    pub(super) has_padding: bool,
+    /// The padding as later versions say it, where they do.
+    pub(super) padding: Sides<Length>,
+    pub(super) has_padding: Sides<bool>,
     pub(super) heading: bool,
     pub(super) keep_together: bool,
     /// It has lines of its own, which hold for cells without any.
     pub(super) has_borders: bool,
     /// The table has a place of its own, with the text around it.
     pub(super) has_place: bool,
+}
+
+impl RowProps {
+    /// The room in its cells.
+    fn padding(&self) -> Sides<Length> {
+        let (own, has, usual) = (self.padding, self.has_padding, Sides::beside(self.gap));
+        let of = |has, own, usual| if has { own } else { usual };
+        Sides {
+            top: of(has.top, own.top, usual.top),
+            right: of(has.right, own.right, usual.right),
+            bottom: of(has.bottom, own.bottom, usual.bottom),
+            left: of(has.left, own.left, usual.left),
+        }
+    }
 }
 
 /// What a file says of a cell.
@@ -608,7 +623,7 @@ impl Reader {
             alignment: props.alignment,
             left: props.left,
             height: props.height,
-            padding: if props.has_padding { props.padding } else { props.gap },
+            padding: props.padding(),
             heading: props.heading,
             keep_together: props.keep_together,
         };

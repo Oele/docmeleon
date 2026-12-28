@@ -6,11 +6,10 @@ use docmeleon_core::{Color, Error, How, Length, What};
 use docmeleon_text::{Alignment, Block, Cell, CellJoin, Row, RowHeight, Table, VerticalAlign};
 
 use super::Writer;
-use super::props::{borders, color_text};
+use super::props::{borders, color_text, padding};
 use super::sheet::{Kind, style_for};
 use super::story::Flow;
 use super::tags::Tags;
-use crate::units::length_text;
 
 /// A column has a width.
 const LEAST_WIDTH: Length = Length::twips(1);
@@ -290,9 +289,7 @@ impl Writer<'_> {
         let mut sides = cell.borders;
         sides.bottom = last.unwrap_or(cell).borders.bottom;
         borders(&mut style, &sides);
-        let room = row.padding.max(Length::ZERO);
-        style.say("fo:padding-top", "0pt").say("fo:padding-bottom", "0pt");
-        style.say("fo:padding-left", &length_text(room)).say("fo:padding-right", &length_text(room));
+        padding(&mut style, &row.padding);
         if cell.fill != Color::Auto {
             style.say("fo:background-color", &color_text(cell.fill, "transparent"));
         }

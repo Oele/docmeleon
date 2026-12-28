@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Unit, What};
-use docmeleon_text::{Alignment, Border, Cell, CellJoin, Row, RowHeight, VerticalAlign};
+use docmeleon_text::{Alignment, Border, Cell, CellJoin, Row, RowHeight, Sides, VerticalAlign};
 
 use super::events::Events;
 use super::properties::{Chars, Lost, Names, Paras, border, measure, shading};
@@ -398,14 +398,13 @@ pub(super) fn plan(
     Ok(planned)
 }
 
-/// The room beside the text in the cells of a row, and whether it is the same in all of them and at both sides, as it is in the
-/// model. `room` is that of the table.
-fn padding(row: &RawRow, room: [Length; 4]) -> (Length, bool) {
+/// The room around the text in the cells of a row, and whether it is the same in all of them, as it is in the model. `room` is that
+/// of the table.
+fn padding(row: &RawRow, room: [Length; 4]) -> (Sides<Length>, bool) {
     let of = |cell: &RawCell| [0, 1, 2, 3].map(|side| cell.room[side].unwrap_or(room[side]));
     let own = row.cells.first().map_or(room, of);
-    let is_same = own == [Length::ZERO, own[1], Length::ZERO, own[1]];
-    let half = (own[1] + own[3]).scaled(1, 2);
-    (Length::twips(half.in_units(Unit::TWIP)), is_same && row.cells.iter().all(|cell| of(cell) == own))
+    let [top, right, bottom, left] = own;
+    (Sides { top, right, bottom, left }, row.cells.iter().all(|cell| of(cell) == own))
 }
 
 /// Joins a cell with the one at this place in the last row that is there.

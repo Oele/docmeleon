@@ -245,10 +245,9 @@ impl<'p> Reader<'p> {
             "tc" => {
                 let Some(table) = &mut self.story().table else { return Ok(Some(End::Nothing)) };
                 let look = table.row.looks.get(table.cells).cloned().unwrap_or_default();
-                let width =
-                    table.row.row.cells.get(table.cells).map_or(Length::ZERO, |cell| {
-                        cell.width - table.row.row.padding - table.row.row.padding
-                    });
+                let width = table.row.row.cells.get(table.cells).map_or(Length::ZERO, |cell| {
+                    cell.width - table.row.row.padding.left - table.row.row.padding.right
+                });
                 table.cells += 1;
                 self.begin_story(look, width.max(Length::points(18)))?;
                 return Ok(Some(End::Cell));

@@ -455,10 +455,19 @@ impl Maker<'_> {
                 RowHeight::AtLeast(height),
                 RowHeight::Exactly(height),
             ]),
-            padding: self.length(200),
+            padding: self.room(),
             heading: self.random.one_in(4),
             keep_together: self.random.one_in(4),
         }
+    }
+
+    /// The room in cells: at the sides the same, or anything.
+    fn room(&mut self) -> Sides<Length> {
+        let beside = self.length(200);
+        if self.random.one_in(2) {
+            return Sides::beside(beside);
+        }
+        Sides { top: self.length(200), right: self.length(200), bottom: self.length(200), left: beside }
     }
 
     fn cell(&mut self, depth: usize) -> Cell {

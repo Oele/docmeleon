@@ -438,16 +438,15 @@ impl RawRow {
         self.cells = (0..count).map(|at| cell_of(part(bytes, from + at * CELL, CELL), lost)).collect();
     }
 
-    /// The room beside the text in the cells, and whether it is the same in all of them and at both sides, as it is in the model.
-    fn padding(&self) -> (Length, bool) {
+    /// The room around the text in the cells, and whether it is the same in all of them, as it is in the model.
+    fn padding(&self) -> (Sides<Length>, bool) {
         let gap = Length::twips(self.gap);
         let usual = [ROOM, gap, ROOM, gap];
         let row = [0, 1, 2, 3].map(|side| self.room[side].unwrap_or(usual[side]));
         let of = |cell: &RawCell| [0, 1, 2, 3].map(|side| cell.room[side].unwrap_or(row[side]));
         let own = self.cells.first().map_or(row, of);
-        let is_same = own == [Length::ZERO, own[1], Length::ZERO, own[1]];
-        let half = Length::twips((own[1] + own[3]).scaled(1, 2).in_units(docmeleon_core::Unit::TWIP));
-        (half, is_same && self.cells.iter().all(|cell| of(cell) == own))
+        let [top, right, bottom, left] = own;
+        (Sides { top, right, bottom, left }, self.cells.iter().all(|cell| of(cell) == own))
     }
 }
 

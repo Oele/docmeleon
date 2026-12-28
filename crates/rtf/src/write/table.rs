@@ -1,7 +1,7 @@
 //! Tables.
 
 use docmeleon_core::{Error, How, Length, What};
-use docmeleon_text::{Alignment, Border, BorderKind, CellJoin, Row, RowHeight, Table, VerticalAlign};
+use docmeleon_text::{Alignment, Border, BorderKind, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
 
 use super::{EndWith, Writer, twips};
 
@@ -44,7 +44,20 @@ impl Writer<'_> {
     /// What is said of a row, with the room at its left and right that other rows of the table take.
     fn row(&mut self, row: &Row, room: [i32; 2]) {
         self.out.word("trowd");
-        self.out.number("trgaph", twips(row.padding));
+        let Sides { top, right, bottom, left } = row.padding;
+        self.out.number("trgaph", twips(left));
+        if row.padding != Sides::beside(left) {
+            // Only with a unit, here twips, does it hold.
+            for (name, unit, room) in [
+                ("trpaddl", "trpaddfl", left),
+                ("trpaddt", "trpaddft", top),
+                ("trpaddb", "trpaddfb", bottom),
+                ("trpaddr", "trpaddfr", right),
+            ] {
+                self.out.number(name, twips(room));
+                self.out.number(unit, 3);
+            }
+        }
         self.out.number("trleft", twips(row.left));
         match row.alignment {
             Alignment::Left | Alignment::Justify => {}

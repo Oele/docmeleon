@@ -116,9 +116,17 @@ impl<'a> Writer<'a> {
         said.word(0x5400, aligned);
         said.word(0x548a, aligned);
         // The room between the texts of two cells is twice that at one side.
-        let gap = room(row.padding);
+        let Sides { top, right, bottom, left } = row.padding;
+        let gap = room(left);
         said.twips(0x9601, (edges[0] + gap).min(31_680));
         said.twips(0x9602, gap);
+        // Word 97 knows no other room than that. A side that is said has a bit, and the unit is a twip.
+        if row.padding != Sides::beside(left) {
+            for (bit, length) in [top, left, bottom, right].into_iter().enumerate() {
+                let [low, high] = (room(length) as u16).to_le_bytes();
+                said.list(0xd634, &[0, 1, 1 << bit, 3, low, high]);
+            }
+        }
         let height = |length: Length| twips(length).max(1);
         match row.height {
             RowHeight::Auto => {}

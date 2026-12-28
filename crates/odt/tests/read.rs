@@ -420,7 +420,7 @@ fn tables() {
 <style:style style:name="D" style:family="table-column"><style:table-column-properties style:column-width="150pt"/></style:style>
 <style:style style:name="R" style:family="table-row"><style:table-row-properties style:min-row-height="20pt" fo:keep-together="always"/></style:style>
 <style:style style:name="X" style:family="table-cell"><style:table-cell-properties fo:border="1pt double #ff0000" fo:background-color="#00ff00"
- fo:padding-left="4pt" fo:padding-right="4pt" style:vertical-align="middle"/></style:style>"##;
+ fo:padding-left="4pt" fo:padding-right="4pt" fo:padding-top="3pt" style:vertical-align="middle"/></style:style>"##;
     let columns = "<table:table-column table:style-name=\"C\"/><table:table-column table:style-name=\"D\"/>";
     let cell = "<table:table-cell table:style-name=\"X\"><text:p>a</text:p></table:table-cell>";
     let xml = format!(
@@ -431,7 +431,10 @@ fn tables() {
     let widths: Vec<_> = row.cells.iter().map(|cell| cell.width).collect();
     assert_eq!(widths, [Length::points(50), Length::points(150)]);
     assert_eq!((row.height, row.keep_together), (RowHeight::AtLeast(Length::points(20)), true));
-    assert_eq!((row.alignment, row.padding), (Alignment::Center, Length::points(4)));
+    assert_eq!(
+        (row.alignment, row.padding),
+        (Alignment::Center, Sides { top: Length::points(3), ..Sides::beside(Length::points(4)) })
+    );
     let first = &row.cells[0];
     assert_eq!((first.align, first.borders.top.unwrap().kind), (VerticalAlign::Middle, BorderKind::Double));
     assert_eq!(first.fill, Color::Rgb(docmeleon_core::Rgb { red: 0, green: 0xffff, blue: 0 }));

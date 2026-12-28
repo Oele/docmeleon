@@ -653,10 +653,14 @@ fn many_paragraphs_with_lines() {
 
 #[test]
 fn cells_with_thick_lines_and_padding() {
-    let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
+    let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\trpaddr50\trpaddfr3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
     let lines = r"\clbrdrt\brdrs\brdrw30\clbrdrl\brdrs\brdrw15\clbrdrb\brdrs\brdrw30\cellx1000";
     has(rtf, &[r"\trgaph50", lines], &[]);
     has(r"{\rtf1\trowd\trgaph100\trpaddl50\cellx1000\pard\intbl a\cell\row}", &[r"\trgaph100"], &[]);
+    let above = r"{\rtf1\trowd\trgaph100\trpaddt60\trpaddft3\trpaddb70\cellx1000\pard\intbl a\cell\row}";
+    let written =
+        r"\trgaph100\trpaddl100\trpaddfl3\trpaddt60\trpaddft3\trpaddb0\trpaddfb3\trpaddr100\trpaddfr3";
+    has(above, &[written], &[]);
 }
 
 /// Without `\chftn` the mark of a note is the text before it.

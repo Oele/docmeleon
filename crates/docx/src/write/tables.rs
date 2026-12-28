@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use docmeleon_core::{Color, Error, How, Length, What};
-use docmeleon_text::{Alignment, Block, Cell, CellJoin, Row, RowHeight, Table, VerticalAlign};
+use docmeleon_text::{Alignment, Block, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
 
 use super::Writer;
 use super::properties::{alignment, border, put, room, shade, twips};
@@ -43,9 +43,9 @@ impl<'a> Writer<'a> {
         if aligned != Alignment::Left {
             put!(out, "<w:jc w:val=\"{}\"/>", alignment(aligned));
         }
-        let indent = left + if self.layout.has_tables_out() { room(first.padding) } else { 0 };
+        let indent = left + if self.layout.has_tables_out() { room(first.padding.left) } else { 0 };
         put!(out, "<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>");
-        put!(out, "<w:tblCellMar>{}</w:tblCellMar></w:tblPr><w:tblGrid>", sides(first.padding));
+        put!(out, "<w:tblCellMar>{}</w:tblCellMar></w:tblPr><w:tblGrid>", margins(first));
         for pair in columns.windows(2) {
             put!(out, "<w:gridCol w:w=\"{}\"/>", pair[1] - pair[0]);
         }
@@ -174,8 +174,8 @@ impl<'a> Writer<'a> {
             if cell.fill != Color::Auto {
                 shade(&mut props, cell.fill, What::Table, &mut self.lost);
             }
-            if room(row.padding) != room(first.padding) {
-                put!(props, "<w:tcMar>{}</w:tcMar>", sides(row.padding));
+            if around(row) != around(first) {
+                put!(props, "<w:tcMar>{}</w:tcMar>", margins(row));
             }
             match cell.align {
                 VerticalAlign::Top => {}
@@ -201,10 +201,16 @@ fn of_row(row: &Row) -> Alignment {
     if row.alignment == Alignment::Justify { Alignment::Left } else { row.alignment }
 }
 
-/// The room at both sides of the text in cells.
-fn sides(padding: Length) -> String {
-    let n = room(padding);
-    format!("<w:left w:w=\"{n}\" w:type=\"dxa\"/><w:right w:w=\"{n}\" w:type=\"dxa\"/>")
+/// The room above, at the left of, below and at the right of the text in the cells of a row.
+fn around(row: &Row) -> [i64; 4] {
+    let Sides { top, right, bottom, left } = row.padding;
+    [top, left, bottom, right].map(room)
+}
+
+/// The elements that say it.
+fn margins(row: &Row) -> String {
+    let names = ["top", "left", "bottom", "right"];
+    names.iter().zip(around(row)).map(|(name, n)| format!("<w:{name} w:w=\"{n}\" w:type=\"dxa\"/>")).collect()
 }
 
 /// Where the cells of a row begin and end. None is narrower than a twip.
