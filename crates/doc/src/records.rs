@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use docmeleon_core::{Budget, Error};
 use docmeleon_packing::ole::Ole;
+use docmeleon_word::LEVELS;
 
 use crate::bytes::{long, part, short, wide, word};
 use crate::fib::{Fib, table};
@@ -15,8 +16,6 @@ use crate::file::MAIN;
 const PAGE: usize = 512;
 /// Styles that name no other as their base have this.
 pub(crate) const NO_STYLE: u16 = 0xfff;
-/// Lists have nine levels.
-pub(crate) const LEVELS: usize = 9;
 
 /// Text that is in one piece in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
