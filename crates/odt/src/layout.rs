@@ -11,9 +11,6 @@ use crate::names::Of;
 
 const KEY: &str = "layout";
 
-/// Whether letters stand closer where they fit, which the standard has as a property of text.
-const KERNING: &str = "letter-kerning";
-
 /// The one setting that is no yes or no and matters.
 const PRINTER: &str = "PrinterIndependentLayout";
 
@@ -111,7 +108,6 @@ const UNSAID: [(&str, &str); 22] = [
 /// What a file says of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layout {
-    pub(crate) has_kerning: bool,
     pub(crate) has_tabs_from_indent: bool,
     /// What a document has as [`Document::shared_room`].
     pub(crate) has_shared_room: bool,
@@ -168,10 +164,8 @@ impl Layout {
         for (name, value) in &self.said {
             data.push_str(&format!("{name}={value}\n"));
         }
-        for (name, is_so) in [(KERNING, self.has_kerning), (FROM_INDENT, self.has_tabs_from_indent)] {
-            if is_so {
-                data.push_str(&format!("{name}=true\n"));
-            }
+        if self.has_tabs_from_indent {
+            data.push_str(&format!("{FROM_INDENT}=true\n"));
         }
         document.own.push(Own { format: NAME, key: KEY, data: Arc::from(data.into_bytes()) });
     }
@@ -186,7 +180,6 @@ impl Layout {
         let mut layout = Layout { has_shared_room, ..Layout::default() };
         for (name, value) in text.lines().filter_map(|line| line.split_once('=')) {
             match name {
-                KERNING => layout.has_kerning = value == "true",
                 FROM_INDENT => layout.has_tabs_from_indent = value == "true",
                 _ => layout.said.push((name.to_owned(), value.to_owned())),
             }

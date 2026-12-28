@@ -209,6 +209,7 @@ pub(super) fn read_chars<'b>(
             0x6877 if color(prl.operand) != Color::Auto => {
                 lost.push((What::CharacterFormat, How::Approximated));
             }
+            0x484b => props.kerning = Some(Length::new(prl.word().into(), Unit::HALF_POINT)),
             0x8840 => props.spacing = Some(Length::twips(i64::from(prl.short()))),
             0x4845 => {
                 let by = Length::new(i64::from(prl.short()), Unit::HALF_POINT);

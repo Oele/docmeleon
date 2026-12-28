@@ -7,6 +7,8 @@ use crate::mirrored;
 
 /// The farthest that Word's own measures go, 22 inches in twips.
 pub const FARTHEST: i64 = 31_680;
+/// The largest letters that Word has, in half points: 1638 points.
+pub const LARGEST: i64 = 3276;
 
 /// Twips, as far as Word has them.
 pub fn twips(length: Length) -> i64 {

@@ -20,13 +20,13 @@ mod tags;
 
 pub(crate) use table::has_text;
 
-use props::{Raise, raise};
+use props::{Raise, is_kerned, raise};
 use sheet::Auto;
 use story::Flow;
 use tags::Tags;
 
 /// What OpenDocument has of what many formats have not.
-const HAS: [Feature; 10] = [
+const HAS: [Feature; 11] = [
     Feature::Lists,
     Feature::Borders,
     Feature::Hyphenation,
@@ -37,6 +37,7 @@ const HAS: [Feature; 10] = [
     Feature::NoteMarks,
     Feature::Descriptions,
     Feature::SharedRoom,
+    Feature::Kerning,
 ];
 
 /// Makes a file of a document, and tells what of the document is not in it.
@@ -267,6 +268,12 @@ impl Writer<'_> {
         let chars = self.chars_of(style)?;
         let size = chars.size.or(self.plain_chars.size).unwrap_or(props::USUAL_SIZE);
         chars.position.map(|position| raise(position, size))
+    }
+
+    /// Whether letters stand closer that have a style, if it says so.
+    fn is_kerned_by(&self, style: Option<StyleId>) -> Option<bool> {
+        let chars = self.chars_of(style)?;
+        chars.kerning.map(|_| is_kerned(&chars.over(&self.plain_chars)))
     }
 }
 

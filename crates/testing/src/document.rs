@@ -16,6 +16,8 @@ pub struct Has {
     pub notes: bool,
     /// What today's formats have, and those of before 1990 have not: lists, lines around paragraphs, places with names.
     pub today: bool,
+    /// From which size on letters stand closer in pairs. Without this it is for any size or for none.
+    pub kerning_from: bool,
 }
 
 const FONTS: [&str; 5] = ["Geneva", "Times New Roman", "Symbol", "Ünï {x}", "7 Up"];
@@ -114,6 +116,7 @@ impl Maker<'_> {
         self.document.default_tab = self.random.maybe(2, |r| Length::twips(r.below(2000) as i64));
         self.document.even_pages_differ = self.random.one_in(3);
         self.document.mirrored_margins = self.random.one_in(3);
+        self.document.shared_room = self.has.today && self.random.one_in(3);
         self.document.info.title = self.random.maybe(3, |r| format!("t{}", r.of(&TEXTS)));
         self.document.info.author = self.random.maybe(3, |r| format!("a{}", r.of(&TEXTS)));
         self.document.info.comment = self.random.maybe(5, |r| format!("c{}", r.of(&TEXTS)));
@@ -163,6 +166,8 @@ impl Maker<'_> {
         let raised = self.length(40).in_units(Unit::HALF_POINT);
         let raised = Length::new(if raised == 0 { -3 } else { raised }, Unit::HALF_POINT);
         let spacing = self.signed(100);
+        let kerning =
+            self.has.today.then_some(if self.has.kerning_from { [0, 1, 2, 28] } else { [0, 0, 1, 1] });
         let r = &mut *self.random;
         CharProps {
             font: r.maybe(rare, |r| r.of(&FONTS).into()),
@@ -181,6 +186,7 @@ impl Maker<'_> {
                 r.of(&[Position::Normal, Position::Super, Position::Sub, Position::Raised(raised)])
             }),
             spacing: r.maybe(rare, |_| spacing),
+            kerning: kerning.and_then(|sizes| r.maybe(rare, |r| Length::new(r.of(&sizes), Unit::HALF_POINT))),
             language: r.maybe(rare, |r| r.of(&LANGUAGES).into()),
         }
     }

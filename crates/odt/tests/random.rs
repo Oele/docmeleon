@@ -11,7 +11,7 @@ use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 use tame::{letters, plain, tame};
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: false };
 
 /// Things that mean something, where they do not belong.
 const PIECES: &[&[u8]] = &[
@@ -109,8 +109,7 @@ fn seeds(count: u64, test: impl Fn(u64) + Sync) {
 #[test]
 fn random_documents_come_back() {
     seeds(1000, |seed| {
-        let mut was = tame(&document(&mut Random::new(seed), HAS));
-        was.shared_room = seed.is_multiple_of(3);
+        let was = tame(&document(&mut Random::new(seed), HAS));
         let (bytes, lost) = save(&was, &Limits::default()).unwrap();
         assert!(lost.is_empty(), "seed {seed} written: {lost:?}");
         let (now, lost) = open(&bytes, &Limits::default()).unwrap();

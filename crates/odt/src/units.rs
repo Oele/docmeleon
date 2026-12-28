@@ -2,11 +2,14 @@
 
 use std::fmt::Write;
 
-use docmeleon_core::{Color, Length, Rgb, divide};
+use docmeleon_core::{Color, Length, Rgb, Unit, divide};
 
 /// Hundred percent, as percents are counted here: with six places behind the point, so that the length that it comes to is the same
 /// again.
 pub(crate) const HUNDRED: i64 = 100_000_000;
+
+/// From which size on letters stand closer in pairs if they do so at any: the smallest that programs have for it.
+pub(crate) const ANY_SIZE: Length = Length::new(1, Unit::HALF_POINT);
 
 /// A number at the start of a text as a whole one and what it has to be divided by, and the text after it.
 fn number(text: &str) -> Option<(i128, i128, &str)> {

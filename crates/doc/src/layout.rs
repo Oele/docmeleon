@@ -82,14 +82,16 @@ const USUAL: u128 = 0xf000 | 1 << 20 | 1 << 35;
 const FIRST_NEW: usize = 50;
 /// Those that Word 2007 sets in a file of an older version.
 const NEW: u128 = 0x1_fdfc << 48;
+/// The bit for `doNotUseHTMLParagraphAutoSpacing`. Word 97 has no other way, and does not know the bit.
+const BOTH: u128 = 1 << 34;
 
 /// What the settings of a file of this version ask for.
 pub(crate) fn layout_of(settings: &[u8], version: u16) -> Layout {
     let said = PLACES.iter().find_map(|&(at, size)| Some((settings.get(at..at + size)?, size)));
     let (bytes, size) = said.unwrap_or_default();
     let said = bytes.iter().rev().fold(0, |all, &byte| all << 8 | u128::from(byte));
-    // A bit that the file is too old for is as in a new one.
-    let (known, usual) = ((1 << (8 * size)) - 1, USUAL | NEW);
+    // A bit that the file is too old for is as in a new one, but for the room.
+    let (known, usual) = ((1 << (8 * size)) - 1, USUAL | NEW | BOTH);
     let mut bits = said & known | usual & !known;
     if version < WORD_2007 {
         let old = (1 << FIRST_NEW) - 1;
@@ -105,9 +107,11 @@ fn from_bits(bits: u128) -> Layout {
     Layout::new(OLDEST, is_asked)
 }
 
-/// Puts what a document asks for into the settings of a file, and what is usual if it asks for nothing. Whether it can say all.
-pub(crate) fn put_layout(layout: Option<&Layout>, settings: &mut [u8]) -> bool {
-    let bits = layout.map_or(USUAL | NEW, |layout| {
+/// Puts what a document asks for into the settings of a file, and what is usual if it asks for nothing: then only with the room between
+/// paragraphs that they both ask for, if it `has_both_rooms`. Whether it can say all.
+pub(crate) fn put_layout(layout: Option<&Layout>, has_both_rooms: bool, settings: &mut [u8]) -> bool {
+    let new = USUAL | NEW | if has_both_rooms { BOTH } else { 0 };
+    let bits = layout.map_or(new, |layout| {
         let is_set =
             |&(_, &(name, asks)): &(usize, &(&str, bool))| layout.asks(name) == asks && !name.is_empty();
         BITS.iter().enumerate().filter(is_set).fold(0, |bits, (bit, _)| bits | 1 << bit)
@@ -120,12 +124,14 @@ pub(crate) fn put_layout(layout: Option<&Layout>, settings: &mut [u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use docmeleon_word::layout::BOTH_ROOMS;
+
     use super::*;
 
     #[test]
     fn what_is_put_is_read() {
         let mut settings = vec![0; 544];
-        assert!(put_layout(None, &mut settings));
+        assert!(put_layout(None, false, &mut settings));
         assert_eq!((&settings[8..10], &settings[84..88]), (&[0, 0xf0][..], &[0, 0xf0, 0x10, 0][..]));
         // As Word 2007 has it in a file of 2003.
         assert_eq!(settings[508..517], [0, 0xf0, 0x10, 0, 8, 0, 0xfc, 0xfd, 1]);
@@ -134,15 +140,17 @@ mod tests {
         assert!(
             usual.asks("useAnsiKerningPairs") && !usual.asks("ulTrailSpace") && !usual.asks("growAutofit")
         );
-        assert_eq!(layout_of(&settings[..88], 0xc1), usual);
-        assert_eq!(layout_of(&[], 0xc1), usual);
+        assert!(!usual.asks(BOTH_ROOMS));
+        let of_97 = layout_of(&settings[..88], 0xc1);
+        assert!(of_97.asks(BOTH_ROOMS) && of_97.ways().filter(|way| *way != BOTH_ROOMS).eq(usual.ways()));
+        assert_eq!(layout_of(&[], 0xc1), of_97);
 
         for name in BITS.iter().map(|bit| bit.0).filter(|name| !name.is_empty()) {
             let one = Layout::new(OLDEST, |way| way == name);
-            assert!(put_layout(Some(&one), &mut settings));
+            assert!(put_layout(Some(&one), true, &mut settings));
             assert_eq!(layout_of(&settings, WORD_2007), one);
         }
         // This one it cannot say.
-        assert!(!put_layout(Some(&Layout::new(OLDEST, |way| way == "useFELayout")), &mut settings));
+        assert!(!put_layout(Some(&Layout::new(OLDEST, |way| way == "useFELayout")), true, &mut settings));
     }
 }

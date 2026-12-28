@@ -67,7 +67,7 @@ between its numbers.
 - Lines between paragraphs in one frame become lines around each of them. Tab stops that draw a line are left out. Both are told.
 - Fields that OpenDocument has not become the text that they show, and so do fields in which more than plain text stands.
 
-A file from LibreOffice has a hundred or so settings that decide where its lines and pages end. The document keeps those that are a yes or no, with whether letters stand closer in pairs, as `own` data named "layout", and they go back into the next
+A file from LibreOffice has a hundred or so settings that decide where its lines and pages end. The document keeps those that are a yes or no as `own` data named "layout", and they go back into the next
 `.odt`. Other formats have no place for them, and tell so. A document from elsewhere gets those that LibreOffice itself gives to
 the documents of other word processors. Without any, it takes a file for one of OpenOffice 1 and has other heights of lines, other numbers and other places for pictures.
 
@@ -82,6 +82,7 @@ This is of LibreOffice 26.2, the only one that was tried.
 - **A page that says no margins** has 2 cm in LibreOffice, and so here. So far tab stops are apart if a file does not say it, too; in an `.fodt` LibreOffice has 1.25 cm for that.
 - **A table that does not say where it stands,** or says no width, takes all of the width that is there, whatever else it says. The width of a table goes before those of its columns.
 - **Lists that say where their labels stand as before 2009** count that from the margin of the paragraph. In the newer way the paragraph's own margin goes before the list's.
+- **Letters closer in pairs**: the file says for them whether they are, a document from which size on (Word's way). The writer says what holds at the size of the letters.
 - **Room between two paragraphs** is what both ask for, unless the setting `AddParaTableSpacing` is false: then it is the larger of the two, which the model can say (`shared_room`).
 - **Whether the first line of an item begins where its paragraph says** is up to a setting, `IgnoreFirstLineIndentInNumbering`. A file with settings but not this one has it, and a file without settings has not. The writer says that it does.
 - **An automatic first line** (`style:auto-text-indent`) is twice the size of the letters.
@@ -115,4 +116,4 @@ On 2026-12-27:
 
 Not tested: Word, OpenOffice, Google Docs and every other program but LibreOffice; and whether colours, lines and shades look the same, for only the places of words were compared.
 
-Still open: the kind of a font (with or without serifs) is not kept, so a program without that font may take another one than before; whether letters stand closer in pairs is kept for the whole document and not for each style; a formula is its letters only.
+Still open: the kind of a font (with or without serifs) is not kept, so a program without that font may take another one than before; a formula is its letters only.

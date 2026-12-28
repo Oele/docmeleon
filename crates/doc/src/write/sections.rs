@@ -146,7 +146,7 @@ impl<'a> Writer<'a> {
         put(54, &[3]);
         put(492, &foot_kind.to_le_bytes());
         put(494, &end_kind.to_le_bytes());
-        if !put_layout(Layout::kept(document).as_ref(), &mut out) {
+        if !put_layout(Layout::kept(document).as_ref(), !document.shared_room, &mut out) {
             self.losses.add(What::Own, How::Approximated, Place::Document);
         }
         out

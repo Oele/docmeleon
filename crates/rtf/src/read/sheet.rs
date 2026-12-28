@@ -233,6 +233,7 @@ impl Reader {
             background: Some(Color::Auto),
             position: Some(Position::Normal),
             spacing: Some(Length::ZERO),
+            kerning: Some(Length::ZERO),
             language: self.default_language.clone(),
         };
         let zero = Some(Length::ZERO);

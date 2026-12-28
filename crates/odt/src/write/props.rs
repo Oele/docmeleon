@@ -8,7 +8,7 @@ use docmeleon_text::{
 
 use super::tags::Tags;
 use crate::thickness;
-use crate::units::{HUNDRED, length_text, percent_text, rgb_text};
+use crate::units::{ANY_SIZE, HUNDRED, length_text, percent_text, rgb_text};
 
 /// The size of letters where nothing says one.
 pub(super) const USUAL_SIZE: Length = Length::points(12);
@@ -30,6 +30,7 @@ pub(super) fn plain() -> CharProps {
         background: Some(Color::Auto),
         position: Some(Position::Normal),
         spacing: Some(Length::ZERO),
+        kerning: Some(Length::ZERO),
         language: None,
     }
 }
@@ -91,6 +92,17 @@ pub(super) fn raise(position: Position, size: Length) -> Raise {
         }
         _ => Raise::Normal,
     }
+}
+
+/// Whether letters that come to this stand closer where they fit. A file cannot say from which size on.
+pub(super) fn is_kerned(chars: &CharProps) -> bool {
+    let from = chars.kerning.unwrap_or_default();
+    from > Length::ZERO && from <= chars.size.unwrap_or(USUAL_SIZE)
+}
+
+/// The same as a property that holds for all sizes.
+pub(super) fn kerning(is_kerned: bool) -> Option<Length> {
+    Some(if is_kerned { ANY_SIZE } else { Length::ZERO })
 }
 
 /// The element with what characters say. If they say a position, it is the one that `raise` says.
@@ -195,6 +207,9 @@ pub(super) fn chars(out: &mut Tags, chars: &CharProps, raise: Raise, hyphenation
     if let Some(spacing) = chars.spacing {
         let text = if spacing == Length::ZERO { "normal".to_owned() } else { length_text(spacing) };
         out.say("fo:letter-spacing", &text);
+    }
+    if let Some(from) = chars.kerning {
+        out.say("style:letter-kerning", yes(from != Length::ZERO));
     }
     if let Some(may) = hyphenation {
         out.say("fo:hyphenate", yes(may));

@@ -8,7 +8,7 @@ use docmeleon_text::{
     Position, Strike, TabKind, TabLeader, TabStop, Underline,
 };
 use docmeleon_word::Lost;
-use docmeleon_word::write::paras::{FARTHEST, room, twips};
+use docmeleon_word::write::paras::{FARTHEST, LARGEST, room, twips};
 
 /// Adds to a text, which never fails.
 macro_rules! put {
@@ -91,6 +91,10 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
     if let Some(spacing) = props.spacing {
         put!(out, "<w:spacing w:val=\"{}\"/>", twips(spacing));
     }
+    if let Some(from) = props.kerning {
+        let least = i64::from(from > Length::ZERO);
+        put!(out, "<w:kern w:val=\"{}\"/>", half_points(from).clamp(least, LARGEST));
+    }
     let raised = match props.position {
         Some(Position::Raised(by)) => half_points(by).clamp(-FARTHEST, FARTHEST),
         _ => 0,
@@ -100,8 +104,7 @@ pub(super) fn chars(out: &mut String, style: Option<&str>, props: &CharProps, is
         put!(out, "<w:position w:val=\"{raised}\"/>");
     }
     if let Some(size) = props.size {
-        // The largest that Word has is 1638 points.
-        let size = half_points(size).clamp(1, 3276);
+        let size = half_points(size).clamp(1, LARGEST);
         put!(out, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
     }
     if let Some(kind) = props.underline {

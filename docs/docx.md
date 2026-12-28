@@ -33,14 +33,15 @@ the standard are read, the strict one and the transitional one that Word saves. 
 
 Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
 
-Left out without a word: marks of spelling and of editing sessions, what is only for the screen, kerning and ligatures, and what the table of fonts says of a font.
+Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and what the table of fonts says of a font.
 
 Where a file has a thing in two forms, one for newer programs, the reader takes the one that it knows all of.
 
 ## What is written
 
 The transitional form, as Word 2013 and later save it. A document that came from a file of an older version stays one for that version, since Word sets some things otherwise there: the sides of tables stand out by the room in
-their cells, and the space above a paragraph counts at the top of a page or not. Any other needs no "compatibility mode". What the document says stays where it says it: a style says what the style says, and text says only what differs. What
+their cells, and the space above a paragraph counts at the top of a page or not. Any other needs no "compatibility mode", but the switch
+`doNotUseHTMLParagraphAutoSpacing` where a document has all the room between two paragraphs that they both ask for: today's Word leaves the larger of the two. What the document says stays where it says it: a style says what the style says, and text says only what differs. What
 has no place, or has it in another way:
 
 - **Text without a style.** In Word all text has one. If the document has a style by the name of Normal, text without a style gets an empty one, *Without Style*, which this reader takes out again. If it has none, the empty one is Normal.

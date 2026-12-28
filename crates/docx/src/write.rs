@@ -47,7 +47,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
-        layout: Layout::kept(document).unwrap_or(Layout::newest()),
+        layout: Layout::of(document),
         budget,
         losses: Losses::new(),
         lost,

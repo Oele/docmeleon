@@ -10,7 +10,7 @@ use docmeleon_doc::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true };
 
 fn plain() -> (CharProps, ParaProps) {
     let zero = Some(Length::ZERO);
@@ -29,6 +29,7 @@ fn plain() -> (CharProps, ParaProps) {
         background: Some(Color::Auto),
         position: Some(Position::Normal),
         spacing: zero,
+        kerning: zero,
         ..CharProps::default()
     };
     let paras = ParaProps {

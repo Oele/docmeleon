@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use docmeleon_core::{Error, How, Length, What};
-use docmeleon_text::{NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, StyleId, StyleKind};
+use docmeleon_text::{CharProps, NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, StyleId, StyleKind};
 
-use super::props::{Said, chars, margins, paras};
+use super::props::{Said, chars, is_kerned, kerning, margins, paras};
 use super::tags::Tags;
 use super::{Of, Writer, raise_at};
 use crate::read::{USUAL, number_name};
@@ -129,12 +129,10 @@ impl Writer<'_> {
         paras(&mut out, &said);
         let mut look = document.default_chars.clone();
         look.size = self.plain_chars.size;
+        look.kerning = look.kerning.and(kerning(is_kerned(&self.plain_chars)));
         self.tell_fonts(&look);
         let mut said = Tags::default();
         chars(&mut said, &look, raise_at(&self.plain_chars), defaults.hyphenation);
-        if self.layout.has_kerning {
-            said.say_first("style:letter-kerning", "true");
-        }
         out.raw(&said.finish()).end().line();
         for (i, style) in document.styles.iter().enumerate() {
             self.budget.work(1)?;
@@ -225,6 +223,15 @@ impl Writer<'_> {
         if raised != below || look.position.is_some() {
             // The same height is another part of another size.
             look.position = full.0.position.or(self.plain_chars.position.filter(|_| !is_text));
+        }
+        let (is_closer, below) = if is_text {
+            (self.is_kerned_by(Some(id)), self.is_kerned_by(base))
+        } else {
+            let in_style = |style| Some(is_kerned(&self.chars_at(&CharProps::default(), None, style)));
+            (in_style(Some(id)), in_style(base))
+        };
+        if is_closer != below || look.kerning.is_some() {
+            look.kerning = is_closer.and_then(kerning);
         }
         if is_text {
             if !style.paras.is_empty() || style.item.is_some() {

@@ -352,6 +352,7 @@ impl Reader {
                 let number = number.clamp(-i32::MAX / 5, i32::MAX / 5);
                 props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT));
             }
+            "kerning" => props.kerning = Some(Length::new(number.max(0).into(), Unit::HALF_POINT)),
             "expndtw" => props.spacing = Some(Length::twips(number.into())),
             // 1024 is text that is not checked, whatever its language.
             "lang" if number != 1024 => {

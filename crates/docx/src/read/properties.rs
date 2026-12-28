@@ -102,6 +102,7 @@ impl Names {
                 "vanish" => props.hidden = Some(on),
                 "color" => props.color = val(n).map(color),
                 "spacing" => props.spacing = val(n).and_then(measure),
+                "kern" => props.kerning = val(n).and_then(half_points).map(|from| from.max(Length::ZERO)),
                 "position" => raised = val(n).and_then(half_points),
                 "vertAlign" => script = val(n),
                 "u" => {

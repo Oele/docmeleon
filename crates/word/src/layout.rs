@@ -6,6 +6,9 @@ use std::sync::Arc;
 
 use docmeleon_text::{Document, Own};
 
+/// The one of the ways below that a document has a place for, the other way round: [`Document::shared_room`].
+pub const BOTH_ROOMS: &str = "doNotUseHTMLParagraphAutoSpacing";
+
 /// What it is called among what belongs to Word only.
 const KEY: &str = "layout";
 /// The way of Word 2013 and later.
@@ -124,9 +127,11 @@ impl Layout {
 
     /// Puts it with the document, if it is another than that of a new file.
     pub fn keep(&self, document: &mut Document) {
-        if *self != Layout::newest() {
+        document.shared_room = !self.asks(BOTH_ROOMS);
+        let layout = Layout::new(self.version, |name| name != BOTH_ROOMS && self.asks(name));
+        if layout != Layout::newest() {
             let data: Vec<u8> =
-                std::iter::once(self.version as u8).chain(self.ways.iter().copied()).collect();
+                std::iter::once(layout.version as u8).chain(layout.ways.iter().copied()).collect();
             document.own.push(Own { format: crate::NAME, key: KEY, data: Arc::from(data) });
         }
     }
@@ -135,9 +140,16 @@ impl Layout {
     pub fn kept(document: &Document) -> Option<Layout> {
         let own = document.own.iter().find(|own| own.format == crate::NAME && own.key == KEY)?;
         let (&version, ways) = own.data.split_first()?;
-        Some(Layout::new(version.into(), |name| {
-            ways.iter().any(|&at| WAYS.get(usize::from(at)) == Some(&name))
+        Some(Layout::new(version.into(), |name| match name {
+            BOTH_ROOMS => !document.shared_room,
+            _ => ways.iter().any(|&at| WAYS.get(usize::from(at)) == Some(&name)),
         }))
+    }
+
+    /// The same, or that of a new file as this document needs it.
+    pub fn of(document: &Document) -> Layout {
+        let new = || Layout::new(NEWEST, |name| name == BOTH_ROOMS && !document.shared_room);
+        Layout::kept(document).unwrap_or_else(new)
     }
 }
 

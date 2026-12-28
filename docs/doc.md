@@ -37,7 +37,7 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 Left out, and told: comments, drawings, objects without a picture of their own, frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of
 Chinese and Japanese pages stand on, and the text in the instruction of a field without an end.
 
-Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, kerning, macros, what the table of fonts says of a font (such as the one to take in its place), and the
+Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, macros, what the table of fonts says of a font (such as the one to take in its place), and the
 width that a table would like to have.
 
 Tables stand out at the left by the room in their cells, as they do in Word. `Row::left` says where the side of the table is.
@@ -72,6 +72,7 @@ Two tables with nothing between them look like one in Word. That is told.
 
 Files differ from the description, or say more than one would think:
 
+- Word 97 leaves all the room between two paragraphs that they both ask for. Later versions leave the larger of the two, and have a switch for the old way. A file whose settings are too short to have it is laid out in the old way.
 - Most files have a property twice, in the old form and in the new one. The old forms for left and right mean the paper, the new ones where lines start and end.
 - Places in the pages of properties are bytes in the stream, not characters; text that was saved fast has them in another order than the text.
 - The settings have two bytes for how endnotes are counted, and older bits for the same thing which are to be left alone.

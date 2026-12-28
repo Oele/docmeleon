@@ -270,7 +270,6 @@ impl<'a> Reader<'a> {
             let Some(node) = &self.sheet.defaults[family as usize] else { continue };
             if let Some(said) = node.child("text-properties") {
                 look.apply(said, &self.sheet.fonts);
-                self.layout.has_kerning |= said.get("letter-kerning").is_some_and(units::is_true);
             }
             if let Some(said) = node.child("paragraph-properties") {
                 stand.apply(said, &look, self.has_loose_tabs);

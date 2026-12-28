@@ -7,7 +7,7 @@ use docmeleon_text::{
     Alignment, Border, Borders, Capitals, CharProps, LineSpacing, ParaProps, Position, Strike, TabStop,
 };
 use docmeleon_word::Lost;
-use docmeleon_word::write::paras::{FARTHEST, room, twips};
+use docmeleon_word::write::paras::{FARTHEST, LARGEST, room, twips};
 
 use super::Fonts;
 use crate::names::{byte_of_tab, number_of, number_of_border, number_of_underline};
@@ -146,6 +146,10 @@ pub(super) fn chars(props: &CharProps, fonts: &mut Fonts, lost: &mut Lost) -> Sa
     if let Some(spacing) = props.spacing {
         out.twips(0x8840, twips(spacing));
     }
+    if let Some(from) = props.kerning {
+        let least = i64::from(from > Length::ZERO);
+        out.word(0x484b, half_points(from).clamp(least, LARGEST) as u16);
+    }
     // Of these two only the one that says it: with both, LibreOffice takes the last.
     match props.position {
         Some(Position::Raised(by)) => out.twips(0x4845, half_points(by).clamp(-3168, 3168)),
@@ -158,13 +162,13 @@ pub(super) fn chars(props: &CharProps, fonts: &mut Fonts, lost: &mut Lost) -> Sa
         None => {}
     }
     if let Some(size) = props.size {
-        // From 1 to 1638 points.
+        // At least one point.
         let size = half_points(size);
         if size < 2 {
             lost.push((What::CharacterFormat, How::Approximated));
         }
-        out.word(0x4a43, size.clamp(2, 3276) as u16);
-        out.word(0x4a61, size.clamp(2, 3276) as u16);
+        out.word(0x4a43, size.clamp(2, LARGEST) as u16);
+        out.word(0x4a61, size.clamp(2, LARGEST) as u16);
     }
     if let Some(background) = props.background {
         out.word(0x4866, old_shade(background));

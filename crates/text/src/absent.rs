@@ -3,8 +3,8 @@
 use docmeleon_core::{Budget, Color, Error, How, Length, Losses, Place, What};
 
 use crate::{
-    Block, Borders, Document, Inline, InlineKind, NoteNumbers, NumberKind, ParaProps, Paragraph, StyleId,
-    StyleKind, VerticalAlign,
+    Block, Borders, CharProps, Document, Inline, InlineKind, NoteNumbers, NumberKind, ParaProps, Paragraph,
+    StyleId, StyleKind, VerticalAlign,
 };
 
 /// Something that a document may have and many a format has not.
@@ -33,6 +33,8 @@ pub enum Feature {
     Descriptions,
     /// Room between paragraphs that is the larger of what both ask for ([`Document::shared_room`]).
     SharedRoom,
+    /// Letters closer in pairs.
+    Kerning,
 }
 
 /// Counts as lost what a document has of these things, but for those that a format `has`.
@@ -50,9 +52,13 @@ pub fn tell_absent(
     let mut teller = Teller { has, losses, budget, depth: 0, default_paras: &document.default_paras, rooms };
     let Document { default_paras, styles, sections, notes, footnotes, endnotes, .. } = document;
     teller.paras(default_paras);
-    for style in styles.iter().filter(|style| style.kind == StyleKind::Paragraph) {
+    teller.chars(&document.default_chars);
+    for style in styles {
         teller.budget.work(1)?;
-        teller.paras(&style.paras);
+        teller.chars(&style.chars);
+        if style.kind == StyleKind::Paragraph {
+            teller.paras(&style.paras);
+        }
     }
     for section in sections {
         teller.lose(
@@ -111,6 +117,11 @@ impl Teller<'_> {
         }
     }
 
+    fn chars(&mut self, chars: &CharProps) {
+        let is_closer = chars.kerning.is_some_and(|from| from > Length::ZERO);
+        self.lose(Feature::Kerning, is_closer, What::CharacterFormat, How::Approximated);
+    }
+
     fn paras(&mut self, paras: &ParaProps) {
         let has_lines = paras.borders.is_some_and(|b| b != Borders { room: b.room, ..Borders::default() });
         let has_color = !matches!(paras.background, None | Some(Color::Auto));
@@ -164,6 +175,7 @@ impl Teller<'_> {
         self.budget.depth(self.depth)?;
         self.budget.work(inlines.len())?;
         for inline in inlines {
+            self.chars(&inline.props);
             match &inline.kind {
                 // Each has two ends.
                 InlineKind::Bookmark(crate::Bookmark::Start(_)) => {

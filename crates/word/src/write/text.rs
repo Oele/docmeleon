@@ -28,6 +28,7 @@ pub const PLAIN: CharProps = CharProps {
     background: Some(Color::Auto),
     position: Some(Position::Normal),
     spacing: Some(Length::ZERO),
+    kerning: Some(Length::ZERO),
     language: None,
 };
 

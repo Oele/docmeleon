@@ -913,3 +913,16 @@ fn formulas_in_the_text() {
     assert!(document.pictures.is_empty());
     again(&rtf);
 }
+
+#[test]
+fn letters_closer_in_pairs() {
+    let document = read(
+        r"{\rtf1{\stylesheet{\s0 Normal;}{\s1\kerning28 one;}}\pard\plain\s1\kerning28 a{\kerning0 b}\par}",
+    );
+    assert_eq!(document.styles[1].chars.kerning, Some(Length::points(14)));
+    has(
+        r"{\rtf1{\stylesheet{\s0 Normal;}{\s1\kerning28 one;}}\pard\plain\s1\kerning28 a{\kerning0 b}\par}",
+        &[r"\kerning28 a", r"\kerning0 b"],
+        &[],
+    );
+}

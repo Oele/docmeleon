@@ -529,3 +529,37 @@ fn within_the_limits() {
     let small = Limits { memory: 100_000, ..Limits::default() };
     assert!(matches!(save(&document(vec![plain(&"a".repeat(1_000_000))]), &small), Err(Error::Limit(_))));
 }
+
+/// The file says of letters whether they stand closer in pairs, and a document from which size on.
+#[test]
+fn letters_closer_in_pairs() {
+    let chars = |size: Option<i64>, from: Option<i64>| CharProps {
+        size: size.map(Length::points),
+        kerning: from.map(Length::points),
+        ..CharProps::default()
+    };
+    let run = |props: CharProps| Inline { props, ..Inline::text("a") };
+    let mut paragraph = Paragraph { style: Some(StyleId(0)), ..Paragraph::default() };
+    paragraph.inlines = vec![run(chars(None, None)), run(chars(Some(14), None)), run(chars(None, Some(0)))];
+    let mut document = document(vec![Block::Paragraph(paragraph)]);
+    document.styles.push(Style { name: "One".into(), chars: chars(Some(10), Some(14)), ..Style::default() });
+    document.styles.push(Style {
+        name: "Two".into(),
+        based_on: Some(StyleId(0)),
+        chars: chars(Some(20), None),
+        ..Style::default()
+    });
+    let (file, lost) = write(&document, &Limits::default()).unwrap();
+    assert!(lost.is_empty());
+    let (now, _) = open(&file.to_bytes(), &Limits::default()).unwrap();
+    let is_closer = |props: CharProps| props.kerning.map(|from| from > Length::ZERO);
+    let of_style = |n: u32| is_closer(now.chars_of_style(Some(StyleId(n))));
+    assert_eq!((of_style(0), of_style(1)), (Some(false), Some(true)));
+    let Block::Paragraph(paragraph) = &now.sections[0].blocks[0] else { panic!() };
+    let runs: Vec<_> = paragraph
+        .inlines
+        .iter()
+        .map(|inline| is_closer(now.chars_at(&inline.props, inline.style, paragraph.style)))
+        .collect();
+    assert_eq!(runs, [Some(false), Some(true), Some(false)]);
+}

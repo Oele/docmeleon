@@ -9,7 +9,7 @@ use docmeleon_text::{
 };
 
 use super::pages::Turn;
-use super::props::{Raise, chars, paras, plain};
+use super::props::{Raise, chars, is_kerned, kerning, paras, plain};
 use super::sheet::{Kind, is_letter, style_for};
 use super::tags::Tags;
 use super::{NumberLook, Writer, raise_at};
@@ -191,6 +191,8 @@ impl Writer<'_> {
         let mut look = around.look.beyond(&below, &plain());
         let raise_below = raise_at(&below);
         look.position = (around.raise != raise_below).then(|| around.look.position.unwrap_or_default());
+        let is_closer = is_kerned(&around.look);
+        look.kerning = kerning(is_closer).filter(|_| is_closer != is_kerned(&below));
         self.tell_fonts(&look);
         chars(&mut own, &look, around.raise, props.hyphenation);
         let level = at.outline_level.unwrap_or(0).min(10);
@@ -350,6 +352,9 @@ impl Writer<'_> {
         let mut own = look.beyond(&below, &plain());
         let (raise, raise_below) = (raise_at(&look), self.raise_of(style).unwrap_or(around.raise));
         own.position = (raise != raise_below).then(|| look.position.unwrap_or_default());
+        let is_closer = is_kerned(&look);
+        let is_below = self.is_kerned_by(style).unwrap_or(is_kerned(&around.look));
+        own.kerning = kerning(is_closer).filter(|_| is_closer != is_below);
         if !own.is_empty() {
             self.tell_fonts(&own);
             let mut style = style_for("text");
@@ -476,6 +481,8 @@ impl Writer<'_> {
         };
         // The same height is another part of another size.
         now.all.position = (now.raise != around.raise).then(|| look.position.unwrap_or_default());
+        let is_closer = is_kerned(&look);
+        now.all.kerning = kerning(is_closer).filter(|_| is_closer != is_kerned(&around.look));
         let first = &mut self.note_looks[usize::from(is_endnote)].in_note;
         match first {
             Some(first) if *first != now => self.lose(What::CharacterFormat, How::Approximated),

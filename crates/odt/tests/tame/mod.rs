@@ -80,6 +80,7 @@ pub(crate) fn plain() -> (CharProps, ParaProps) {
         background: Some(Color::Auto),
         position: Some(Position::Normal),
         spacing: zero,
+        kerning: zero,
         ..CharProps::default()
     };
     let paras = ParaProps {
