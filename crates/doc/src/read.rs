@@ -31,7 +31,6 @@ use styles::Sheet;
 use text::Text;
 
 pub(crate) use lists::BULLET;
-pub(crate) use styles::toggle;
 
 /// Reads a file into a document, and says what was lost.
 pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {

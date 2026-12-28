@@ -124,7 +124,7 @@ impl<'a> Writer<'a> {
             put!(out, "<w:defaultTabStop w:val=\"{}\"/>", room(tab));
         }
         let is_hyphenated = match document.default_paras.hyphenation {
-            _ if self.styles.is_hyphenated => Some(true),
+            _ if self.styles.standing.is_hyphenated => Some(true),
             own => own,
         };
         switch(&mut out, "autoHyphenation", is_hyphenated);

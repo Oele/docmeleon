@@ -8,9 +8,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Error, Length};
-use docmeleon_text::{
-    Capitals, CharProps, Document, Item, ParaProps, Strike, Style, StyleId, StyleKind, TabStop,
-};
+use docmeleon_text::{CharProps, Document, Item, ParaProps, Style, StyleId, StyleKind, TabStop};
+use docmeleon_word::toggle;
 
 use super::lists::Lists;
 use super::properties::{Chars, Fonts, ItemOf, Lost, Paras, Script, read_chars, read_paras, with_long_ones};
@@ -355,51 +354,4 @@ struct Source<'r> {
     fonts: &'r Fonts,
     number: usize,
     style: &'r StyleOf,
-}
-
-/// Properties that are on in both of two styles are off again, unless they are on in all of the text.
-pub(crate) fn toggle(wanted: &mut CharProps, character: &CharProps, under: &CharProps, all: &CharProps) {
-    let both = |of: fn(&CharProps) -> Option<bool>| -> Option<bool> {
-        let (above, below) = (of(character)?, of(under).or(of(all)).unwrap_or(false));
-        Some(of(all) == Some(true) || above != below)
-    };
-    wanted.bold = both(|chars| chars.bold).or(wanted.bold);
-    wanted.italic = both(|chars| chars.italic).or(wanted.italic);
-    wanted.outline = both(|chars| chars.outline).or(wanted.outline);
-    wanted.shadow = both(|chars| chars.shadow).or(wanted.shadow);
-    wanted.hidden = both(|chars| chars.hidden).or(wanted.hidden);
-    let below = under.capitals.or(all.capitals).unwrap_or_default();
-    wanted.capitals = match (character.capitals, below) {
-        (Some(Capitals::None), below) => Some(below),
-        (Some(above), below) if above == below => Some(all.capitals.unwrap_or_default()),
-        (Some(_), Capitals::All) => Some(Capitals::All),
-        (above, _) => above.or(wanted.capitals),
-    };
-    let below = under.strike.or(all.strike).unwrap_or_default();
-    wanted.strike = match (character.strike, below) {
-        (Some(Strike::None), below) => Some(below),
-        (Some(above), below) if above == below => Some(all.strike.unwrap_or_default()),
-        (Some(_), Strike::Double) => Some(Strike::Double),
-        (above, _) => above.or(wanted.strike),
-    };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn on_in_both_is_off() {
-        let bold = |on| CharProps { bold: Some(on), ..CharProps::default() };
-        let of = |above: &CharProps, below: &CharProps, all: &CharProps| {
-            let mut wanted = above.over(below);
-            toggle(&mut wanted, above, below, all);
-            wanted.bold
-        };
-        let nothing = CharProps::default();
-        assert_eq!(of(&bold(true), &bold(true), &nothing), Some(false));
-        assert_eq!(of(&bold(false), &bold(true), &nothing), Some(true));
-        assert_eq!(of(&bold(true), &nothing, &nothing), Some(true));
-        assert_eq!(of(&nothing, &bold(true), &nothing), Some(true));
-    }
 }

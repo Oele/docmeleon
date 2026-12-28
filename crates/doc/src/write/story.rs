@@ -139,22 +139,16 @@ impl<'a> Writer<'a> {
         if p.own.iter().any(|own| own.format != crate::NAME) {
             self.lose(What::Own, How::Dropped);
         }
-        let below = self.styles.paras_at(&p.props, style);
+        let below = self.styles.standing.paras_at(&p.props, style);
         (self.style, self.is_backward) = (style, below.right_to_left == Some(true));
 
         let numbered = self.story.counts.count(document, &mut self.numbers, p);
         if let Some(label) = p.label.as_ref().filter(|label| label.item.is_some()) {
             let plain = document.default_chars.over(&PLAIN);
-            let looks = |inlines: &[Inline]| -> Vec<CharProps> {
-                let of = |i: &Inline| self.styles.chars_at(&i.props, i.style, style).over(&plain);
-                inlines.iter().map(of).collect()
-            };
             match &numbered {
-                Some(item) if label.inlines != item.shows => {
-                    let (mut was, mut is) = (looks(&label.inlines), looks(&item.shows));
-                    was.dedup();
-                    is.dedup();
-                    if was != is {
+                Some(own) if label.inlines != own.shows => {
+                    let labels = [&label.inlines[..], &own.shows];
+                    if !self.styles.standing.look_the_same(labels, style, &plain) {
                         self.lose(What::List, How::Approximated);
                     }
                 }
@@ -163,7 +157,7 @@ impl<'a> Writer<'a> {
             }
         }
         // A paragraph is an item by its style alone if the level belongs to that.
-        let of_style = self.styles.item(style);
+        let of_style = self.styles.standing.item(style);
         let is_said = |list: u16, item: docmeleon_text::Item| {
             of_style.is_some_and(|(of, is_linked)| {
                 is_linked && (self.numbers.first(of.list), of.level) == (list, item.level)
@@ -227,7 +221,8 @@ impl<'a> Writer<'a> {
                 self.lose(What::Own, How::Dropped);
             }
             let all = &self.document.default_chars;
-            let unsaid = self.styles.unsaid(style, self.style, all, &mut self.budget)?;
+            let apart = CharProps::default();
+            let unsaid = self.styles.standing.unsaid(style, self.style, all, &apart, &mut self.budget)?;
             let looks = Looks { style, says: inline.props.over(&unsaid) };
             match &inline.kind {
                 InlineKind::Text(text) => self.text(text, &looks)?,
@@ -307,7 +302,7 @@ impl<'a> Writer<'a> {
 
     /// Writes text that is all of one kind: signs that only their font can show, or letters, which may go from right to left.
     fn piece(&mut self, text: &str, looks: &Looks, (is_signs, is_rtl): (bool, bool)) -> Result<(), Error> {
-        let all = || self.styles.chars_at(&looks.says, looks.style, self.style).font;
+        let all = || self.styles.standing.chars_at(&looks.says, looks.style, self.style).font;
         let font = looks.says.font.clone().or_else(all).or_else(|| self.document.default_chars.font.clone());
         if is_signs && font.is_none() {
             self.lose(What::Font, How::Approximated);

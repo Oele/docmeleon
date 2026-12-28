@@ -128,7 +128,8 @@ impl<'a> Writer<'a> {
         let document = self.document;
         let mut out = vec![0; SETTINGS];
         let mut put = |at: usize, bytes: &[u8]| out[at..at + bytes.len()].copy_from_slice(bytes);
-        let is_hyphenated = self.styles.is_hyphenated || document.default_paras.hyphenation == Some(true);
+        let is_hyphenated =
+            self.styles.standing.is_hyphenated || document.default_paras.hyphenation == Some(true);
         let (foot, foot_kind) = self.note_numbers(document.footnotes, true);
         let (end, end_kind) = self.note_numbers(document.endnotes, false);
         // Footnotes stand at the bottom of the page.

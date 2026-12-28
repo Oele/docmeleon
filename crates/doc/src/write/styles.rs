@@ -2,18 +2,17 @@
 //! what text has to say beside them.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 use docmeleon_core::{Budget, Error, How, What};
-use docmeleon_text::{CharProps, Document, Item, ParaProps, StyleId, StyleKind, TabStop};
+use docmeleon_text::{Document, ParaProps, StyleId, StyleKind, TabStop};
 use docmeleon_word::Lost;
 use docmeleon_word::write::paras::to_say;
+use docmeleon_word::write::styles::{NO_LEVEL, Standing, in_order, usual_paras};
 
 use super::lists::Numbers;
 use super::said::{Said, chars, paras};
 use super::{Fonts, put_text};
 use crate::names::{NO_STYLE, file_name, known_style, shown_name};
-use crate::read::toggle;
 use crate::records::NO_STYLE as NONE;
 
 /// Styles of the document have numbers from here on, but for "Normal" and the headings, which have their own.
@@ -34,50 +33,14 @@ pub(super) struct Styles {
     numbers: Vec<Option<u16>>,
     names: Vec<String>,
     kinds: Vec<StyleKind>,
-    /// What each comes to in the document with those it is based on, without what is said of all text.
-    full: Vec<(CharProps, ParaProps)>,
-    /// How paragraphs stand in the document that have no style.
-    pub(super) none: ParaProps,
-    /// How paragraphs of each stand in the file, and the same if no list said anything of them.
-    there: Vec<ParaProps>,
-    bare: Vec<ParaProps>,
-    /// How those without a style stand there.
-    there_none: ParaProps,
-    /// The list and level that paragraphs of each are items of, and whether the level says so too.
-    items: Vec<Option<(Item, bool)>>,
-    /// What text has to say in a paragraph style and a character style, where Word makes something else of the two.
-    unsaid: HashMap<(Option<StyleId>, Option<StyleId>), Rc<CharProps>>,
+    pub(super) standing: Standing,
     /// The styles as the file has them, by their numbers.
     entries: Vec<Option<Entry>>,
     /// The number of the style of text that has none.
     pub(super) number_none: u16,
     /// A paragraph has none.
     pub(super) is_none_used: bool,
-    /// Words are parted somewhere.
-    pub(super) is_hyphenated: bool,
 }
-
-/// No list, for what is said without one.
-const NO_LEVEL: &ParaProps = &ParaProps {
-    alignment: None,
-    left: None,
-    right: None,
-    first_line: None,
-    above: None,
-    below: None,
-    none_between_same: None,
-    line_spacing: None,
-    tabs: None,
-    keep_together: None,
-    keep_with_next: None,
-    page_break_before: None,
-    widow_control: None,
-    outline_level: None,
-    right_to_left: None,
-    borders: None,
-    background: None,
-    hyphenation: None,
-};
 
 /// A style as it goes into the file.
 #[derive(Clone, Debug)]
@@ -101,16 +64,27 @@ impl Styles {
         lost: &mut Lost,
         budget: &mut Budget,
     ) -> Result<Styles, Error> {
-        let mut styles = Styles { full: document.styles_in_full(budget)?, ..Styles::default() };
-        budget.memory(document.styles.len().saturating_mul(5 * size_of::<ParaProps>()))?;
+        let mut styles = Styles { standing: Standing::new(document, budget)?, ..Styles::default() };
+        budget.memory(document.styles.len().saturating_mul(size_of::<ParaProps>()))?;
         styles.kinds = document.styles.iter().map(|style| style.kind).collect();
         styles.name(document, lost);
 
-        // Word keeps single lines of a paragraph together unless it is told not to.
-        let widows = ParaProps { widow_control: Some(true), ..ParaProps::default() };
-        styles.none = document.default_paras.over(&widows);
-        styles.all(document, numbers, fonts, lost, budget)?;
-        styles.without_name(document, &widows, fonts, lost);
+        // Word has nothing that holds for all text, so that a style that is based on none starts from what Word does by itself.
+        styles.standing.root = (usual_paras(), usual_paras());
+        for (at, base) in in_order(document) {
+            let style = &document.styles[at];
+            let is_good = |base: &usize| styles.kinds[*base] == style.kind && styles.numbers[*base].is_some();
+            let good_base = base.filter(is_good);
+            if style.based_on.is_some() && good_base.is_none() {
+                lost.push((What::Style, How::Approximated));
+            }
+            if let Some(entry) = styles.style(document, at, good_base, numbers, fonts, lost) {
+                budget.memory(size_of::<Entry>() + entry.paras.0.len() + entry.chars.0.len())?;
+                let number = usize::from(entry.number);
+                styles.entries[number] = Some(entry);
+            }
+        }
+        styles.without_name(document, fonts, lost);
         Ok(styles)
     }
 
@@ -158,54 +132,6 @@ impl Styles {
         self.entries = vec![None; usize::from(next.min(MOST as u16)) + 1];
     }
 
-    fn hyphenates(&mut self, says: &ParaProps) {
-        self.is_hyphenated |= says.hyphenation == Some(true);
-    }
-
-    fn all(
-        &mut self,
-        document: &Document,
-        numbers: &mut Numbers,
-        fonts: &mut Fonts,
-        lost: &mut Lost,
-        budget: &mut Budget,
-    ) -> Result<(), Error> {
-        let count = document.styles.len();
-        self.there = vec![ParaProps::default(); count];
-        self.bare = vec![ParaProps::default(); count];
-        self.items = vec![None; count];
-        let mut is_seen = vec![false; count];
-        for start in 0..count {
-            // Down to a style that is done or is based on none, and back.
-            let mut path = Vec::new();
-            let mut next = Some(start);
-            while let Some(at) = next.filter(|&at| !is_seen[at]) {
-                is_seen[at] = true;
-                path.push(at);
-                let base = document.styles[at].based_on.filter(|&id| document.style(id).is_some());
-                next = base.map(|id| id.0 as usize);
-            }
-            // A circle ends where it closes.
-            let mut base = next.filter(|at| !path.contains(at));
-            while let Some(at) = path.pop() {
-                let style = &document.styles[at];
-                let is_good =
-                    base.is_some_and(|base| self.kinds[base] == style.kind && self.numbers[base].is_some());
-                if style.based_on.is_some() && !is_good {
-                    lost.push((What::Style, How::Approximated));
-                }
-                let entry = self.style(document, at, base.filter(|_| is_good), numbers, fonts, lost);
-                if let Some(entry) = entry {
-                    budget.memory(size_of::<Entry>() + entry.paras.0.len() + entry.chars.0.len())?;
-                    let number = usize::from(entry.number);
-                    self.entries[number] = Some(entry);
-                }
-                base = Some(at);
-            }
-        }
-        Ok(())
-    }
-
     fn style(
         &mut self,
         document: &Document,
@@ -228,30 +154,23 @@ impl Styles {
         }
         let (mut said, mut is_whole) = (Said::default(), false);
         if is_paragraph {
-            // Word has nothing that holds for all text, so that a style that is based on none says that too.
-            let widows = ParaProps { widow_control: Some(true), ..ParaProps::default() };
-            let own = if base.is_some() { style.paras.clone() } else { style.paras.over(&self.none) };
-            let below = base.map_or(widows.clone(), |base| self.full[base].1.over(&self.none));
-            let there = base.map_or(&widows, |base| &self.there[base]);
-            let bare = base.map_or(&widows, |base| &self.bare[base]);
+            // A style that is based on none says what holds for all text too.
+            let own =
+                if base.is_some() { style.paras.clone() } else { style.paras.over(&self.standing.none) };
             let item = style.item.and_then(|item| Some((item, numbers.link(item, number)?)));
-            let level = item.and_then(|(item, _)| numbers.level(item)).unwrap_or(NO_LEVEL);
-            let (says, then) = to_say(&own, &below, there, level);
+            let level = item.and_then(|(item, _)| numbers.level(item));
+            let (says, tabs) = self.standing.style(at, base, &own, item, level);
             if let Some((item, _)) = item {
                 said.byte(0x260a, item.level);
                 said.word(0x460b, numbers.first(item.list));
             }
-            let bare = says.over(bare);
-            let tabs: Vec<_> = level.tabs.iter().chain(&there.tabs).flatten().copied().collect();
-            paras(&mut said, &says, &tabs, then.right_to_left == Some(true), lost);
+            let there = self.standing.there(at);
+            paras(&mut said, &says, &tabs, there.right_to_left == Some(true), lost);
             is_whole = base.is_none() && says.hyphenation.is_none();
             // Word's own headings have their level by what they are.
-            if matches!(number, 1..=9) && then.outline_level != Some(number as u8) {
+            if matches!(number, 1..=9) && there.outline_level != Some(number as u8) {
                 lost.push((What::Style, How::Approximated));
             }
-            self.hyphenates(&says);
-            (self.there[at], self.bare[at]) = (then, bare);
-            self.items[at] = item.or(base.and_then(|base| self.items[base]));
         }
         let own = if is_paragraph && base.is_none() {
             style.chars.over(&document.default_chars)
@@ -274,12 +193,13 @@ impl Styles {
     }
 
     /// The style of text that has none: it says what the document says of all text.
-    fn without_name(&mut self, document: &Document, widows: &ParaProps, fonts: &mut Fonts, lost: &mut Lost) {
-        let (says, there) = to_say(&self.none, widows, widows, NO_LEVEL);
+    fn without_name(&mut self, document: &Document, fonts: &mut Fonts, lost: &mut Lost) {
+        let usual = usual_paras();
+        let (says, there) = to_say(&self.standing.none, &usual, &usual, NO_LEVEL);
         let mut said = Said::default();
         paras(&mut said, &says, &[], there.right_to_left == Some(true), lost);
-        self.hyphenates(&says);
-        self.there_none = there;
+        self.standing.hyphenates(&says);
+        self.standing.there_none = there;
         let number = self.number_none;
         self.entries[usize::from(number)] = Some(Entry {
             number,
@@ -315,7 +235,7 @@ impl Styles {
         for (number, entry) in self.entries[..count].iter().enumerate() {
             let entry =
                 if number == usize::from(NO_CHARACTER_STYLE) { Some(&nothing) } else { entry.as_ref() };
-            let text = entry.map(|entry| entry.bytes(self.is_hyphenated)).unwrap_or_default();
+            let text = entry.map(|entry| entry.bytes(self.standing.is_hyphenated)).unwrap_or_default();
             out.extend((text.len() as u16).to_le_bytes());
             out.extend(text);
         }
@@ -337,30 +257,7 @@ impl Styles {
         style.and_then(|id| *self.numbers.get(id.0 as usize)?).unwrap_or(self.number_none)
     }
 
-    /// What paragraphs of a style are items of, and whether the level of the list belongs to that style.
-    pub(super) fn item(&self, style: Option<StyleId>) -> Option<(Item, bool)> {
-        *style.and_then(|id| self.items.get(id.0 as usize))?
-    }
-
-    /// What characters come to in the document, but for what is said of all text.
-    pub(super) fn chars_at(
-        &self,
-        own: &CharProps,
-        style: Option<StyleId>,
-        paragraph: Option<StyleId>,
-    ) -> CharProps {
-        let of = |id: Option<StyleId>| Some(&self.full.get(id?.0 as usize)?.0);
-        [of(style), of(paragraph)].into_iter().flatten().fold(own.clone(), |props, below| props.over(below))
-    }
-
-    /// How a paragraph stands in the document that says `own`.
-    pub(super) fn paras_at(&self, own: &ParaProps, style: Option<StyleId>) -> ParaProps {
-        let below = style.and_then(|id| self.full.get(id.0 as usize)).map(|full| own.over(&full.1));
-        below.as_ref().unwrap_or(own).over(&self.none)
-    }
-
-    /// What a paragraph says that says `own` in the document, with the tab stops that are there without a word. `level` is what the
-    /// level says that it names itself; `is_out` if it says that it is in no list, though its style is.
+    /// What a paragraph says, as [`Standing::paragraph`] has it.
     pub(super) fn paragraph(
         &mut self,
         own: &ParaProps,
@@ -368,61 +265,12 @@ impl Styles {
         level: Option<&ParaProps>,
         is_out: bool,
     ) -> (ParaProps, Vec<TabStop>) {
-        let at = style.map(|id| id.0 as usize);
-        let below = at.map(|at| self.full[at].1.over(&self.none));
-        let there = at.map_or(&self.there_none, |at| &self.there[at]);
-        let level = level.unwrap_or(NO_LEVEL);
-        let without;
-        let there = match at.filter(|_| is_out) {
-            Some(at) => {
-                // Its lines start where they would if the style were in no list.
-                let ParaProps { left, right, first_line, .. } = self.bare[at];
-                let [left, right, first_line] =
-                    [left, right, first_line].map(|n| Some(n.unwrap_or_default()));
-                without = ParaProps { left, right, first_line, ..there.clone() };
-                &without
-            }
-            None => there,
-        };
-        let (mut says, _) = to_say(own, below.as_ref().unwrap_or(&self.none), there, level);
-        let number = self.number(style);
-        if matches!(number, 1..=9) {
+        let (mut says, tabs) = self.standing.paragraph(own, style, level, is_out);
+        if matches!(self.number(style), 1..=9) {
             // Paragraphs in Word's own headings have no other level.
             says.outline_level = None;
         }
-        let tabs = if says.tabs.is_some() {
-            let of_level = level.tabs.iter().flatten();
-            of_level.chain(there.tabs.iter().flatten()).copied().collect()
-        } else {
-            Vec::new()
-        };
-        self.hyphenates(&says);
         (says, tabs)
-    }
-
-    /// What text has to say beside what it says in the document, to look the same in Word: a property that both its styles have is off
-    /// there.
-    pub(super) fn unsaid(
-        &mut self,
-        style: Option<StyleId>,
-        paragraph: Option<StyleId>,
-        all: &CharProps,
-        budget: &mut Budget,
-    ) -> Result<Rc<CharProps>, Error> {
-        if let Some(known) = self.unsaid.get(&(paragraph, style)) {
-            return Ok(known.clone());
-        }
-        budget.memory(2 * size_of::<CharProps>())?;
-        let nothing = CharProps::default();
-        let of = |id: Option<StyleId>| id.and_then(|id| self.full.get(id.0 as usize)).map(|full| &full.0);
-        let above = of(style).unwrap_or(&nothing);
-        let under = of(paragraph).unwrap_or(&nothing).over(all);
-        let have = above.over(&under);
-        let mut there = have.clone();
-        toggle(&mut there, above, &under, &nothing);
-        let unsaid = Rc::new(have.without(&there));
-        self.unsaid.insert((paragraph, style), unsaid.clone());
-        Ok(unsaid)
     }
 }
 
