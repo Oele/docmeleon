@@ -76,11 +76,40 @@ const USUAL: [(&str, bool); 46] = [
     ("UseOldNumbering", false),
 ];
 
+/// What LibreOffice takes for a file without any settings, where it takes something else if a file has settings and does not say these.
+const UNSAID: [(&str, &str); 23] = [
+    ("AddExternalLeading", "true"),
+    ("AddParaLineSpacingToTableCells", "true"),
+    ("AddParaSpacingToTableCells", "true"),
+    ("AutoFirstLineIndentDisregardLineSpace", "true"),
+    ("ClipAsCharacterAnchoredWriterFlyFrames", "false"),
+    ("CollapseEmptyCellPara", "true"),
+    ("DoNotJustifyLinesWithManualBreak", "false"),
+    ("DoNotResetParaAttrsForNumFont", "false"),
+    ("DropCapPunctuation", "true"),
+    ("EmptyDbFieldHidesPara", "true"),
+    ("HyphenateURLs", "false"),
+    ("IgnoreFirstLineIndentInNumbering", "false"),
+    ("IgnoreHiddenCharsForLineCalculation", "true"),
+    (PRINTER, "high-resolution"),
+    ("PropLineSpacingShrinksFirstLine", "true"),
+    ("SmallCapsPercentage66", "false"),
+    ("SubtractFlysAnchoredAtFlys", "false"),
+    ("TabOverflow", "true"),
+    ("UnxForceZeroExtLeading", "false"),
+    ("UseFormerLineSpacing", "false"),
+    ("UseFormerObjectPositioning", "false"),
+    ("UseFormerTextWrapping", "false"),
+    ("UseOldNumbering", "false"),
+];
+
 /// What a file says of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layout {
     pub(crate) has_kerning: bool,
     pub(crate) has_tabs_from_indent: bool,
+    /// Whether the file has settings, even if none is of those below.
+    pub(crate) is_said: bool,
     /// The settings by their names, in the order of these.
     said: Vec<(String, String)>,
 }
@@ -109,6 +138,11 @@ impl Layout {
 
     /// Keeps it with a document, unless it is as we write it for all documents.
     pub(crate) fn keep(mut self, document: &mut Document) {
+        if !self.is_said {
+            self.said =
+                UNSAID.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
+        }
+        self.is_said = false;
         self.said.sort();
         self.said.dedup_by(|one, other| one.0 == other.0);
         if self == Layout::usual() {

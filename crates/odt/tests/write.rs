@@ -439,6 +439,20 @@ fn how_a_file_is_laid_out_goes_back_into_it() {
     assert!(written(&other).styles.contains("style:letter-kerning=\"true\""));
 }
 
+/// LibreOffice takes other things for a file with settings that does not say them than for one without any.
+#[test]
+fn a_file_without_settings_does_not_become_an_old_one() {
+    let (file, _) = write(&document(vec![plain("a")]), &Limits::default()).unwrap();
+    let mut parts = file.parts(&Limits::default()).unwrap();
+    parts.retain(|part| part.name != "settings.xml");
+    let (document, _) = open(&File::from_parts(&parts).unwrap().to_bytes(), &Limits::default()).unwrap();
+    let written = part(&write(&document, &Limits::default()).unwrap().0, "settings.xml");
+    assert!(written.contains("config:name=\"UseFormerLineSpacing\" config:type=\"boolean\">false<"));
+    assert!(
+        written.contains("config:name=\"PrinterIndependentLayout\" config:type=\"string\">high-resolution<")
+    );
+}
+
 #[test]
 fn room_above_and_below_goes_together() {
     let room = |above, below: Option<i64>| ParaProps {

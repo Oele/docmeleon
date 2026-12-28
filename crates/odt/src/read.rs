@@ -249,6 +249,7 @@ impl<'a> Reader<'a> {
                 Some("NoNumberingShowFollowBy") => self.shows_end_without_label = units::is_true(&xml.text()),
                 Some(name) if element.name == "config-item-set" => {
                     is_layout = name.ends_with("configuration-settings");
+                    self.layout.is_said |= is_layout;
                 }
                 Some(name) if is_layout => {
                     self.layout.take(name, element.get("type").unwrap_or_default(), xml);
