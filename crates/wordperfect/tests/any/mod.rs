@@ -2,7 +2,7 @@
 
 #![allow(dead_code, unreachable_pub, reason = "a module of tests, of which each uses some")]
 
-use docmeleon_core::{Error, Length, Limits, Losses};
+use docmeleon_core::{Color, Error, Length, Limits, Losses};
 use docmeleon_testing::Random;
 use docmeleon_text::*;
 
@@ -31,12 +31,57 @@ pub fn weigh(document: &Document) -> usize {
         size += bands.map(|blocks| weigh_blocks(document, blocks)).sum::<usize>();
         size += size_of::<Section>() + weigh_blocks(document, &section.blocks);
     }
+    check_items(document);
+    size += document.styles.iter().map(|style| size_of::<Style>() + style.name.len()).sum::<usize>();
+    size += document.lists.iter().map(|list| size_of_val(&list.levels[..])).sum::<usize>();
     size + document.notes.iter().map(|note| weigh_blocks(document, &note.blocks)).sum::<usize>()
+}
+
+/// Whether what the items of lists show is what the lists make of them, and looks so.
+pub fn check_items(document: &Document) {
+    fn check(document: &Document, blocks: &[Block], counter: &mut Counter) {
+        for block in blocks {
+            let p = match block {
+                Block::Paragraph(p) => p,
+                Block::Table(table) => {
+                    let cells = table.rows.iter().flat_map(|row| &row.cells);
+                    cells.for_each(|cell| check(document, &cell.blocks, counter));
+                    continue;
+                }
+            };
+            let Some(label) = &p.label else { continue };
+            let item = label.item.expect("an item");
+            let list = &document.lists[item.list.0 as usize];
+            counter.count(list, item).expect("a level");
+            let shows = counter.show(list, item, &p.mark, None);
+            let kinds = |all: &[Inline]| all.iter().map(|inline| inline.kind.clone()).collect::<Vec<_>>();
+            assert_eq!(kinds(&shows), kinds(&label.inlines));
+            let look = |inline: &Inline| {
+                let look = document.chars_at(&inline.props, inline.style, p.style);
+                let background = look.background.filter(|&color| color != Color::Auto);
+                CharProps { hidden: look.hidden.filter(|&hidden| hidden), background, ..look }
+            };
+            assert_eq!(look(&shows[0]), look(&label.inlines[0]));
+        }
+    }
+    let mut counter = Counter::new();
+    document.sections.iter().for_each(|section| check(document, &section.blocks, &mut counter));
+    let bands = document.sections.iter().flat_map(|section| [&section.headers, &section.footers]);
+    let bands = bands.flat_map(|bands| [&bands.other, &bands.first, &bands.even]).flatten();
+    for blocks in bands.chain(document.notes.iter().map(|note| &note.blocks)) {
+        check(document, blocks, &mut Counter::new());
+    }
+}
+
+/// Whether this is a style of the document, and of this kind.
+fn is_style(document: &Document, id: Option<StyleId>, kind: StyleKind) -> bool {
+    id.is_none_or(|id| document.style(id).is_some_and(|style| style.kind == kind))
 }
 
 pub fn weigh_blocks(document: &Document, blocks: &[Block]) -> usize {
     assert!(!blocks.is_empty());
     let weigh_inline = |inline: &Inline| match &inline.kind {
+        _ if !is_style(document, inline.style, StyleKind::Character) => panic!("{:?}", inline.style),
         InlineKind::Text(text) => {
             assert!(!text.is_empty() && !text.contains(char::is_control), "{text:?}");
             text.len()
@@ -56,9 +101,11 @@ pub fn weigh_blocks(document: &Document, blocks: &[Block]) -> usize {
             let tabs = p.props.tabs.as_deref().unwrap_or_default();
             assert!(tabs.is_sorted_by(|a, b| a.position < b.position));
             assert!(tabs.iter().all(|tab| tab.position > Length::ZERO));
+            assert!(is_style(document, p.style, StyleKind::Paragraph));
+            let inlines = [p.typed_label(), &p.inlines[..]];
             size_of_val(tabs)
-                + size_of_val(&p.inlines[..])
-                + p.inlines.iter().map(weigh_inline).sum::<usize>()
+                + inlines.map(size_of_val).iter().sum::<usize>()
+                + inlines.into_iter().flatten().map(weigh_inline).sum::<usize>()
         }
         Block::Table(table) => {
             assert!(!table.rows.is_empty());

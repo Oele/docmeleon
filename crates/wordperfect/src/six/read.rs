@@ -3,6 +3,7 @@
 mod boxes;
 mod fonts;
 mod state;
+mod styles;
 mod table;
 
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,7 @@ use crate::build::story::{Columns as Defined, Edges, Jump, Kind, Story};
 use crate::build::table::{CellLines, Definition, Frame, TableFrame};
 use crate::build::{Builder, not_with_next};
 use boxes::{Content, NewBox};
+use styles::OpenItem;
 use table::NewCell;
 
 /// The letters that have a byte of their own.
@@ -52,6 +54,10 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         ends: HashMap::new(),
         delayed: HashSet::new(),
         paired: Vec::new(),
+        defined: None,
+        outlines: HashMap::new(),
+        item: None,
+        before: None,
         out: Builder::new(state, limits),
     };
     for _ in 0..parts.damaged {
@@ -84,6 +90,14 @@ struct Reader<'p> {
     delayed: HashSet<u16>,
     /// The bookmarks that have started and not ended.
     paired: Vec<Arc<str>>,
+    /// The packet of the outline that was defined last.
+    defined: Option<u16>,
+    /// The outlines that numbers in the text are of, by that packet and their own numbers.
+    outlines: HashMap<(Option<u16>, u16), Option<u32>>,
+    /// The number that has started in the text and not ended.
+    item: Option<OpenItem>,
+    /// The packet of a style that puts something before its paragraph, and the first of the paragraph's inlines that is so.
+    before: Option<(u16, usize)>,
     out: Builder,
 }
 
@@ -487,7 +501,7 @@ impl<'p> Reader<'p> {
                     0x14 => InlineKind::Field(Field { kind: FieldKind::PageCount, result: Vec::new() }),
                     0x0e | 0x10 if story.kind == Kind::Note => InlineKind::NoteNumber,
                     0x0c => {
-                        self.out.lose(What::List, How::Replaced);
+                        self.number_starts(first, story);
                         return Ok(None);
                     }
                     _ => {
@@ -499,8 +513,9 @@ impl<'p> Reader<'p> {
                 self.out.put(story, kind)?;
                 return Ok(Some(Skip::Shown(0xda, which + 1)));
             }
-            // The name of a style is lost, and not how it looks: its codes stand here too.
-            (0xdd, 0 | 4) => self.out.lose(What::Style, How::Replaced),
+            (0xda, 0x0d) => self.number_ends(story),
+            (0xd3, 0x0e) => self.defined = Some(group.packet(0)),
+            (0xdd, _) => self.style(group, story)?,
             (0xde, _) => self.out.lose(What::Field, How::Dropped),
             (0xdf, 0..=2) => self.a_box(group, story, depth)?,
             (0xdf, 3) => match boxes::rule(self.parts, group) {
@@ -593,6 +608,8 @@ impl<'p> Reader<'p> {
                 }
             }
             0x2e => self.out.lose(What::Field, How::Replaced),
+            0x32 => self.item_starts(data, story)?,
+            0x33 => self.item_ends(story)?,
             0x34 => self.link(group, story)?,
             0x37 => self.out.end_link(story)?,
             0x46 => {

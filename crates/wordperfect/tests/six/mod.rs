@@ -88,6 +88,63 @@ pub fn font(name: &str) -> Packet<'static> {
     packet(0x55, data)
 }
 
+/// A style of a kind, 2 for characters and 3 for paragraphs: its name, the codes of a paragraph and those before its text.
+pub fn style(kind: u8, flags: u8, name: &[u16], codes: [&[u8]; 2]) -> Packet<'static> {
+    let name = [&words(name)[..], &[0; 4]].concat();
+    let head = 2 + 4 + 16 + 6 + name.len();
+    let mut data = words(&[4, 4 + head as u16, 0]);
+    let sizes = [codes[0].len(), codes[1].len(), 0, 0];
+    sizes.iter().for_each(|&len| data.extend((len as u32).to_le_bytes()));
+    data.extend([kind, flags]);
+    data.extend(words(&[0x1234, 4 + head as u16 - 2]));
+    data.extend(name);
+    data.extend(codes.concat());
+    parent(0x30, &[0], &data)
+}
+
+/// An outline with a number of its own: what the numbers of its levels look like, and what stands before their items.
+pub fn outline(own: u16, kinds: [u8; 8], labels: [&[u16]; 8]) -> Packet<'static> {
+    let from = 2 + 16 + 11 + 18;
+    let mut texts = vec![0, 0];
+    let mut places = vec![from];
+    for label in labels {
+        places.push(from + texts.len() as u16);
+        texts.extend([&words(label)[..], &[0; 2]].concat());
+    }
+    let data = [&[1][..], &words(&[own]), &kinds, &words(&places), &texts].concat();
+    parent(0x31, &[0; 8], &data)
+}
+
+/// The number of an item, or its sign: the level of each number stands before it.
+pub fn number(own: u16, level: u8, shown: &[(Option<u8>, &str)]) -> Vec<u8> {
+    let mut out = group(0xd4, 0x32, &[&words(&[own])[..], &[level, 1]].concat());
+    for (of, text) in shown {
+        match of {
+            Some(of) => out.extend(text![group(0xda, 0x0c, &[*of]), text, group(0xda, 0x0d, &[])]),
+            None => out.extend(text.bytes()),
+        }
+    }
+    out.extend(group(0xd4, 0x33, &[]));
+    out
+}
+
+/// Text in a paragraph of a style, with what the style puts before it.
+pub fn styled(style: u16, codes: &[u8], before: &[u8], text: &[u8]) -> Vec<u8> {
+    let packets = &[style][..];
+    text![
+        code(0xdd, 4, packets, &[0x34, 0x12, 0xff], &[]),
+        codes,
+        group(0xdd, 5, &[]),
+        code(0xdd, 6, packets, &[0x34, 0x12], &[]),
+        before,
+        group(0xdd, 7, &[]),
+        text,
+        code(0xdd, 8, packets, &[0x34, 0x12], &[]),
+        HRT,
+        group(0xdd, 9, &[]),
+    ]
+}
+
 /// A line around cells, with this width.
 pub fn line(width: u16) -> Packet<'static> {
     let mut data = vec![0, 0, 21, 0, 0, 0];
@@ -151,6 +208,19 @@ pub fn words_of(inlines: &[Inline]) -> String {
         other => panic!("{other:?}"),
     };
     inlines.iter().map(word).collect()
+}
+
+/// The list, the level and the number that an item says.
+pub type Place = (u32, u8, Option<u32>);
+
+/// The labels of paragraphs, each with its place.
+pub fn labels(blocks: &[Block]) -> Vec<(String, Option<Place>)> {
+    let label = |p: &&Paragraph| p.label.as_ref().and_then(|label| label.item);
+    let of = |p: &Paragraph| {
+        let item = label(&p).map(|item| (item.list.0, item.level, item.start));
+        (words_of(p.typed_label()), item)
+    };
+    paragraphs(blocks).into_iter().map(of).collect()
 }
 
 /// The text of blocks, a table as its rows with `|` between the cells.

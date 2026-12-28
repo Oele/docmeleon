@@ -32,7 +32,7 @@ fn paragraphs(blocks: &[Block]) -> Vec<Paragraph> {
     blocks.iter().map(paragraph).collect()
 }
 
-/// The text of a paragraph, with `^` for a tab, `*` for a picture, `[P]`, `[D]` and `[T]` for fields, `[0]` for a note and so on.
+/// The text of a paragraph and of its label, with `^` for a tab, `*` for a picture, `[P]`, `[D]` and `[T]` for fields, `[0]` for a note and so on.
 fn words_of(p: &Paragraph) -> String {
     let word = |inline: &Inline| match &inline.kind {
         InlineKind::Text(text) => text.clone(),
@@ -44,7 +44,7 @@ fn words_of(p: &Paragraph) -> String {
         InlineKind::Break(kind) => format!("[{kind:?}]"),
         other => panic!("{other:?}"),
     };
-    p.inlines.iter().map(word).collect()
+    p.typed_label().iter().chain(&p.inlines).map(word).collect()
 }
 
 /// The text of blocks, a table as its rows with `|` between the cells.
@@ -1300,7 +1300,7 @@ fn fields() {
     assert_eq!(of(reference), ("page 12.".to_owned(), vec![(What::Field, How::Replaced, 1)]));
     // The number of a paragraph, after its level and eight numbers.
     let number = text![group(0xd8, 1, &text![[0; 17], "II."]), indent(1800, None), "text"];
-    assert_eq!(of(number), ("II.^text".to_owned(), vec![(What::List, How::Replaced, 1)]));
+    assert_eq!(of(number), ("II.^text".to_owned(), vec![]));
     // Characters on top of each other.
     let both = text!["a", group(0xd8, 2, &text![[8, 0], "o/"]), "b"];
     assert_eq!(of(both), ("ao/b".to_owned(), vec![(What::Character, How::Approximated, 1)]));
@@ -1309,9 +1309,9 @@ fn fields() {
 }
 
 #[test]
-fn styles_are_in_the_text() {
+fn styles_have_their_codes_in_the_text() {
     let text = text![
-        text![style_on("Heading", &text![on(BOLD), group(0xd8, 1, &text![[0; 17], "1."])]), " Title"],
+        text![style_on("Heading", &text![on(BOLD), group(0xd8, 1, &text![[0; 17], "I."])]), " Title"],
         text![style_off("Heading", &text![off(BOLD), HRT]), "Text", HRT],
         text![
             group(0xdb, 2, &text![[2, 0, 0], "Letter", [0]]),
@@ -1322,12 +1322,13 @@ fn styles_are_in_the_text() {
     ];
     let (document, losses) = read(text);
     let all = paragraphs(&document.sections[0].blocks);
-    assert_eq!(all.iter().map(words_of).collect::<Vec<_>>(), ["1. Title", "Text", "Next"]);
-    assert_eq!(chars(&all[0])[0].bold, Some(true));
+    assert_eq!(all.iter().map(words_of).collect::<Vec<_>>(), ["I. Title", "Text", "Next"]);
+    assert_eq!((chars(&all[0])[0].bold, all[0].inlines[0].style), (Some(true), Some(StyleId(0))));
     assert_eq!(chars(&all[1])[0], &CharProps::default());
     assert_eq!(edges(&all[2])[0], wpu(600));
-    // That these were styles is lost, those for a part of the text and those from there on.
-    assert_eq!(kinds(&losses), [(What::Style, How::Replaced, 2), (What::List, How::Replaced, 1)]);
+    // That the second was a style is lost: it holds from there on, and not for a part of the text.
+    assert_eq!(kinds(&losses), [(What::Style, How::Replaced, 1)]);
+    assert_eq!(document.styles.len(), 1);
 }
 
 #[test]
@@ -1424,7 +1425,6 @@ fn a_file_with_all_of_it() {
         assert_eq!((document.notes.len(), document.pictures.len()), (2, 1));
         let expected = [
             (What::Info, How::Dropped, 2),
-            (What::Style, How::Replaced, 1),
             (What::List, How::Replaced, 1),
             (What::Picture, How::Approximated, 1),
             (What::Object, How::Replaced, 1),

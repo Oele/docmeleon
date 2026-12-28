@@ -1,8 +1,10 @@
 //! What makes a document out of what the codes of a text say, for all versions of the format.
 
+pub(crate) mod numbers;
 pub(crate) mod pages;
 pub(crate) mod state;
 pub(crate) mod story;
+pub(crate) mod styles;
 pub(crate) mod table;
 
 use std::collections::HashMap;
@@ -10,9 +12,11 @@ use std::collections::HashMap;
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, What};
 use docmeleon_text::*;
 
+use numbers::{Numbers, TakenLabel};
 use pages::{Pages, Start};
 use state::{HALF_INCH, State, length};
 use story::{Along, Edges, Jump, Kind, Open, Room, Rule, Story};
+use styles::Styles;
 use table::Frame;
 
 /// A document on its way.
@@ -24,6 +28,8 @@ pub(crate) struct Builder {
     /// The pictures that are in the document.
     pub(crate) pictures: HashMap<u16, PictureId>,
     pub(crate) pages: Pages,
+    pub(crate) styles: Styles,
+    pub(crate) numbers: Numbers,
     pub(crate) document: Document,
     pub(crate) losses: Losses,
     pub(crate) budget: Budget,
@@ -37,6 +43,8 @@ impl Builder {
             edges: [0; 2],
             pictures: HashMap::new(),
             pages: Pages::new(),
+            styles: Styles::default(),
+            numbers: Numbers::default(),
             document: Document { default_tab: Some(length(HALF_INCH)), ..Document::default() },
             losses: Losses::new(),
             budget: Budget::new(limits),
@@ -77,16 +85,19 @@ impl Builder {
         self.budget.memory(letters.len())?;
         story.open.has_text = true;
         self.dress(story);
+        let style = story.style();
+        let is_cut = std::mem::take(&mut story.open.is_cut);
         let Story { dress, open: Open { inlines, .. }, .. } = story;
-        if let Some(Inline { props, kind: InlineKind::Text(text), .. }) = inlines.last_mut()
-            && Some(&*props) == dress.as_ref()
+        if let Some(Inline { props, style: last, kind: InlineKind::Text(text), .. }) = inlines.last_mut()
+            && !is_cut
+            && (Some(&*props), *last) == (dress.as_ref(), style)
         {
             text.push_str(letters);
             return Ok(());
         }
         let props = dress.clone().unwrap_or_default();
         self.budget.memory(size_of::<Inline>())?;
-        inlines.push(Inline { props, ..Inline::text(letters) });
+        inlines.push(Inline { props, style, ..Inline::text(letters) });
         Ok(())
     }
 
@@ -96,7 +107,8 @@ impl Builder {
         self.go_on(story);
         self.budget.memory(size_of::<Inline>())?;
         let props = self.dress(story).clone();
-        story.open.inlines.push(Inline { props, ..Inline::new(kind) });
+        let style = story.style();
+        story.open.inlines.push(Inline { props, style, ..Inline::new(kind) });
         Ok(())
     }
 
@@ -166,10 +178,12 @@ impl Builder {
             if is_bare {
                 // What codes say here still holds for the paragraph. How high its lines are goes by its first font.
                 *state = State { font: state.font.clone(), ..story.state.clone() };
+                story.open.style = story.paragraph_style;
             }
             return Ok(());
         }
         story.open.state = Some(story.state.clone());
+        story.open.style = story.paragraph_style;
         story.is_new_line = false;
         if story.kind == Kind::Main && story.frames.is_empty() {
             let start = self.pages.start(&mut story.blocks, true, &mut self.budget)?;
@@ -254,7 +268,14 @@ impl Builder {
         let (losses, at) = (&mut self.losses, Where::Paragraph(self.paragraph));
         let mut lose = |what, how| losses.add(what, how, at);
         let default = &self.document.default_paras;
+        let (style, label) = (open.style, open.take_label());
         let mut paragraph = story::paragraph(open, &story.state, &room, default, &mut lose);
+        paragraph.style = style;
+        if let Some(TakenLabel { end, item }) = label {
+            let rest = paragraph.inlines.split_off(end.min(paragraph.inlines.len()));
+            let inlines = std::mem::replace(&mut paragraph.inlines, rest);
+            paragraph.label = Some(Label { inlines, item: Some(item) });
+        }
         self.budget.memory(paragraph.props.tabs.iter().flatten().count() * size_of::<TabStop>())?;
         paragraph.mark = self.dress(story).clone();
         paragraph.props.keep_with_next = is_kept.then_some(true);
@@ -406,7 +427,8 @@ impl Builder {
         let (sections, even_pages_differ) =
             pages.end(blocks, self.edges, &mut self.document, budget, &mut lose)?;
         (self.document.sections, self.document.even_pages_differ) = (sections, even_pages_differ);
-        Ok(())
+        self.settle_numbers()?;
+        self.settle_styles()
     }
 
     // Tables and columns.

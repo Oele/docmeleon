@@ -5,6 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{How, Length, What};
 use docmeleon_text::*;
 
+use super::numbers::Number;
 use super::state::{State, length, tab_stop, without_usual};
 use super::table::Frame;
 
@@ -82,6 +83,12 @@ impl Along {
 #[derive(Default)]
 pub(crate) struct Open {
     pub(crate) inlines: Vec<Inline>,
+    /// Its style.
+    pub(crate) style: Option<StyleId>,
+    /// The number that it starts with.
+    pub(crate) number: Option<Number>,
+    /// The next letters are apart from those before them.
+    pub(crate) is_cut: bool,
     /// What held where it starts.
     pub(crate) state: Option<State>,
     pub(crate) jumps: Vec<Jump>,
@@ -134,9 +141,18 @@ pub(crate) struct Story {
     pub(crate) link: Option<String>,
     /// How characters look here, if that is worked out already.
     pub(crate) dress: Option<CharProps>,
+    /// The styles of characters that hold here, the innermost last; none for one that cannot be read.
+    pub(crate) styles: Vec<Option<StyleId>>,
+    /// The style that holds for paragraphs.
+    pub(crate) paragraph_style: Option<StyleId>,
 }
 
 impl Story {
+    /// The style of characters here.
+    pub(crate) fn style(&self) -> Option<StyleId> {
+        self.styles.iter().rev().find_map(|style| *style)
+    }
+
     /// Whether there is a line where the text is. Below a table there is one too if that is further down.
     pub(crate) fn has_line(&self) -> bool {
         self.open.is_there() || self.open.above != 0 && matches!(self.blocks.last(), Some(Block::Table(_)))
@@ -158,6 +174,8 @@ impl Story {
             is_held: false,
             link: None,
             dress: None,
+            styles: Vec::new(),
+            paragraph_style: None,
         }
     }
 }
@@ -217,6 +235,12 @@ impl Open {
                 self.inlines.extend(shown);
             }
         }
+    }
+
+    /// How long the text is that has come since this one of the inlines.
+    pub(crate) fn len_from(&self, from: usize) -> usize {
+        let of = |inline: &Inline| if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
+        self.inlines.get(from..).unwrap_or_default().iter().map(of).sum()
     }
 
     /// Ends a line, if there is something in it.

@@ -12,6 +12,7 @@ pub(super) const SUMMARY: u8 = 0x12;
 pub(super) const TARGET: u8 = 0x17;
 pub(super) const INITIAL_FONT: u8 = 0x25;
 pub(super) const STYLE: u8 = 0x30;
+pub(super) const OUTLINE: u8 = 0x31;
 pub(super) const CONTENT: u8 = 0x40;
 pub(super) const BOX_STYLE: u8 = 0x41;
 pub(super) const LINE: u8 = 0x42;
