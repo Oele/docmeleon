@@ -20,7 +20,7 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | A hyphen where a line can end; one where it cannot | `-` for both |
 | Codes for fonts, sizes and attributes | The properties of the characters after them. The size is that of the font that the code names, for the large and small attributes too |
 | Codes for margins, spacing, justification, tabs | The properties of the paragraphs that start after them |
-| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones |
+| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |
 | Text after a code that brings it back to the left | The first line's place |
 | "Block protect" and "conditional end of page" | Paragraphs that are kept together and with the next |
 | Room below a hard return | Room below the paragraph. The last line of a cell, a header or a note has none |
@@ -33,14 +33,23 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | Boxes | A picture stands in the line, as WPG with the head of a file of its own. A box with text becomes paragraphs after the one that it is in, and so does a caption |
 | Lines that are drawn | One from left to right that is alone in its line of text: the line below a paragraph without text. One as wide as the text, in a paragraph with text: the line below that. Both are told as nearly the same |
 | A formula | The text that was typed for it |
-| The number of an outline | The number as it was shown last. That is told |
+| The number or the sign of a paragraph in an outline | An item of a list, with the label as the file shows it. See [below](#styles-and-lists) |
 | The summary | Title, subject, author, keywords and comment |
-| Styles | The look that they give. That is told |
+| Styles with an end in the text | Styles for characters, with their name and look. See [below](#styles-and-lists) |
+| Styles that hold from one place on | The look that they give. That is told |
 
 Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, other lines that are drawn, line numbers, text at a place of its own on the page, how wide letters
 and spaces are, pairs of letters that come closer, text from right to left, codes for a printer, and what else the summary says, such as the date and who typed the text.
 
 Left out without a word: how far spaces may be stretched to fill a line, where words may be broken, and what WordPerfect worked out for the screen and the printer.
+
+## Styles and lists
+
+A style of WordPerfect 5 holds from one place in the text to another, whether that is a word or ten paragraphs, so it is a style for characters here. What it says of margins and the like is said by the paragraphs. The text says only what the style
+does not, so all looks as it did. The styles of an outline are named after it, with the number of their level. A style that stays on to the end of the text has no such place, and is only its look.
+
+A number is an item of a list if it starts its paragraph and the list then shows the same label with the same look; the rest is as in [version 6](wordperfect6.md#styles-and-lists). What the numbers of each level look like is in a code before
+them. A text without that code has the outline that WordPerfect has of itself: I. A. 1. a. (1) (a) i) a). A sign is one only if the text shows the sign that the code names.
 
 ## What is written
 
@@ -82,5 +91,9 @@ On 2026-12-27:
 - The 70 saved as RTF, MacWrite and WriteNow: all words are there.
 - LibreOffice 26.2 opens all 70 as this library wrote them. Beside the originals in LibreOffice, 33 show exactly the same words on paper and 43 have as many pages. The others differ in where words are broken
   at the end of a line, in how often a header is repeated, and in fonts. One with 767 ends of columns in its 66 pages has 79 there, and the original 773.
+- 146 documents, those 70 among them, for styles and lists on 2026-12-28. 8 have 67 styles, and 64 have 10,255 items of lists, of which 47 say their number. For every item the list shows the same label with the same look as the file. 32 numbers in
+  three files stay text, and 24 styles that hold from one place on are only their look. Resolved, every paragraph and letter looks as it does without styles and lists.
+- The 70 of them with styles or lists, saved as .docx and OpenDocument and laid out by LibreOffice: the same words and labels as when they are saved without, but for two things. A list that begins with an item of its third level goes on with 2 at the
+  first level there, and with 1 in the file. And in one OpenDocument text small capitals are plain letters.
 
 Not tested: any of it in WordPerfect itself.

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use docmeleon_core::{How, Length, What};
 use docmeleon_text::*;
 
+use super::numbers::Number;
 use super::state::{State, length, tab_stop, without_usual};
 use super::table::Frame;
 
@@ -82,6 +83,12 @@ impl Along {
 #[derive(Default)]
 pub(crate) struct Open {
     pub(crate) inlines: Vec<Inline>,
+    /// Its style.
+    pub(crate) style: Option<StyleId>,
+    /// The number that it starts with.
+    pub(crate) number: Option<Number>,
+    /// The next letters are apart from those before them.
+    pub(crate) is_cut: bool,
     /// What held where it starts.
     pub(crate) state: Option<State>,
     pub(crate) jumps: Vec<Jump>,
@@ -134,9 +141,23 @@ pub(crate) struct Story {
     pub(crate) link: Option<String>,
     /// How characters look here, if that is worked out already.
     pub(crate) dress: Option<CharProps>,
+    /// The style of characters that holds in each one that is open here, the innermost last.
+    pub(crate) styles: Vec<Option<StyleId>>,
+    /// The style that holds for paragraphs.
+    pub(crate) paragraph_style: Option<StyleId>,
 }
 
 impl Story {
+    /// The style of characters here.
+    pub(crate) fn style(&self) -> Option<StyleId> {
+        self.styles.last().copied().flatten()
+    }
+
+    /// A style of characters starts; none for one that cannot be read, in which the one around it holds.
+    pub(crate) fn start_style(&mut self, style: Option<StyleId>) {
+        self.styles.push(style.or(self.style()));
+    }
+
     /// Whether there is a line where the text is. Below a table there is one too if that is further down.
     pub(crate) fn has_line(&self) -> bool {
         self.open.is_there() || self.open.above != 0 && matches!(self.blocks.last(), Some(Block::Table(_)))
@@ -158,6 +179,8 @@ impl Story {
             is_held: false,
             link: None,
             dress: None,
+            styles: Vec::new(),
+            paragraph_style: None,
         }
     }
 }
@@ -219,6 +242,12 @@ impl Open {
         }
     }
 
+    /// How long the text is that has come since this one of the inlines.
+    pub(crate) fn len_from(&self, from: usize) -> usize {
+        let of = |inline: &Inline| if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
+        self.inlines.get(from..).unwrap_or_default().iter().map(of).sum()
+    }
+
     /// Ends a line, if there is something in it.
     pub(crate) fn end_line(&mut self) {
         self.lines += u32::from(self.has_text);
@@ -247,6 +276,14 @@ pub(crate) fn move_table(table: &mut Table, by: Length) {
     for row in table.rows.iter_mut().filter(|row| row.alignment == Alignment::Left) {
         row.left = row.left + by;
     }
+}
+
+/// How many of its tab stops a paragraph has to say also if they are usual ones, by where its first line and its others start. To many
+/// programs the last is a stop of its own, and then they have none before it of themselves.
+pub(super) fn needed(tabs: &[TabStop], [start, left]: [Length; 2], inlines: &[Inline]) -> usize {
+    let is_before = |tab: &TabStop| tab.position > start && tab.position < left;
+    let has_tab = inlines.iter().any(|inline| inline.kind == InlineKind::Tab);
+    if has_tab && tabs.iter().any(is_before) { tabs.partition_point(|tab| tab.position <= left) } else { 0 }
 }
 
 /// Makes a paragraph, and says what of it is lost.
@@ -331,7 +368,9 @@ pub(crate) fn paragraph(
         tabs.insert(at, tab_stop(hang, TabKind::Left, TabLeader::None));
     }
     if !may_move {
-        without_usual(&mut tabs);
+        let places = [start, left].map(|place| length(place - edges[0]));
+        let kept = needed(&tabs, places, &open.inlines);
+        without_usual(&mut tabs, kept);
     }
     props.tabs = Some(tabs);
     Paragraph { props: props.without(default), inlines: open.inlines, ..Paragraph::default() }

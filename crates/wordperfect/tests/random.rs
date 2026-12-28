@@ -50,8 +50,15 @@ fn random_text(random: &mut Random, depth: usize) -> Vec<u8> {
     ];
     let mut out = Vec::new();
     for _ in 0..random.below(if depth == 0 { 60 } else { 8 }) {
-        match random.below(12) {
+        match random.below(14) {
             0..3 => out.extend(random.of(&[&b"one"[..], b" ", b"two-", b"three four"])),
+            12 => out.extend(random_number(random)),
+            13 => {
+                // A style that starts or ends, with a number that the file may have a style for.
+                let mut data = bytes(random, 20);
+                data[9] = random.below(4) as u8;
+                out.extend(group(0xdb, random.below(4) as u8, &data));
+            }
             3 | 4 => {
                 out.extend(random.of(&[HRT, HPG, SRT, SPG, HRT_SPG, COLUMNS_ON, COLUMNS_OFF, PAGE_NUMBER]))
             }
@@ -100,6 +107,34 @@ fn random_text(random: &mut Random, depth: usize) -> Vec<u8> {
     out
 }
 
+/// The number of a paragraph, mostly as WordPerfect would have it, or how numbers look from there on.
+fn random_number(random: &mut Random) -> Vec<u8> {
+    let level = random.below(4);
+    if random.one_in(6) {
+        let mut data = vec![0; 104];
+        data[40..64].copy_from_slice(random.of(&[b" 1 .1 .1 .1 .1 .1 .1 .1 ", b" I. A. 1. a.(1)(a) i) a)"]));
+        data[40 + 3 * level..][..3].copy_from_slice(random.of(&[&[0, 0, 4], b"(a)", &[0; 3], b" 1."]));
+        data[100] = random.of(&[0, 2, 0xfe]);
+        return group(0xd2, 2, &data);
+    }
+    let counts: [u16; 8] = std::array::from_fn(|_| random.of(&[0, 1, 1, 2, 27]));
+    let shown = match random.below(8) {
+        0 => fixed(0xc0, &[0, 4]),
+        1..4 => (0..=level)
+            .map(|k| (counts[k] + u16::from(k == level)).to_string())
+            .collect::<Vec<_>>()
+            .join(".")
+            .into(),
+        4 => text![["I", "A", "1", "a"][level], "."],
+        5 => text![["II", "B", "2", "b"][level], "."],
+        6 => text!["1.", tab(1800)],
+        _ => bytes(random, 4),
+    };
+    let start = random.of(&[Vec::new(), Vec::new(), tab(1500), text!["Part "], text![HRT]]);
+    let end = random.of(&[Vec::new(), text![indent(1800, None)], text![indent(1800, None)], text![HRT]]);
+    text![start, group(0xd8, 1, &text![[level as u8 | 0x80], words(&counts), shown]), end]
+}
+
 fn version(seed: u64) -> Version {
     if seed.is_multiple_of(2) { Version::V50 } else { Version::V51 }
 }
@@ -118,11 +153,21 @@ fn random_bytes() {
 fn random_codes() {
     for seed in seeds(3000) {
         let mut random = Random::new(seed);
-        let kinds = [1, 2, 3, 7, 12, 15, 256];
+        let kinds = [1, 2, 3, 7, 12, 15, 256, 257];
         let packets = (0..random.below(5)).map(|_| {
             let kind = random.of(&kinds);
             let len = random.below(400);
-            let data = if kind == 3 { random_text(&mut random, 1) } else { bytes(&mut random, len) };
+            let data = match kind {
+                3 => random_text(&mut random, 1),
+                257 => {
+                    // A style with codes.
+                    let codes = random_text(&mut random, 3);
+                    let mut head = bytes(&mut random, 77);
+                    head.push(random.below(4) as u8);
+                    text![head, words(&[codes.len().min(MOST_DATA) as u16, 0, 0, 0, 0]), codes]
+                }
+                _ => bytes(&mut random, len),
+            };
             packet(kind, data)
         });
         let packets: Vec<Packet<'static>> = packets.collect();

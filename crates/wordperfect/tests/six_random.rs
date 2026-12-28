@@ -93,8 +93,23 @@ const GROUPS: [(u8, u8); 72] = [
 fn random_text(random: &mut Random, packets: usize, most: usize) -> Vec<u8> {
     let mut out = Vec::new();
     for _ in 0..random.below(most) {
-        match random.below(12) {
+        match random.below(15) {
             0..3 => out.extend(random.of(&[&b"one"[..], &[0x80], b"two\x84", b"three\x80four"])),
+            12 | 13 => out.extend(random_number(random)),
+            14 => {
+                // A style, with what it puts before a paragraph.
+                let before = if random.one_in(2) {
+                    random_number(random)
+                } else {
+                    text![[0xf0, 3, 4, 0xf0], indent()]
+                };
+                let number = random.below(packets + 2) as u16;
+                let whole = styled(number, &random.of(&[on(12), on(8), off(12)]), &before, b"five");
+                let from = random.below(3 * whole.len());
+                // Mostly all of it, or two pieces.
+                out.extend(&whole[..from.min(whole.len())]);
+                out.extend(&whole[(from + random.below(9)).min(whole.len())..]);
+            }
             3 => out.extend(random.of(&[HRT, SRT, HPG, HCOL, [0xc6], [0xc5], [0xbf]])),
             4 => out.push(random.number() as u8),
             5 => {
@@ -136,11 +151,41 @@ fn random_text(random: &mut Random, packets: usize, most: usize) -> Vec<u8> {
     out
 }
 
+fn indent() -> Vec<u8> {
+    code(0xe0, 0x30, &[], &[], &words(&[1800]))
+}
+
+/// The number of an item, mostly as WordPerfect would have it.
+fn random_number(random: &mut Random) -> Vec<u8> {
+    let level = random.below(4) as u8;
+    let shown: Vec<(Option<u8>, &str)> = match random.below(6) {
+        0 => vec![(None, random.of(&["-", "o", ""]))],
+        1 => vec![(Some(0), "1"), (None, "."), (Some(level), random.of(&["1", "2", "b"]))],
+        2 => vec![(Some(level), random.of(&["1", "iv", "aa", "B"])), (None, ")")],
+        _ => vec![(Some(level), random.of(&["1", "2", "3", "a", "I"])), (None, ".")],
+    };
+    let start = random.of(&[
+        Vec::new(),
+        Vec::new(),
+        group(0xe0, 0x11, &[]),
+        text![b"Part\x80"],
+        text![HRT],
+        group(0xe0, 0x40, &[]),
+    ]);
+    let look = random.of(&[Vec::new(), Vec::new(), text![on(12)], text![off(12)]]);
+    let end = random.of(&[Vec::new(), indent(), indent(), text![off(12)], text![HRT]]);
+    let mut number = number(random.below(3) as u16, level, &shown);
+    if random.one_in(10) {
+        number.truncate(random.below(number.len()));
+    }
+    text![start, look, number, end]
+}
+
 /// Packets of all kinds, that name each other in rings too.
 fn random_packets(random: &mut Random) -> Vec<Packet<'static>> {
-    const KINDS: [u8; 20] = [
-        0x07, 0x08, 0x08, 0x08, 0x09, 0x12, 0x17, 0x25, 0x30, 0x30, 0x40, 0x41, 0x42, 0x43, 0x44, 0x55, 0x61,
-        0x62, 0x65, 0x6f,
+    const KINDS: [u8; 23] = [
+        0x31, 0x31, 0x30, 0x07, 0x08, 0x08, 0x08, 0x09, 0x12, 0x17, 0x25, 0x30, 0x30, 0x40, 0x41, 0x42, 0x43,
+        0x44, 0x55, 0x61, 0x62, 0x65, 0x6f,
     ];
     let count = random.below(12);
     let one = |_| {
@@ -151,6 +196,17 @@ fn random_packets(random: &mut Random) -> Vec<Packet<'static>> {
         let len = random.below(120);
         let data = bytes(random, len);
         let children: Vec<u16> = (0..random.below(6)).map(|_| random.below(count + 2) as u16).collect();
+        if kind == 0x31 && !random.one_in(4) {
+            let kinds = std::array::from_fn(|_| random.of(&[0, 0, 1, 2, 3, 4, 5, 6, 9]));
+            let labels: [&[u16]; 8] =
+                random.of(&[[&[0x31, 0x2e]; 8], [&[]; 8], [&[0x28, 0x61, 0x29]; 8], [&[0x0403]; 8]]);
+            return outline(random.below(3) as u16, kinds, labels);
+        }
+        if kind == 0x30 && random.one_in(2) {
+            let (paragraph, before) = (random_text(random, count, 6), random_text(random, count, 6));
+            let name = random.of(&[&[0xb4][..], &[0xc4], &[0x41], &[0x41, 0x62], &[]]);
+            return style(random.of(&[2, 3]), random.of(&[0, 2]), name, [&paragraph, &before]);
+        }
         if kind == 0x30 {
             // A style with texts, of which the last is what holds from there on.
             let texts = [random_text(random, count, 6), random_text(random, count, 6)];
@@ -260,4 +316,29 @@ fn many_codes_with_one_long_name() {
     let name = "x".repeat(30_000);
     let text = code(0xd4, 0x1a, &[1], &words(&[600, 0, 0, 600]), &[]).repeat(20_000);
     open_any(&file(vec![font(&name)], text), &"fonts");
+}
+
+/// Each piece of a text is looked at once with its style, however long its names are and however deep it is in others.
+#[test]
+fn many_pieces_with_styles() {
+    let dress = |packet| code(0xd4, 0x1a, &[packet], &words(&[600, 0, 0, 600]), &[]);
+    let packets =
+        vec![font(&"x".repeat(30_000)), style(2, 0, &[0x41], [&dress(1), b""]), outline(7, [0; 8], [&[]; 8])];
+    let start = |packet| text![code(0xdd, 0, &[packet], &[0, 0], &[]), group(0xdd, 1, &[])];
+    // The text has no font, though its style has one.
+    let text = text![start(2), dress(9), text![on(12), "a", off(12), "a"].repeat(100_000)];
+    open_any(&file(packets.clone(), text), &"pieces");
+    // None of these styles is there.
+    open_any(&file(packets.clone(), text![start(9), "a"].repeat(60_000)), &"deep");
+    // The numbers all look otherwise.
+    let numbers = (0..30_000u32).map(|n| {
+        text![
+            [0xfb],
+            &n.to_le_bytes()[..3],
+            [100, 0xfb],
+            number(7, 0, &[(Some(0), &(n + 1).to_string())]),
+            HRT
+        ]
+    });
+    open_any(&file(packets, numbers.flatten().collect()), &"numbers");
 }

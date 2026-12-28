@@ -235,6 +235,29 @@ fn tabs_go_to_their_stops() {
 }
 
 #[test]
+fn stops_before_the_place_where_lines_start() {
+    let tab = |which, to: u16| code(0xe0, which, &[], &[], &words(&[to]));
+    // Text from the edge to a stop, and to where the other lines start: two stops further, or at the next.
+    let text = text![
+        b"a",
+        tab(0x11, 1800),
+        b"b",
+        tab(0x30, 3000),
+        text![b"c", HRT, b"d"],
+        tab(0x30, 1800),
+        text![b"e", HRT, tab(0x30, 1800), tab(0x30, 2400), b"f"],
+    ];
+    let document = read(Vec::new(), text);
+    let all = paragraphs(&document.sections[0].blocks);
+    let stops = |i: usize| -> Vec<_> {
+        all[i].props.over(&document.default_paras).tabs.iter().flatten().map(|tab| tab.position).collect()
+    };
+    // A program that takes that place for a stop has no usual ones before it.
+    assert_eq!(stops(0), [600, 1200, 1800].map(wpu));
+    assert_eq!([stops(1), stops(2)], [[], []]);
+}
+
+#[test]
 fn pages_with_headers_and_numbers() {
     let mut form = vec![0, 0, 0];
     form.extend(words(&[14032, 9921]));

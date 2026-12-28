@@ -2,6 +2,7 @@
 
 mod fonts;
 mod state;
+mod styles;
 mod table;
 
 use std::rc::Rc;
@@ -25,7 +26,8 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
     let parts = file.parts(limits)?;
     let fonts = Fonts::new(&parts, file.version());
     let first = State::new(fonts.initial(&parts), Ruler::plain(file.version() == Of::V51));
-    let mut reader = Reader { parts: &parts, fonts, definition: None, out: Builder::new(first, limits) };
+    let mut reader =
+        Reader { parts: &parts, fonts, definition: None, outline: None, out: Builder::new(first, limits) };
     for _ in 0..parts.damaged {
         reader.out.losses.add(What::Damage, How::Dropped, Where::Document);
     }
@@ -38,6 +40,8 @@ struct Reader<'p> {
     fonts: Fonts<'p>,
     /// The last table that was defined.
     definition: Option<Rc<Definition>>,
+    /// The last definition of numbers of paragraphs.
+    outline: Option<styles::Levels>,
     out: Builder,
 }
 
@@ -269,11 +273,7 @@ impl Reader<'_> {
                 if bit == REDLINE && code == 0xc3 {
                     self.out.lose(What::Revision, How::Dropped);
                 }
-                if code == 0xc3 {
-                    story.state.attributes |= bit;
-                } else {
-                    story.state.attributes &= !bit;
-                }
+                styles::change_attribute(&mut story.state, code == 0xc3, data[0]);
                 story.dress = None;
                 Ok(())
             }
@@ -406,6 +406,8 @@ impl Reader<'_> {
                 let style = before_zero(data.get(30..60).unwrap_or_default());
                 let mut story = Story::new(Kind::Other, self.out.first.clone(), None);
                 self.text(style, &mut story, depth + 1)?;
+                // A style in it would only make another section of the same.
+                story.open.inlines.iter_mut().for_each(|inline| inline.style = None);
                 self.out.pages.next.number_style = Rc::new(story.open.inlines);
             }
             // The numbers of notes, and lines with numbers.
@@ -454,9 +456,9 @@ impl Reader<'_> {
                 story.open.has_text = true;
                 return self.out.put(story, InlineKind::Field(Field { kind, result: Vec::new() }));
             }
-            (0xd8, 1) => {
-                self.out.lose(What::List, How::Replaced);
-                return self.text(data.get(17..).unwrap_or_default(), story, depth + 1);
+            (0xd8, 1) => return self.number(data, story, depth),
+            (0xd2, 2) => {
+                self.outline = data.get(40..64).map(|levels| styles::Levels::new(levels, data.get(100)))
             }
             (0xd8, 2) => {
                 // Characters on top of each other.
@@ -477,7 +479,9 @@ impl Reader<'_> {
                 None => self.out.lose(What::Object, How::Dropped),
             },
             (0xda, _) => self.out.lose(What::Object, How::Dropped),
-            (0xdb, 0 | 2) => self.out.lose(What::Style, How::Replaced),
+            (0xdb, 0 | 1) => self.style(which == 0, data, story)?,
+            // The codes of an open style hold on like others, and no text is said to be in it.
+            (0xdb, 2) => self.out.lose(What::Style, How::Replaced),
             (0xdc, 0) => self.cell(data, story)?,
             (0xdc, 1) | (0xdd, 1 | 3) => {
                 self.row(data, story)?;

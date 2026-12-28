@@ -148,9 +148,10 @@ fn usual(last: Option<&TabStop>) -> i32 {
     (place.max(0) / HALF_INCH + 1) * HALF_INCH
 }
 
-/// Leaves out the last stops that are at every half inch: after the last one a document has such of itself.
-pub(crate) fn without_usual(tabs: &mut Vec<TabStop>) {
+/// Leaves out the last stops that are at every half inch, but not the first so many: after the last one a document has such of itself.
+pub(crate) fn without_usual(tabs: &mut Vec<TabStop>, kept: usize) {
     while let [before @ .., last] = &tabs[..]
+        && tabs.len() > kept
         && *last == tab_stop(usual(before.last()), TabKind::Left, TabLeader::None)
     {
         tabs.pop();
@@ -382,7 +383,7 @@ mod tests {
         let old = Ruler::plain(false);
         let usual = |ruler: &Ruler, left: i32, width: i32| {
             let mut stops = ruler.stops(left, left, Some(width));
-            without_usual(&mut stops);
+            without_usual(&mut stops, 0);
             stops
         };
         assert_eq!(usual(&old, 1200, 7800), []);

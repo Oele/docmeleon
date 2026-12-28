@@ -40,7 +40,7 @@ fn weight(blocks: &[Block]) -> usize {
     let of_block = |block: &Block| match block {
         Block::Paragraph(p) => {
             let tabs = p.props.tabs.as_ref().map_or(0, |tabs| tabs.len() * size_of::<TabStop>());
-            tabs + p.inlines.iter().map(of_inline).sum::<usize>()
+            tabs + p.typed_label().iter().chain(&p.inlines).map(of_inline).sum::<usize>()
         }
         Block::Table(table) => {
             table.rows.iter().map(|row| size_of::<Row>() + row.cells.iter().map(of_cell).sum::<usize>()).sum()
@@ -393,7 +393,14 @@ impl Moves {
             // Beyond the text only those that some text goes to.
             let is_of_use = |tab: &TabStop| tab.kind != TabKind::Left || tab.leader != TabLeader::None;
             tabs.retain(|tab| tab.position > Length::ZERO && (tab.position <= self.width || is_of_use(tab)));
-            without_usual(tabs);
+            let left = p.props.left.or(default.left).unwrap_or_default();
+            let start = left + p.props.first_line.or(default.first_line).unwrap_or_default();
+            let Some(tabs) = &mut p.props.tabs else { continue };
+            // A tab after a label is as one in the text.
+            let label = p.label.as_ref().map_or(&[][..], |label| &label.inlines);
+            let label = story::needed(tabs, [start, left], label);
+            let kept = label.max(story::needed(tabs, [start, left], &p.inlines));
+            without_usual(tabs, kept);
             if p.props.tabs == default.tabs {
                 p.props.tabs = None;
             }
@@ -552,7 +559,8 @@ impl Layout {
 pub(crate) fn height(blocks: &[Block], document: &Document) -> i32 {
     let default = &document.default_paras;
     height_of(blocks, &|p, _| {
-        let sizes = p.inlines.iter().map(|inline| inline.props.size).chain([p.mark.size]);
+        let inlines = p.typed_label().iter().chain(&p.inlines);
+        let sizes = inlines.map(|inline| inline.props.size).chain([p.mark.size]);
         let size = sizes.map(|size| size.or(document.default_chars.size)).max().flatten();
         let spacing = p.props.line_spacing.or(default.line_spacing);
         let below = p.props.below.or(default.below);
@@ -590,7 +598,7 @@ pub(crate) fn is_blank(blocks: &[Block]) -> bool {
         [] => true,
         [Block::Paragraph(p)] => {
             // A line below it is something to see.
-            p.inlines.is_empty() && p.props.borders.is_none_or(|borders| borders == Borders::default())
+            p.is_empty() && p.props.borders.is_none_or(|borders| borders == Borders::default())
         }
         _ => false,
     }

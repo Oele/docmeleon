@@ -20,7 +20,7 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | Codes for fonts, sizes, attributes, colours and languages | The properties of the characters after them. "Bold" and "Italic" at the end of a font's name count as that |
 | Codes for margins, indents, room, spacing, justification, tab stops, lines and shades around paragraphs | The properties of the paragraphs that start after them |
 | Text that is further down than it would be ("advance") | Room between paragraphs, if it holds for a whole line. Text that is higher up, or on another place in its line, is where it would be without that, and that is told |
-| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones |
+| Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |
 | "Block protect", "conditional end of page", "keep lines together" | Paragraphs that are kept together and with the next |
 | Paper, margins at the top and bottom, page numbers with the text around them | A section. A code in the middle of a page holds from the next page on, as in WordPerfect |
 | Headers and footers A and B, for all, odd or even pages | The same. If the first page has none, or others, it has headers of its own |
@@ -32,8 +32,8 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | A formula | The text that was typed for it |
 | Bookmarks and links | The same |
 | Hidden text | The same |
-| The number of an outline or a list | The number or sign as it was shown last. That is told |
-| Styles | The look that they give. That is told |
+| The number or the sign of a paragraph, of an outline or a list | An item of a list, with the label as the file shows it. See [below](#styles-and-lists) |
+| Styles | Styles for paragraphs or characters, with their name and look. See [below](#styles-and-lists) |
 | The summary | Title, subject, author, keywords and comment |
 
 Left out, and told: comments, marks for tables of contents, lists and references, codes for merging and for sums, sound and other objects, other lines that are drawn, lines between columns and around the page, line numbers, text at a place of its own on the page, watermarks, large first letters, how wide letters and spaces are, pairs of letters that come closer, what changed since a document was reviewed, and what else the summary says, such as dates and who typed the text.
@@ -41,6 +41,22 @@ Left out, and told: comments, marks for tables of contents, lists and references
 Left out without a word: how far spaces may be stretched to fill a line, where words may be broken, and what WordPerfect worked out for the screen and the printer.
 
 Text that was deleted, but that WordPerfect keeps to put back, is not read.
+
+## Styles and lists
+
+A style that text uses is a style of the document. One that WordPerfect puts around whole paragraphs is for paragraphs, one with an end in the text is for characters. The text names it and says only what the style does not, so all looks as it did.
+
+- What a style says is what its codes come to in a document without other codes: those for the whole paragraph and those before its text. Text, lines and numbers that a style puts in are in the text as well, and are read from there.
+- WordPerfect's own styles have a number and no name in the file. They get the usual names: "Heading 1" to "Heading 8", which have that level in an outline, "Level 1", "TOC 1", "Caption" and so on. Of two styles with the same name the second gets a number.
+- Nothing can say that a text has no font, size or language of its own. Where a style names one and some of its text has none, the style does not say it.
+- A style that starts in a paragraph where there is text already belongs to the next one; for the first that is told. So is a style that the file does not have.
+- The style that a text starts with, which holds for all of it, is only its look. What the Enter key does in a style, and which style comes next, is not read.
+
+A number is an item of a list if it starts its paragraph and the list then shows the same label with the same look. The kinds of numbers come from the file's definition of the outline, and what stands around the number from the first item of each level. An item says its number itself where the count would come to another one. Headers, footers and notes count each for themselves.
+
+- Tabs before a number only say where the first line starts. One word before it ("Article 1") belongs to the label.
+- A level has one label, one look for it, and one answer to whether a tab comes after it. If an item has another label, or another look than most, it stays text. So does a number in the middle of a line, one of a kind that lists do not have, and one that is not right by the numbers around it. That is told.
+- Some lists have no codes for numbers, only a style with a sign and an indent before the text. Those are items with that sign.
 
 ## What is written
 
@@ -82,6 +98,8 @@ On 2026-12-28:
 
 - 30,000 random documents written, read, and written and read again: every letter is there, those of notes too. Fewer than 1 in 50 is still a little different after the second time, all in heights that are estimates, in margins that two parts of the text have about equally often, or in an empty line between a table and a new page. 30,000 files of random codes and as many damaged ones are read without harm, and so are 16,640 damaged copies of the files below. By themselves the tests take fewer; `DOCMELEON_SEEDS` and `DOCMELEON_FROM` set how many.
 - 416 files of WordPerfect 6 and later that others made. Files made of their parts have the same parts. Read and written, all have their words, and written again 328 are the same documents; the others differ in the looks of the end of an empty paragraph, in heights that are estimates, and in which of two sections on a page has the header.
+- 108 of the 416 have styles or lists: 280 styles, and 730 items of 83 lists, of which 17 say their number. For every item the list shows the same label with the same look as the file. 4 numbers stay text, and in one file two places have only the look of their style. Resolved, every paragraph and letter looks as it does without styles and lists, in 2,700 damaged copies too.
+- Those 108 saved as .docx and OpenDocument and laid out by LibreOffice: the same words and labels as when they are saved without styles and lists, but for one title in small capitals in the OpenDocument, which LibreOffice shows in plain letters.
 - 1,398 RTF documents, 648 of .docx and 416 of OpenDocument, saved as WordPerfect: all letters are there but those that WordPerfect does not have, which are question marks and told.
 - The 416 saved as .docx, OpenDocument and RTF: all letters are there.
 - LibreOffice 26.2 opens all 416 as this library wrote them. Beside the originals in LibreOffice, 274 show exactly the same lines on paper, and of all lines 85,668 of 107,126 are the same. In 59 there are more or fewer pages, for instance where LibreOffice starts one at every set of columns side by side in the original, or takes edges that change in the text as those of the page.
