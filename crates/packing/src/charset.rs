@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use encoding_rs::Encoding;
-use oem_cp::code_table::DECODING_TABLE_CP_MAP;
+use oem_cp::code_table::{DECODING_TABLE_CP_MAP, ENCODING_TABLE_CP_MAP};
 
 /// The set of the classic Mac OS in the West.
 pub const MAC_ROMAN: u16 = 10_000;
@@ -41,6 +41,19 @@ pub fn is_known(page: u16) -> bool {
     page != 1361 && (encoding(page).is_some() || DECODING_TABLE_CP_MAP.contains_key(&page))
 }
 
+/// Whether a set is one of DOS with one byte for each character.
+pub fn is_dos(page: u16) -> bool {
+    encoding(page).is_none() && DECODING_TABLE_CP_MAP.contains_key(&page)
+}
+
+/// The byte of a character in one of the sets of DOS, if it has it.
+pub fn encode_dos(page: u16, c: char) -> Option<u8> {
+    if c.is_ascii() {
+        return (!c.is_ascii_control()).then_some(c as u8);
+    }
+    ENCODING_TABLE_CP_MAP.get(&page)?.get(&c).copied()
+}
+
 /// The text of these bytes in the set with this number, with [`UNKNOWN`] for each character that the set does not have.
 /// A set that is not known is read as that of Windows in the West.
 pub fn decode(page: u16, bytes: &[u8]) -> Cow<'_, str> {
@@ -55,11 +68,22 @@ pub fn windows_west(c: char) -> Option<u8> {
     match c {
         ' '..='~' | '\u{a0}'..='\u{ff}' => Some(c as u8),
         _ => {
-            let mut text = [0; 4];
-            let (bytes, _, lost) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut text));
-            // The five codes that the set leaves empty stand for control characters.
-            (!lost && bytes.len() == 1 && !c.is_control()).then(|| bytes[0])
+            let (bytes, len) = encode(WINDOWS_WEST, c)?;
+            (len == 1).then_some(bytes[0])
         }
+    }
+}
+
+/// The bytes of a character in one of Windows' sets, and how many there are, if the set has it.
+pub fn encode(page: u16, c: char) -> Option<([u8; 2], usize)> {
+    let mut text = [0; 4];
+    let (bytes, _, lost) = encoding(page)?.encode(c.encode_utf8(&mut text));
+    // Codes that a set leaves empty stand for control characters.
+    match bytes[..] {
+        _ if lost || c.is_control() => None,
+        [one] => Some(([one, 0], 1)),
+        [one, two] => Some(([one, two], 2)),
+        _ => None,
     }
 }
 
@@ -105,6 +129,18 @@ mod tests {
         assert_eq!(decode(4, b"\xe9"), "é");
         assert_eq!([437, 850, 1252, 932, 10_000].map(is_known), [true; 5]);
         assert_eq!([4, 1361, 0].map(is_known), [false; 3]);
+    }
+
+    #[test]
+    fn bytes_of_dos_come_back() {
+        for page in [437, 850, 852, 866] {
+            for b in 0x20..=0xffu8 {
+                let c = decode(page, &[b]).chars().next().unwrap();
+                assert!(c.is_control() || encode_dos(page, c) == Some(b), "{page} {b:x}");
+            }
+        }
+        assert_eq!([encode_dos(437, 'Ж'), encode_dos(437, '\n'), encode_dos(1, 'é')], [None; 3]);
+        assert_eq!([437, 1252, 1].map(is_dos), [true, false, false]);
     }
 
     #[test]

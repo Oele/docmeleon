@@ -108,11 +108,19 @@ impl Word<'_> {
         at += usize::from(is_negative);
         let digits = &data[at..at + digits_from(at)];
         at += digits.len();
-        // Larger numbers are as large as can be.
-        let size = digits.iter().fold(0i32, |n, d| n.saturating_mul(10).saturating_add(i32::from(d - b'0')));
+        let size = digits.iter().fold(0u64, |n, d| n.saturating_mul(10).saturating_add(u64::from(d - b'0')));
+        let number = match (i32::try_from(size), u32::try_from(size)) {
+            (Ok(size), _) if is_negative => -size,
+            (Ok(size), _) => size,
+            // Some programs write a negative number without its sign, as in the number of a list.
+            (_, Ok(size)) if !is_negative => size.cast_signed(),
+            // Larger numbers are as large as can be.
+            _ if is_negative => -i32::MAX,
+            _ => i32::MAX,
+        };
         Word {
             name: str::from_utf8(name).unwrap_or(""),
-            number: (!digits.is_empty()).then_some(if is_negative { -size } else { size }),
+            number: (!digits.is_empty()).then_some(number),
             length: at + usize::from(data.get(at) == Some(&b' ')),
         }
     }
@@ -233,6 +241,14 @@ mod tests {
 
     fn parse(data: &[u8]) -> File<'_> {
         File::parse(data, &Limits::default()).unwrap()
+    }
+
+    #[test]
+    fn large_numbers() {
+        let number = |text: &str| Word::of(text.as_bytes()).number.unwrap();
+        assert_eq!(number(r"\listid2505818058"), 2_505_818_058_u32.cast_signed());
+        assert_eq!([number(r"\li4294967295"), number(r"\li-2147483648")], [-1, -i32::MAX]);
+        assert_eq!([number(r"\li4294967296"), number(r"\li-4294967295")], [i32::MAX, -i32::MAX]);
     }
 
     #[test]

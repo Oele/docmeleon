@@ -18,11 +18,11 @@ fn folder(name: &str) -> PathBuf {
 fn converts_and_never_over_a_file() {
     let folder = folder("converts");
     let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
-    std::fs::write(path("a.rtf"), br"{\rtf1 one\tab two{\*\bkmkstart x}\par three}").unwrap();
+    std::fs::write(path("a.rtf"), br"{\rtf1 one\tab two{\*\annotation x}\par three}").unwrap();
 
     let done = run(&["--text", &path("a.rtf")]);
     assert_eq!((done.status.code(), &done.stdout[..]), (Some(0), &b"one\ttwo\nthree\n"[..]));
-    assert!(String::from_utf8(done.stderr).unwrap().starts_with("bookmark: left out, 1 ×"));
+    assert!(String::from_utf8(done.stderr).unwrap().starts_with("comment: left out, 1 ×"));
 
     assert_eq!(run(&[&path("a.rtf"), &path("b.rtf")]).status.code(), Some(0));
     assert_eq!(run(&["--text", &path("b.rtf")]).stdout, b"one\ttwo\nthree\n");
@@ -53,6 +53,6 @@ fn says_what_is_wrong() {
     }
     assert_eq!(
         run(&["--formats"]).stdout,
-        b"docx  Word 2007 and later\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nws    WordStar\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+        b"doc   Word 97 to 2003\ndocx  Word 2007 and later\nwd5   Word for DOS\nmw    MacWrite 1 to 5\nodt   OpenDocument text\nrtf   Rich Text Format\nwp5   WordPerfect 5.0 and 5.1\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
     );
 }

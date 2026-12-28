@@ -1,5 +1,7 @@
 //! From an RTF file to a document.
 
+mod list;
+mod math;
 mod picture;
 mod properties;
 mod sheet;
@@ -11,13 +13,17 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::{charset, language};
 use docmeleon_text::{
-    Bands, Block, Break, CharProps, Document, FieldKind, InlineKind, Note, NoteId, NoteKind, ParaProps,
-    StyleId,
+    Bands, Block, Bookmark, Break, CharProps, Document, FieldKind, Formula, InlineKind, Note, NoteId,
+    NoteKind, NoteNumbers, NumberKind, NumbersAgain, Own, ParaProps, StyleId,
 };
 
-use crate::{File, Kind};
+use crate::kept::{self, EAST, Kept, PLAIN};
+use crate::{File, Kind, NAME, numbers};
+use list::Lists;
+pub(crate) use list::is_same_label;
+pub(crate) use picture::DESCRIPTION;
 use picture::PictureBuild;
-use properties::{Chars, Edge, Para, SectionProps};
+use properties::{Chars, Edge, Fonts, Para, SectionProps};
 use sheet::{Entry, Flat, Font};
 use story::{Frame, Story};
 
@@ -52,6 +58,16 @@ enum Dest {
     InfoText(InfoText),
     Generator,
     Picture,
+    /// The properties of a picture: the name of one, and what it is.
+    PictureProps,
+    PropName,
+    PropValue,
+    /// The name of a place in the text.
+    Bookmark,
+    /// The tables of lists, a level in them, and what that shows.
+    Lists,
+    Level,
+    LevelText,
     /// A field, of which the groups count.
     Field,
     Instruction,
@@ -61,6 +77,9 @@ enum Dest {
     Object,
     /// The properties of a row of a table in a table.
     RowProps,
+    /// A paragraph of formulas, of which the groups count.
+    Formulas,
+    Math,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,8 +104,22 @@ enum End {
     Field,
     Result,
     Note(NoteId),
-    Band { is_footer: bool, pages: Pages },
+    Band {
+        is_footer: bool,
+        pages: Pages,
+    },
     TextBox,
+    Math,
+    /// The name of a place that starts here, or ends.
+    Bookmark {
+        is_end: bool,
+    },
+    /// A level of a list.
+    Level,
+    /// The number or dot of an item of a list. If it is no label, but a part of the text, nothing happens. Its text can have
+    /// a fault in both.
+    Label,
+    ListNumber,
 }
 
 /// The pages a header or footer is for.
@@ -103,7 +136,10 @@ struct State {
     dest: Dest,
     end: End,
     chars: Chars,
+    fonts: Fonts,
     para: Para,
+    /// How much text it has put in the paragraph since its start or that of the last group in it.
+    typed: usize,
     /// How many characters after a `\u` stand for it in programs without Unicode.
     fallback: usize,
 }
@@ -134,13 +170,18 @@ struct Reader {
     page: u16,
     generator: String,
     default_font: Option<i32>,
+    /// The default font for letters of East Asia.
+    east_font: Option<i32>,
     default_language: Option<Arc<str>>,
     said_chars: CharProps,
     said_paras: ParaProps,
     fonts: BTreeMap<i32, Font>,
+    is_theme_font: bool,
     /// The font being defined, and its name so far.
     font: Option<i32>,
     name: String,
+    /// The name of a place in the text, so far.
+    bookmark: String,
     colors: Vec<Color>,
     color: [Option<u8>; 3],
     entries: Vec<Entry>,
@@ -150,7 +191,30 @@ struct Reader {
     document: Document,
     picture: Option<PictureBuild>,
     edge: Edge,
+    /// The last thing in the file was the start of a group.
+    is_opened: bool,
+    lists: Lists,
+    /// The formula that is read, and the parts of it that are open.
+    math: Vec<Formula>,
+    math_chars: Option<Chars>,
+    /// The paragraph of formulas has the text of one already.
+    has_formula: bool,
+    /// The line of that edge is a thick one.
+    is_thick: bool,
     widow_control: bool,
+    /// Options for the layout and the like, and whether a space follows a space, which one of them is about.
+    options: Kept,
+    /// The program parts words by itself.
+    has_hyphens: bool,
+    /// The document says what the numbers of its endnotes look like.
+    has_endnote_kind: bool,
+    /// The notes that have no number, and how much text the group has that each is in, before it.
+    typed_marks: Vec<(NoteId, usize)>,
+    /// A section numbers its footnotes in its own way.
+    has_own_numbers: bool,
+    /// How many footnotes with a number have ended.
+    footnotes: u32,
+    has_spaces: bool,
     first_page: Option<u32>,
     /// The pages of the document, and of the present section.
     pages: SectionProps,
@@ -166,7 +230,9 @@ impl Reader {
             dest: Dest::Text,
             end: End::Nothing,
             chars: Chars::default(),
+            fonts: Fonts::default(),
             para: Para::default(),
+            typed: 0,
             fallback: 1,
         };
         Reader {
@@ -183,12 +249,15 @@ impl Reader {
             page: charset::WINDOWS_WEST,
             generator: String::new(),
             default_font: None,
+            east_font: None,
             default_language: None,
             said_chars: CharProps::default(),
             said_paras: ParaProps::default(),
             fonts: BTreeMap::new(),
+            is_theme_font: false,
             font: None,
             name: String::new(),
+            bookmark: String::new(),
             colors: Vec::new(),
             color: [None; 3],
             entries: Vec::new(),
@@ -197,7 +266,20 @@ impl Reader {
             document: Document::default(),
             picture: None,
             edge: Edge::None,
+            is_opened: false,
+            lists: Lists::default(),
+            math: Vec::new(),
+            math_chars: None,
+            has_formula: false,
+            is_thick: false,
             widow_control: false,
+            options: Kept::default(),
+            has_hyphens: false,
+            has_endnote_kind: false,
+            typed_marks: Vec::new(),
+            has_own_numbers: false,
+            footnotes: 0,
+            has_spaces: false,
             first_page: None,
             pages: SectionProps::default(),
             section: SectionProps::default(),
@@ -251,9 +333,10 @@ impl Reader {
     fn open(&mut self) -> Result<(), Error> {
         self.skip = 0;
         self.budget.depth(self.stack.len() + 1)?;
-        self.budget.work(self.state.para.tabs.len())?;
         self.stack.push(self.state.clone());
         self.state.end = End::Nothing;
+        self.state.typed = 0;
+        self.is_opened = true;
         match self.state.dest {
             Dest::Fonts => self.state.end = End::Font,
             Dest::Styles => {
@@ -270,7 +353,7 @@ impl Reader {
     fn close(&mut self) -> Result<(), Error> {
         self.skip = 0;
         match self.state.end {
-            End::Nothing => {}
+            End::Nothing | End::ListNumber => {}
             End::Font => self.end_font(),
             End::Style => self.end_style(),
             End::DefaultChars => self.said_chars = self.state.chars.props.clone(),
@@ -287,25 +370,43 @@ impl Reader {
                 if !self.story().has_just_ended_table() {
                     self.end_paragraph(None)?;
                 }
-                let blocks = self.end_story()?;
-                self.document.notes[id.0 as usize].blocks = blocks;
+                let mut blocks = self.end_story()?;
+                self.settle_mark(id, &mut blocks);
+                let note = &mut self.document.notes[id.0 as usize];
+                note.blocks = blocks;
+                // Programs do not count one with a mark of its own.
+                self.footnotes += u32::from(note.kind == NoteKind::Footnote && note.mark.is_none());
             }
             End::Band { is_footer, pages } => {
                 let blocks = self.end_story()?;
                 let bands = if is_footer { &mut self.footers } else { &mut self.headers };
-                *match pages {
+                let band = match pages {
                     Pages::Other => &mut bands.other,
                     Pages::First => &mut bands.first,
                     Pages::Even => &mut bands.even,
-                } = Some(blocks);
+                };
+                // Some files have two of a kind. LibreOffice shows the first; here it is the first that has text.
+                let has_text = |blocks: &Vec<Block>| !blocks.iter().all(story::is_blank);
+                if !band.as_ref().is_some_and(has_text) {
+                    *band = Some(blocks);
+                } else if has_text(&blocks) {
+                    self.lose(What::Section, How::Dropped);
+                }
             }
             End::TextBox => {
                 let blocks = self.end_story()?;
                 self.story().after.extend(blocks);
             }
+            End::Math => self.end_math()?,
+            End::Level => self.end_level()?,
+            End::Label => {
+                self.settle_reference()?;
+                self.story().end_label();
+            }
+            End::Bookmark { is_end } => self.end_bookmark(is_end)?,
         }
         match self.stack.pop() {
-            Some(state) if !self.stack.is_empty() => self.state = state,
+            Some(state) if !self.stack.is_empty() => self.state = State { typed: 0, ..state },
             // Whatever follows is no part of the document.
             _ => self.is_done = true,
         }
@@ -330,6 +431,7 @@ impl Reader {
         if self.story().is_empty() {
             self.end_paragraph(Some(0))?;
         }
+        self.story().settle_bookmarks();
         Ok(self.stories.pop().map(|story| story.blocks).unwrap_or_default())
     }
 
@@ -339,7 +441,11 @@ impl Reader {
         self.starred = false;
         let skipped = self.skip.min(text.len());
         self.skip -= skipped;
-        let text = &text[skipped..];
+        let mut text = &text[skipped..];
+        // Some program has written `\tab` here as a tab and the letters `ab`.
+        if matches!(self.state.end, End::Label | End::ListNumber) && text.ends_with(b"\tab") {
+            text = &text[..text.len() - 2];
+        }
         if text.is_empty() || self.stack.is_empty() {
             return Ok(());
         }
@@ -374,22 +480,27 @@ impl Reader {
         let bytes = std::mem::take(&mut self.bytes);
         let number = match self.state.dest {
             Dest::Fonts => self.font,
-            Dest::Text => self.state.chars.font.or(self.default_font),
+            Dest::Text | Dest::Math => self.state.chars.font.or(self.default_font),
             // Names are in the document's own set, whatever font is spoken of.
             _ => None,
         };
         let font = number.and_then(|n| self.fonts.get(&n));
+        // Only a font of signs knows what these codes show.
+        let sign = |&b: &u8| match b {
+            0x21.. => char::from_u32(0xf000 + u32::from(b)).unwrap_or(charset::UNKNOWN),
+            b => char::from(b),
+        };
+        let signs = || bytes.iter().map(sign).collect::<String>();
         if self.state.dest == Dest::Text && font.is_some_and(|font| font.has_signs) {
-            // Only the font knows what these codes show.
-            let sign = |&b: &u8| match b {
-                0x21.. => char::from_u32(0xf000 + u32::from(b)).unwrap_or(charset::UNKNOWN),
-                b => char::from(b),
-            };
-            let text: String = bytes.iter().map(sign).collect();
-            return self.put(&text);
+            return self.put(&signs());
         }
         let page = font.and_then(|font| font.page).unwrap_or(self.page);
         let text = charset::decode(page, &bytes);
+        if self.state.dest == Dest::LevelText {
+            // The font of a level comes after its text.
+            self.lists.put_text(&text, &signs());
+            return Ok(());
+        }
         for _ in 0..text.matches(charset::UNKNOWN).count() {
             self.lose(What::Character, How::Replaced);
         }
@@ -404,6 +515,7 @@ impl Reader {
         }
         match self.state.dest {
             Dest::Text => return self.put_text(text),
+            Dest::Math => return self.put_math(text),
             Dest::Fonts => {
                 for c in text.chars() {
                     if c == ';' { self.end_font() } else { self.name.push(c) }
@@ -427,9 +539,19 @@ impl Reader {
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
             Dest::Generator => self.generator.push_str(text),
+            Dest::LevelText => self.lists.put_text(text, text),
+            Dest::Bookmark => self.bookmark.extend(text.chars().filter(|c| !c.is_control())),
+            Dest::PropName | Dest::PropValue => {
+                let is_name = self.state.dest == Dest::PropName;
+                self.picture.iter_mut().for_each(|picture| picture.prop(is_name, text));
+            }
             Dest::Instruction => {
-                if let Some(frame) = self.story().frames.last_mut() {
+                let story = self.stories.last_mut().expect("the main text stays");
+                if let Some(frame) = story.frames.last_mut() {
                     frame.instruction.push_str(text);
+                    if frame.looks.is_none() && !text.trim().is_empty() {
+                        frame.looks = Some(self.state.chars.clone());
+                    }
                 }
             }
             _ => {}
@@ -466,10 +588,12 @@ impl Reader {
                 }
             }
             if !part.is_empty() {
+                self.has_spaces |= part.contains("  ");
                 self.settle_reference()?;
-                let State { chars, .. } = &self.state;
+                let chars = self.chars_of(part);
                 let story = self.stories.last_mut().expect("the main text stays");
-                self.budget.memory(story.put_text(part, chars))?;
+                self.budget.memory(story.put_text(part, &chars))?;
+                self.state.typed += part.len();
             }
         }
         Ok(())
@@ -477,7 +601,8 @@ impl Reader {
 
     fn put_inline(&mut self, kind: InlineKind) -> Result<(), Error> {
         self.settle_reference()?;
-        let chars = self.state.chars.clone();
+        self.state.typed = 0;
+        let chars = self.chars_of("");
         self.budget.memory(self.stories.last_mut().expect("the main text stays").put(kind, chars))
     }
 
@@ -537,11 +662,18 @@ impl Reader {
     // Control words.
 
     fn word(&mut self, name: &str, n: Option<i32>, starred: bool) -> Result<(), Error> {
+        let is_first = std::mem::take(&mut self.is_opened);
+        if self.state.dest == Dest::Math && self.math_word(name, is_first)? {
+            return Ok(());
+        }
         if self.destination(name, starred)? {
             return Ok(());
         }
         let dest = self.state.dest;
-        let has_text = matches!(dest, Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction);
+        let has_text = matches!(
+            dest,
+            Dest::Text | Dest::Style | Dest::Defaults | Dest::Instruction | Dest::Math | Dest::Level
+        );
         match dest {
             Dest::Fonts => self.font_word(name, n),
             Dest::Colors => self.color_word(name, n),
@@ -549,6 +681,7 @@ impl Reader {
                 self.picture.iter_mut().for_each(|picture| picture.word(name, n));
             }
             Dest::Style if self.style_word(name, n, starred) => return Ok(()),
+            Dest::Lists | Dest::Level => self.list_word(name, n, dest == Dest::Level),
             _ => {}
         }
         if matches!(dest, Dest::Text | Dest::RowProps) && self.table_word(name, n)? {
@@ -593,6 +726,22 @@ impl Reader {
     fn destination(&mut self, name: &str, starred: bool) -> Result<bool, Error> {
         let dest = self.state.dest;
         let is_text = matches!(dest, Dest::Text);
+        // In a damaged file a group may begin as one thing and go on as another. It ends as what it began as.
+        if matches!(self.state.end, End::Note(_) | End::Band { .. } | End::TextBox | End::Result) {
+            let is_band = matches!(
+                name.strip_prefix("header").or_else(|| name.strip_prefix("footer")),
+                Some("" | "l" | "r" | "f")
+            );
+            if is_band || matches!(name, "footnote" | "shptxt" | "dptxbxtext" | "moMath") {
+                self.lose(What::Damage, How::Approximated);
+                return Ok(true);
+            }
+            if matches!(name, "field" | "fldrslt" | "pict" | "fonttbl" | "defchp" | "defpap" | "generator") {
+                self.lose(What::Damage, How::Dropped);
+                self.state.dest = Dest::Skip;
+                return Ok(true);
+            }
+        }
         let (to, end) = match name {
             "fonttbl" => (Dest::Fonts, End::Font),
             "colortbl" => (Dest::Colors, End::Nothing),
@@ -660,36 +809,78 @@ impl Reader {
                 self.start_story(End::Band { is_footer: name.starts_with('f'), pages })?;
                 return Ok(true);
             }
-            "nesttableprops" => (Dest::RowProps, End::Nothing),
-            "listtext" | "pntext" if is_text => {
-                self.lose(What::List, How::Replaced);
+            // A formula, and pictures of it for programs that know no formulas.
+            "mmath" if is_text => return Ok(true),
+            "mmathPict" if is_text => (Dest::Skip, End::Nothing),
+            "moMathPara" if is_text => {
+                self.has_formula = false;
+                (Dest::Formulas, End::Nothing)
+            }
+            "moMath" if is_text || dest == Dest::Formulas => {
+                self.start_formula(dest == Dest::Formulas)?;
                 return Ok(true);
             }
-            "bkmkstart" => {
-                self.lose(What::Bookmark, How::Dropped);
-                (Dest::Skip, End::Nothing)
+            "nesttableprops" => (Dest::RowProps, End::Nothing),
+            "listtext" | "pntext" if is_text => {
+                if self.state.end == End::Nothing {
+                    // Behind other text it is a part of that.
+                    let is_label = self.story().start_label();
+                    self.state.end = if is_label { End::Label } else { End::ListNumber };
+                }
+                if self.state.end != End::Label {
+                    self.lose(What::List, How::Replaced);
+                }
+                return Ok(true);
+            }
+            "listtable" | "listoverridetable" if is_text => {
+                self.lists.start_table(name == "listoverridetable");
+                (Dest::Lists, End::Nothing)
+            }
+            "leveltext" if dest == Dest::Level => (Dest::LevelText, End::Nothing),
+            _ if dest == Dest::Lists && self.lists.start(name) => {
+                if name != "listlevel" {
+                    return Ok(true);
+                }
+                (self.state.chars, self.state.para) = (Chars::default(), Para::default());
+                self.state.fonts = Fonts::default();
+                (Dest::Level, End::Level)
+            }
+            // It may be in the instruction of a field.
+            "bkmkstart" | "bkmkend" if matches!(dest, Dest::Text | Dest::Field | Dest::Instruction) => {
+                self.bookmark.clear();
+                (Dest::Bookmark, End::Bookmark { is_end: name == "bkmkend" })
+            }
+            "picprop" if dest == Dest::Picture => (Dest::PictureProps, End::Nothing),
+            "sp" if dest == Dest::PictureProps => return Ok(true),
+            "sn" | "sv" if dest == Dest::PictureProps => {
+                self.picture.iter_mut().for_each(|picture| picture.start_prop(name == "sn"));
+                (if name == "sn" { Dest::PropName } else { Dest::PropValue }, End::Nothing)
             }
             "annotation" => {
                 self.lose(What::Comment, How::Dropped);
                 (Dest::Skip, End::Nothing)
             }
             // What says the same as something else that is read, or says nothing of the document.
-            "nonshppict" | "nonesttables" | "shprslt" | "bkmkend" | "atnid" | "atnauthor" | "atnref"
-            | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
+            "nonshppict" | "nonesttables" | "shprslt" | "bkmkstart" | "bkmkend" | "atnid" | "atnauthor"
+            | "atnref" | "atndate" | "atntime" | "atnicn" | "atrfstart" | "atrfend" | "falt" | "fontemb"
             | "fontfile" | "fname" | "panose" | "pn" | "pnseclvl" | "listtable" | "listoverridetable"
-            | "rsidtbl" | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping"
-            | "datastore" | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background"
-            | "ftnsep" | "ftnsepc" | "ftncn" | "aftnsep" | "aftnsepc" | "aftncn" | "datafield"
-            | "blipuid" | "picprop" | "keycode" | "userprops" | "operator" | "category" | "manager"
-            | "company" | "hlinkbase" | "creatim" | "revtim" | "printim" | "buptim" | "txe" | "rxe"
-            | "objdata" | "objclass" | "objname" | "objalias" | "objsect" | "oleclsid" => {
-                (Dest::Skip, End::Nothing)
-            }
+            | "listname" | "liststylename" | "listpicture" | "leveltext" | "levelnumbers" | "rsidtbl"
+            | "revtbl" | "filetbl" | "latentstyles" | "themedata" | "colorschememapping" | "datastore"
+            | "xmlnstbl" | "mmathPr" | "wgrffmtfilter" | "pgdsctbl" | "background" | "ftnsep" | "ftnsepc"
+            | "ftncn" | "aftnsep" | "aftnsepc" | "aftncn" | "datafield" | "blipuid" | "picprop"
+            | "keycode" | "userprops" | "operator" | "category" | "manager" | "company" | "hlinkbase"
+            | "creatim" | "revtim" | "printim" | "buptim" | "txe" | "rxe" | "objdata" | "objclass"
+            | "objname" | "objalias" | "objsect" | "oleclsid" => (Dest::Skip, End::Nothing),
             "xe" | "tc" | "tcn" => {
                 self.lose(What::Field, How::Dropped);
                 (Dest::Skip, End::Nothing)
             }
-            "cs" | "ts" | "ds" if starred && dest == Dest::Style => return Ok(false),
+            // The star is for what a program may not know, and Word 6 to 97 puts it before these in the text as well.
+            "cs" | "ts" | "ds"
+                if starred && (is_text || matches!(dest, Dest::Style | Dest::Instruction | Dest::Math)) =>
+            {
+                return Ok(false);
+            }
             _ if starred => {
                 self.lose(What::Unknown, How::Dropped);
                 (Dest::Skip, End::Nothing)
@@ -758,17 +949,72 @@ impl Reader {
 
     fn start_note(&mut self) -> Result<(), Error> {
         let reference = self.story().reference.take();
-        if reference.is_none() {
-            // Its mark is not a number, and stands in the text as what it is.
-            self.lose(What::Note, How::Approximated);
-        }
-        self.budget.memory(size_of::<Note>())?;
+        self.budget.memory(size_of::<Note>() + size_of::<Own>() + size_of::<NoteId>())?;
         let id = NoteId(self.document.notes.len() as u32);
+        if reference.is_none() {
+            let typed = self.stack.last().map_or(0, |around| around.typed);
+            self.typed_marks.push((id, typed));
+        }
         self.document.notes.push(Note::default());
         let chars = reference.unwrap_or_else(|| self.state.chars.clone());
         let story = self.stories.last_mut().expect("the main text stays");
         self.budget.memory(story.put(InlineKind::Note(id), chars))?;
         self.start_story(End::Note(id))
+    }
+
+    /// The mark of a note without a `\chftn` is the text before it. If that is the number that the note has anyway, and it
+    /// stands in the note as well, both are taken for that number.
+    fn settle_mark(&mut self, id: NoteId, blocks: &mut [Block]) {
+        // Notes in it have been settled.
+        let Some((_, typed)) = self.typed_marks.pop_if(|(typed, _)| *typed == id) else { return };
+        let is_footnote = self.document.notes[id.0 as usize].kind == NoteKind::Footnote;
+        let numbers = &self.document.footnotes;
+        if is_footnote
+            && !self.has_own_numbers
+            && numbers.again == NumbersAgain::Never
+            && !self.options.has_kind_of("ftnn")
+        {
+            let number = numbers.kind.show(numbers.start.saturating_add(self.footnotes), None);
+            if !number.is_empty() && self.story().take_number(&number, blocks) {
+                return;
+            }
+        }
+        let mark = self.story().take_mark(typed, blocks);
+        self.document.notes[id.0 as usize].mark = Some(mark.into());
+    }
+
+    fn end_bookmark(&mut self, is_end: bool) -> Result<(), Error> {
+        let name: Arc<str> = std::mem::take(&mut self.bookmark).into();
+        if name.is_empty() {
+            return Ok(());
+        }
+        let bookmark = if is_end { Bookmark::End(name) } else { Bookmark::Start(name) };
+        self.settle_reference()?;
+        let story = self.stories.last_mut().expect("the main text stays");
+        self.budget.memory(story.put(InlineKind::Bookmark(bookmark), Chars::default()))
+    }
+
+    /// A word about how all notes are numbered. Whether it was one.
+    fn note_word(&mut self, name: &str, n: Option<i32>) -> bool {
+        let (name, is_endnote) = match name.strip_prefix('a') {
+            Some(name) => (name, true),
+            None => (name, false),
+        };
+        let Some(word) = name.strip_prefix("ftn") else { return false };
+        let numbers = if is_endnote { &mut self.document.endnotes } else { &mut self.document.footnotes };
+        match word {
+            "start" => numbers.start = n.and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
+            "rstcont" => numbers.again = NumbersAgain::Never,
+            "restart" => numbers.again = NumbersAgain::Section,
+            "rstpg" if !is_endnote => numbers.again = NumbersAgain::Page,
+            _ => {
+                let Some(kind) = word.strip_prefix('n').and_then(numbers::of_notes) else { return false };
+                numbers.kind = kind;
+                self.has_endnote_kind |= is_endnote;
+                self.options.keep(&kept::DOCUMENT, if is_endnote { "aftnnar" } else { "ftnnar" }, None);
+            }
+        }
+        true
     }
 
     /// Words that say something of the document as a whole.
@@ -786,6 +1032,7 @@ impl Reader {
                 None => self.lose(What::Character, How::Approximated),
             },
             "deff" => self.default_font = Some(number),
+            "stshfdbch" => self.east_font = Some(number),
             "deflang" => {
                 self.default_language = u16::try_from(number).ok().and_then(language::name).map(Arc::from);
             }
@@ -793,6 +1040,26 @@ impl Reader {
             "facingp" => self.document.even_pages_differ = n != Some(0),
             "margmirror" => self.document.mirrored_margins = n != Some(0),
             "widowctrl" => self.widow_control = n != Some(0),
+            // By the specification this is the same.
+            "nofeaturethrottle" if number == 1 => {
+                self.options.keep(&kept::DOCUMENT, "nouicompat", None);
+            }
+            // What a style or a paragraph says rests on it.
+            "hyphauto" if self.flat.is_none() => self.has_hyphens = n != Some(0),
+            "hyphauto" => {}
+            _ if self.note_word(name, n) => {}
+            // They say something by 0 as well.
+            _ if n != Some(0) || matches!(name, "hyphcaps" | "hyphhotz") => {
+                self.options.keep(&kept::DOCUMENT, name, n);
+                // What is kept is instead of what the model has.
+                if self.options.has_kind_of("ftnn") {
+                    self.document.footnotes.kind = NumberKind::Decimal;
+                }
+                if self.options.has_kind_of("aftnn") {
+                    self.document.endnotes.kind = NumberKind::Decimal;
+                    self.has_endnote_kind = true;
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -817,10 +1084,23 @@ impl Reader {
         }
         // What comes after the last `\sect` is a section, if there is anything.
         if !self.story().is_empty() {
+            self.story().settle_bookmarks();
             self.push_section()?;
         }
-        let (pages, first_page) = (self.pages, self.first_page);
-        let raw = std::mem::take(&mut self.sections);
+        let (pages, first_page) = (std::mem::take(&mut self.pages), self.first_page);
+        let mut raw = std::mem::take(&mut self.sections);
+        if let Some(last) = raw.last_mut() {
+            self.story().settle_bookmarks_in(&mut last.blocks);
+        }
+        let has_notes = self.has_notes();
+        // Then programs use small Roman numbers.
+        if has_notes[1] && !self.has_endnote_kind {
+            self.document.endnotes.kind = NumberKind::LowerRoman;
+        }
+        let says = self.says_of_notes();
+        for section in &mut raw {
+            section.props.kept.retain_notes(says, has_notes);
+        }
         let sections = raw.into_iter().enumerate().map(|(i, raw)| {
             let mut section = raw.props.section(&pages);
             (section.headers, section.footers, section.blocks) = (raw.headers, raw.footers, raw.blocks);
@@ -830,7 +1110,60 @@ impl Reader {
             section
         });
         self.document.sections = sections.collect();
+        self.settle_numbers()?;
+        self.keep_options();
         Ok((self.document, self.losses))
+    }
+
+    /// Whether there are footnotes, and endnotes.
+    fn has_notes(&self) -> [bool; 2] {
+        let has = |kind| self.document.notes.iter().any(|note| note.kind == kind);
+        [has(NoteKind::Footnote), has(NoteKind::Endnote)]
+    }
+
+    /// Whether the document says anything of its footnotes, and of its endnotes.
+    fn says_of_notes(&self) -> [bool; 2] {
+        let has = |start: &str, but: &[&str]| {
+            self.options.iter().any(|(word, _)| word.starts_with(start) && !but.contains(&word))
+        };
+        let plain = NoteNumbers::default();
+        [
+            self.document.footnotes != plain || has("ftn", &["ftnlytwnine"]) || has("end", &[]),
+            self.document.endnotes != plain || self.has_endnote_kind || has("aftn", &[]),
+        ]
+    }
+
+    /// Keeps what the file says of the document that has no other place, unless it goes without saying.
+    fn keep_options(&mut self) {
+        let mut options = std::mem::take(&mut self.options);
+        let [footnotes, endnotes] = self.has_notes();
+        options.retain(|word| match word {
+            "hyphcaps" | "hyphconsec" | "hyphhotz" => self.has_hyphens,
+            "ftnlytwnine" => true,
+            "aendnotes" => endnotes,
+            "enddoc" | "endnotes" => footnotes,
+            _ if word.starts_with("aftn") => endnotes,
+            _ if word.starts_with("ftn") => footnotes,
+            _ => true,
+        });
+        if options.has(PLAIN) || !self.has_spaces {
+            let styles = self.document.styles.iter_mut();
+            styles.for_each(|style| style.own.retain(|own| own.key != kept::NAMED));
+        }
+        if !options.has(PLAIN) {
+            // One of the theme does not count for that in LibreOffice.
+            let east = self.east_font.and_then(|n| self.fonts.get(&n)).filter(|font| !font.is_of_theme);
+            if let Some(font) = east.filter(|font| self.has_spaces && !font.name.is_empty()) {
+                self.document.own.push(Own { format: NAME, key: EAST, data: font.name.as_bytes().into() });
+            }
+            if options.is_empty() && !self.has_spaces {
+                // Then it does not show.
+                return;
+            }
+        } else if options.iter().count() == 1 {
+            return;
+        }
+        self.document.own.push(options.own(&kept::DOCUMENT));
     }
 
     fn end_section(&mut self) -> Result<(), Error> {
@@ -845,10 +1178,13 @@ impl Reader {
     }
 
     fn push_section(&mut self) -> Result<(), Error> {
-        self.budget.memory(size_of::<docmeleon_text::Section>())?;
+        self.budget.memory(size_of::<docmeleon_text::Section>() + self.section.size())?;
+        if self.section.has_lost_widths() {
+            self.lose(What::Section, How::Approximated);
+        }
         let blocks = std::mem::take(&mut self.story().blocks);
         let (headers, footers) = (std::mem::take(&mut self.headers), std::mem::take(&mut self.footers));
-        self.sections.push(RawSection { props: self.section, headers, footers, blocks });
+        self.sections.push(RawSection { props: self.section.clone(), headers, footers, blocks });
         self.section.restart = None;
         Ok(())
     }
