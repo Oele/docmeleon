@@ -109,7 +109,8 @@ fn seeds(count: u64, test: impl Fn(u64) + Sync) {
 #[test]
 fn random_documents_come_back() {
     seeds(1000, |seed| {
-        let was = tame(&document(&mut Random::new(seed), HAS));
+        let mut was = tame(&document(&mut Random::new(seed), HAS));
+        was.shared_room = seed.is_multiple_of(3);
         let (bytes, lost) = save(&was, &Limits::default()).unwrap();
         assert!(lost.is_empty(), "seed {seed} written: {lost:?}");
         let (now, lost) = open(&bytes, &Limits::default()).unwrap();

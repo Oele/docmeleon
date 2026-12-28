@@ -1062,3 +1062,21 @@ fn first_pages_of_another_kind() {
     let (what, document) = read(100, "");
     assert_eq!((what, document.sections.len()), (vec![(What::Section, How::Approximated)], 1));
 }
+
+/// Between two paragraphs there is all the room that both ask for, unless the settings say otherwise.
+#[test]
+fn room_that_paragraphs_share() {
+    let is_shared = |said: &str| {
+        let settings = format!(
+            "<office:settings><config:config-item-set config:name=\"ooo:configuration-settings\">{said}</config:config-item-set></office:settings>"
+        );
+        read(&settings, "<text:p>a</text:p>").shared_room
+    };
+    let said = |value: &str| {
+        is_shared(&format!(
+            "<config:config-item config:name=\"AddParaTableSpacing\" config:type=\"boolean\">{value}</config:config-item>"
+        ))
+    };
+    assert_eq!([is_shared(""), said("true"), said("false")], [false, false, true]);
+    assert!(!read("", "<text:p>a</text:p>").shared_room);
+}

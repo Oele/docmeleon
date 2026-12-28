@@ -65,6 +65,8 @@ One type, `Length`: a whole number (`i64`) of 1/914,400 inch, the EMU of Office'
 - There are no floating-point numbers in the model.
 - A length is rounded once, by the writer, to the step of its format, always by the same function: to the nearest, halves away from zero. A reader
   rounds only for a unit that does not fit, with that function too. Layers in between never round.
+- Between two paragraphs there is the room below the one and the room above the other. Word of today, and OpenDocument if a setting says so, takes only the
+  larger of the two: `Document::shared_room`. A writer whose format cannot say that tells it where two paragraphs both ask for room.
 - Indents and tab stops are counted from the edge of the text, not of the paper. A format that counts from the paper is converted with the page's margins.
 - Line spacing is a multiple of a line, at least a length, or exactly a length. A multiple stays one: turning it into points takes a font's measures.
 

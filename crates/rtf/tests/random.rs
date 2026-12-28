@@ -13,6 +13,7 @@ const HAS: Has = Has { nested_tables: true, notes: true, today: true };
 /// A random document with only what RTF has.
 fn random(seed: u64) -> Document {
     let mut document = document(&mut Random::new(seed), HAS);
+    document.shared_room = seed.is_multiple_of(3);
     // It has no words for some kinds of numbers there.
     use NumberKind::*;
     let has_word = |kind: &NumberKind, signs| {

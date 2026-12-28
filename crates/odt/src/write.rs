@@ -26,7 +26,7 @@ use story::Flow;
 use tags::Tags;
 
 /// What OpenDocument has of what many formats have not.
-const HAS: [Feature; 9] = [
+const HAS: [Feature; 10] = [
     Feature::Lists,
     Feature::Borders,
     Feature::Hyphenation,
@@ -36,6 +36,7 @@ const HAS: [Feature; 9] = [
     Feature::NoteNumbers,
     Feature::NoteMarks,
     Feature::Descriptions,
+    Feature::SharedRoom,
 ];
 
 /// Makes a file of a document, and tells what of the document is not in it.

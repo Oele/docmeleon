@@ -409,3 +409,11 @@ fn the_usual_tab_stops() {
     assert_eq!(read(b"{\\rtf1 a\\par}").default_tab, Some(Length::twips(720)));
     assert_eq!(read(b"{\\rtf1\\deftab300 a\\par}").default_tab, Some(Length::twips(300)));
 }
+
+/// Between two paragraphs there is all the room that both ask for, or only the larger.
+#[test]
+fn room_that_paragraphs_share() {
+    assert!(!read(b"{\\rtf1 a\\par}").shared_room);
+    let document = read(b"{\\rtf1\\htmautsp a\\par}");
+    assert!(document.shared_room && document.own.is_empty());
+}

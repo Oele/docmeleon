@@ -40,7 +40,7 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 | Key | On | What |
 |---|---|---|
-| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
+| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\nocolbal`, `\wraptrsp`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
 | `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |

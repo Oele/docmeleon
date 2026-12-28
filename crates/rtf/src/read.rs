@@ -1040,6 +1040,7 @@ impl Reader {
             "deftab" => self.document.default_tab = Some(Length::twips(number.into())),
             "facingp" => self.document.even_pages_differ = n != Some(0),
             "margmirror" => self.document.mirrored_margins = n != Some(0),
+            "htmautsp" => self.document.shared_room = n != Some(0),
             "widowctrl" => self.widow_control = n != Some(0),
             // By the specification this is the same.
             "nofeaturethrottle" if number == 1 => {

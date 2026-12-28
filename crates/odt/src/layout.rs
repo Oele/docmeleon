@@ -28,15 +28,18 @@ const FOLLOW: &str = "NoNumberingShowFollowBy";
 /// so in files with settings that do not say this.
 pub(crate) const NO_FIRST_LINE: &str = "IgnoreFirstLineIndentInNumbering";
 
-/// The others, for documents that come from elsewhere, as LibreOffice has them itself for documents of other word processors. There is no more
-/// room between two paragraphs than they both ask for, a tab stop beyond the margin counts, and so on. Without a word of them it takes a file
+/// Whether there is all the room between two paragraphs that they ask for, and not only the larger of the two. It is so where a file does not
+/// say it.
+const BOTH_ROOMS: &str = "AddParaTableSpacing";
+
+/// The others, for documents that come from elsewhere, as LibreOffice has them itself for documents of other word processors. A tab stop
+/// beyond the margin counts, and so on. Without a word of them it takes a file
 /// for one of OpenOffice 1, and lays it out as that did. Other programs do not look at these.
-const USUAL: [(&str, bool); 45] = [
+const USUAL: [(&str, bool); 44] = [
     ("AddExternalLeading", true),
     ("AddFrameOffsets", true),
     ("AddParaLineSpacingToTableCells", true),
     ("AddParaSpacingToTableCells", true),
-    ("AddParaTableSpacing", true),
     ("AddParaTableSpacingAtStart", true),
     ("AddVerticalFrameOffsets", true),
     ("AdjustTableLineHeightsToGridHeight", false),
@@ -110,6 +113,8 @@ const UNSAID: [(&str, &str); 22] = [
 pub(crate) struct Layout {
     pub(crate) has_kerning: bool,
     pub(crate) has_tabs_from_indent: bool,
+    /// What a document has as [`Document::shared_room`].
+    pub(crate) has_shared_room: bool,
     /// Whether the file has settings, even if none is of those below.
     pub(crate) is_said: bool,
     /// The settings by their names, in the order of these.
@@ -136,6 +141,10 @@ impl Layout {
         }
         let value = xml.text();
         let value = value.trim();
+        if name == BOTH_ROOMS {
+            self.has_shared_room = value == "false";
+            return;
+        }
         let is_word = value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && value.len() < 100;
         if (kind == "boolean" && matches!(value, "true" | "false")) || (name == PRINTER && is_word) {
             self.said.push((name.to_owned(), value.to_owned()));
@@ -149,6 +158,7 @@ impl Layout {
                 UNSAID.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
         }
         self.is_said = false;
+        document.shared_room = std::mem::take(&mut self.has_shared_room);
         self.said.sort();
         self.said.dedup_by(|one, other| one.0 == other.0);
         if self == Layout::usual() {
@@ -169,10 +179,11 @@ impl Layout {
     /// What a document says of it, or what is usual.
     pub(crate) fn of(document: &Document) -> Layout {
         let own = document.own.iter().find(|own| own.format == NAME && own.key == KEY);
+        let has_shared_room = document.shared_room;
         let Some(text) = own.and_then(|own| std::str::from_utf8(&own.data).ok()) else {
-            return Layout::usual();
+            return Layout { has_shared_room, ..Layout::usual() };
         };
-        let mut layout = Layout::default();
+        let mut layout = Layout { has_shared_room, ..Layout::default() };
         for (name, value) in text.lines().filter_map(|line| line.split_once('=')) {
             match name {
                 KERNING => layout.has_kerning = value == "true",
@@ -186,7 +197,9 @@ impl Layout {
     /// All settings to be written: their names, kinds and values.
     pub(crate) fn settings(&self) -> impl Iterator<Item = (&str, &str, &str)> {
         let from_indent = if self.has_tabs_from_indent { "true" } else { "false" };
-        let ours = [(FROM_INDENT, from_indent), (FOLLOW, "true"), (NO_FIRST_LINE, "false")];
+        let both = if self.has_shared_room { "false" } else { "true" };
+        let ours =
+            [(FROM_INDENT, from_indent), (FOLLOW, "true"), (NO_FIRST_LINE, "false"), (BOTH_ROOMS, both)];
         let ours = ours.into_iter().map(|(name, value)| (name, "boolean", value));
         let said = self.said.iter().map(|(name, value)| {
             (name.as_str(), if name == PRINTER { "string" } else { "boolean" }, value.as_str())

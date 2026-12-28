@@ -69,7 +69,6 @@ pub(crate) const DOCUMENT: List = List {
         "expshrtn",
         "felnbrelev",
         "ftnlytwnine",
-        "htmautsp",
         "hwelev",
         "indrlsweleven",
         "krnprsnet",

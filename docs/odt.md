@@ -82,6 +82,7 @@ This is of LibreOffice 26.2, the only one that was tried.
 - **A page that says no margins** has 2 cm in LibreOffice, and so here. So far tab stops are apart if a file does not say it, too; in an `.fodt` LibreOffice has 1.25 cm for that.
 - **A table that does not say where it stands,** or says no width, takes all of the width that is there, whatever else it says. The width of a table goes before those of its columns.
 - **Lists that say where their labels stand as before 2009** count that from the margin of the paragraph. In the newer way the paragraph's own margin goes before the list's.
+- **Room between two paragraphs** is what both ask for, unless the setting `AddParaTableSpacing` is false: then it is the larger of the two, which the model can say (`shared_room`).
 - **Whether the first line of an item begins where its paragraph says** is up to a setting, `IgnoreFirstLineIndentInNumbering`. A file with settings but not this one has it, and a file without settings has not. The writer says that it does.
 - **An automatic first line** (`style:auto-text-indent`) is twice the size of the letters.
 - **How high a header is** goes by its text where the file gives it less room. That is a guess here, by the sizes of its letters, and told if there is room between the header and the text.

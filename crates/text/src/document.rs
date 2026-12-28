@@ -36,6 +36,8 @@ pub struct Document {
     pub even_pages_differ: bool,
     /// On even pages the left and the right margin change places.
     pub mirrored_margins: bool,
+    /// Between two paragraphs stands the larger of the room below the one and the room above the other. Without this there is both.
+    pub shared_room: bool,
     /// What belongs to one format.
     pub own: Vec<Own>,
 }

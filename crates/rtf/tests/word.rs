@@ -79,7 +79,8 @@ fn options_for_the_layout() {
     assert!(read(r"{\rtf1 a b}").own.is_empty());
     // Without the word two spaces are wider, so it is not added.
     has(r"{\rtf1 a  b}", &[], &[r"\dntblnsbdb"]);
-    has(r"{\rtf1\htmautsp\noxlattoyen0 a}", &[r"\htmautsp"], &[r"\dntblnsbdb", "noxlattoyen"]);
+    has(r"{\rtf1\htmautsp\noxlattoyen0 a}", &[r"\htmautsp"], &["noxlattoyen"]);
+    has(r"{\rtf1\htmautsp a  b}", &[r"\htmautsp"], &[r"\dntblnsbdb"]);
     has(r"{\rtf1\nofeaturethrottle1\nouicompat a}", &[r"\nouicompat"], &["throttle"]);
 }
 
