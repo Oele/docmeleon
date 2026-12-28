@@ -28,7 +28,7 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | Text boxes | Paragraphs after the one that they are in. That is told |
 | Changes that were tracked | As if they were accepted. That is told |
 | Formulas | Text on one line: `(a+b)/2`. That is told |
-| How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for this format only |
+| How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for .doc and .docx only |
 | Content controls, smart tags | What is in them |
 
 Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.

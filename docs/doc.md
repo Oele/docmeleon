@@ -31,13 +31,14 @@ A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, 
 | Changes that were tracked | As if they were accepted. That is told. A paragraph whose mark was taken out goes on in the next one |
 | Formulas and other objects, also those in a file of their own | Their pictures, if the file has these with the pictures. That is told |
 | Boxes to check in a form | ☐ or ☒ |
+| The switches for how older versions of Word, and WordPerfect, lay out a page | With the document, for .doc and .docx only. Those that came with Word 2007 ask for what Word 2003 did, so an older file has them too |
 | A large letter at the start of a paragraph | The letter in the text. That is told |
 
 Left out, and told: comments, drawings, objects without a picture of their own, frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of
 Chinese and Japanese pages stand on, and the text in the instruction of a field without an end.
 
-Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, kerning, macros, what the table of fonts says of a font (such as the one to take in its place), the width that a
-table would like to have, and the switches for how an older version of Word lays out a page, which a file has among its settings. A .docx keeps these with the document; here they are left for later.
+Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, kerning, macros, what the table of fonts says of a font (such as the one to take in its place), and the
+width that a table would like to have.
 
 Tables stand out at the left by the room in their cells, as they do in Word. `Row::left` says where the side of the table is.
 
@@ -89,7 +90,7 @@ are of another format or broken beyond reading (7).
 
 - **Written and read again:** 236 of the 256 give the same document. For 18 of the others the writer tells what changes: fields of forms, two styles of one name, the start of a list. In one file only the order of names of places at one character
   differs, and one gets an empty paragraph in a header. Of 970 .docx files that were written as .doc and read again 895 are the same; the rest are mostly told losses.
-- **LibreOffice 26.2** opens all 256 files that were written. It was asked to save them and the originals as .docx: 130 of the 254 pairs are exactly the same, and 109 of the 144 without a loss. As pages, 132 of 245 pairs have each word in
+- **LibreOffice 26.2** opens all 256 files that were written. It was asked to save them and the originals as .docx: 130 of the 254 pairs are exactly the same, and 109 of the 148 without a loss. As pages, 132 of 245 pairs have each word in
   the same place. What differs was looked at by kind, not file by file: text boxes and frames, space between letters (kerning), second names of fonts, wanted widths of tables, and numbers of lists that start anew.
 - **Random documents,** 20,000 of them, are the same after writing and reading, and 20,000 damaged files do no harm.
 

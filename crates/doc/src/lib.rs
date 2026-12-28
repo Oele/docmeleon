@@ -6,6 +6,7 @@
 mod bytes;
 mod fib;
 mod file;
+mod layout;
 mod names;
 mod prl;
 mod read;

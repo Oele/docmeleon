@@ -5,9 +5,12 @@ use docmeleon_text::{
     Block, Columns, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart, VerticalAlign,
 };
 
+use docmeleon_word::layout::Layout;
+
 use super::said::{Said, room, twips};
 use super::story::{End, Within};
 use super::{Story, Writer};
+use crate::layout::put_layout;
 use crate::names::number_of_kind;
 
 /// The largest paper that Word has: 22 inches.
@@ -142,6 +145,9 @@ impl<'a> Writer<'a> {
         put(54, &[3]);
         put(492, &foot_kind.to_le_bytes());
         put(494, &end_kind.to_le_bytes());
+        if !put_layout(Layout::kept(document).as_ref(), &mut out) {
+            self.losses.add(What::Own, How::Approximated, Place::Document);
+        }
         out
     }
 }

@@ -10,6 +10,7 @@ use super::Reader;
 use super::properties::{Lost, border, old_border};
 use crate::bytes::{long, word};
 use crate::fib::{Part, WORD_2002, table};
+use crate::layout::layout_of;
 use crate::names::{number_kind, usual_numbers};
 use crate::prl::prls;
 use crate::records::Places;
@@ -42,6 +43,7 @@ impl Reader<'_> {
         document.default_tab = Some(Length::points(36));
         document.footnotes = usual_numbers(NoteKind::Footnote);
         document.endnotes = usual_numbers(NoteKind::Endnote);
+        layout_of(bytes, records.fib.version).keep(document);
         let bits = long(bytes, 4).unwrap_or(0);
         document.even_pages_differ = bytes.first().is_some_and(|byte| byte & 1 != 0);
         document.mirrored_margins = bits & 1 << 21 != 0;

@@ -55,6 +55,9 @@ pub(crate) const WORD_97: u16 = 0xc1;
 /// Of this version on sections say themselves how notes are numbered, and rows have another word for being kept together.
 pub(crate) const WORD_2002: u16 = 0x101;
 
+/// This version knows more ways to lay out a page as older ones did.
+pub(crate) const WORD_2007: u16 = 0x112;
+
 /// The head of the main stream.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fib {

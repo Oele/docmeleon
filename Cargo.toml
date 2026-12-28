@@ -21,6 +21,7 @@ docmeleon-packing = { path = "crates/packing" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
+docmeleon-word = { path = "crates/word" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordstar = { path = "crates/wordstar" }
 docmeleon-write = { path = "crates/write" }

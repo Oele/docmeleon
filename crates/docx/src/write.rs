@@ -17,9 +17,9 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
 use docmeleon_packing::{windows_font, xml::escape};
 use docmeleon_text::{Document, Info, StyleId};
+use docmeleon_word::layout::Layout;
 
 use crate::File;
-use crate::layout::Layout;
 use lists::{Counts, Numbers};
 use pictures::Media;
 use properties::{Lost, attribute, put};
@@ -45,7 +45,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
-        layout: Layout::kept(document),
+        layout: Layout::kept(document).unwrap_or(Layout::newest()),
         budget,
         losses: Losses::new(),
         lost,
@@ -267,7 +267,7 @@ impl<'a> Writer<'a> {
             self.lose(What::Note, How::Dropped);
         }
         for own in document.own.iter().chain(document.sections.iter().flat_map(|section| &section.own)) {
-            if own.format != crate::NAME {
+            if own.format != crate::NAME && own.format != docmeleon_word::NAME {
                 self.losses.add(What::Own, How::Dropped, Place::Document);
             }
         }

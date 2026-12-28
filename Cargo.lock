@@ -58,6 +58,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-testing",
  "docmeleon-text",
+ "docmeleon-word",
  "miniz_oxide",
 ]
 
@@ -69,6 +70,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-testing",
  "docmeleon-text",
+ "docmeleon-word",
 ]
 
 [[package]]
@@ -134,6 +136,13 @@ name = "docmeleon-text"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
+]
+
+[[package]]
+name = "docmeleon-word"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-text",
 ]
 
 [[package]]

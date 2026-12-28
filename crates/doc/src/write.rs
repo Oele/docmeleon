@@ -320,7 +320,7 @@ impl Writer<'_> {
             self.lose(What::Note, How::Dropped);
         }
         for own in document.own.iter().chain(document.sections.iter().flat_map(|section| &section.own)) {
-            if own.format != crate::NAME {
+            if own.format != crate::NAME && own.format != docmeleon_word::NAME {
                 self.losses.add(What::Own, How::Dropped, LossPlace::Document);
             }
         }

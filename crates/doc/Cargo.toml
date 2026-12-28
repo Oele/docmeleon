@@ -11,6 +11,7 @@ publish.workspace = true
 docmeleon-core.workspace = true
 docmeleon-packing.workspace = true
 docmeleon-text.workspace = true
+docmeleon-word.workspace = true
 miniz_oxide.workspace = true
 
 [dev-dependencies]

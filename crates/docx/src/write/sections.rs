@@ -9,6 +9,7 @@ use docmeleon_text::{
 use super::properties::{number_kind, put, room, switch, twips};
 use super::story::Within;
 use super::{HEAD, MAIN, Part, RELATIONS, Story, Writer};
+use crate::layout::write_layout;
 use crate::read::sections::usual_numbers;
 
 /// The largest paper that Word has: 22 inches.
@@ -146,7 +147,7 @@ impl<'a> Writer<'a> {
                 note_numbers(&mut out, &format!("{name}Pr"), kind, own, &lines);
             }
         }
-        self.layout.write(&mut out);
+        write_layout(&self.layout, &mut out);
         out.push_str("</w:settings>");
         out
     }
