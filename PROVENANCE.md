@@ -50,3 +50,6 @@ One row per source, written down on the day it is first used. Never the source c
 | .doc | This library's own .docx package: how styles are put together, names made unique and tables joined | `crates/docx` | 2026-12-27 |
 | .doc | LibreOffice 26.2 as a program only: what it makes of 256 files as this library writes them, and of the originals | <https://www.libreoffice.org/> | 2026-12-28 |
 | .doc | 285 files of others, read, written and read again | The public repositories of Apache POI, Apache Tika, Aspose.Words examples (Java, .NET, Python), unstructured and openpreserve/format-corpus | 2026-12-28 |
+| Word for DOS | *Microsoft Word 5.0 (PC) Binary File Format*, Microsoft, 1989, a paper that others made into a page. Own words and facts only | [A copy of 2016](https://web.archive.org/web/20160404194249id_/http://msxnet.org/word2rtf/formats/dosword5), SHA-256 `fdfcc0d31d00a2aa8a0bb6ce795cb6803b8d6ba2471d616dc675b5e13caaad0c` | 2026-12-28 |
+| Word for DOS | 306 files of others, read, written and read again. Where the description is silent, they decided | Discs and archives in <https://discmaster.textfiles.com> | 2026-12-28 |
+| Word for DOS | LibreOffice 26.2 as a program only: how it lays out 92 of those files and the same ones as this library writes them. Its source was not opened | <https://www.libreoffice.org/> | 2026-12-28 |
