@@ -7,13 +7,16 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, What};
-use docmeleon_text::{Alignment, Border, Cell, CellJoin, Row, RowHeight, Sides, VerticalAlign};
+use docmeleon_text::{Alignment, Cell, CellJoin, Row, RowHeight, Sides, VerticalAlign};
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::Chars;
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::styles::Look;
+use docmeleon_word::read::tables::{Line, Lines, PARTS, Part, Parts, Place, WHOLE, padding, put_over};
 
 use super::properties::{
-    Chars, Fonts, Lost, Paras, border, color, is_said, old_border, old_shade, read_chars, read_paras, shade,
-    width,
+    Fonts, border, color, is_said, old_border, old_shade, read_chars, read_paras, shade, width,
 };
-use super::styles::Look;
 use crate::bytes::{part, short, word};
 use crate::prl::{Prl, prls};
 use crate::records::{Records, StyleOf};
@@ -27,36 +30,13 @@ const NEAR: i64 = 15;
 /// A row of the table of cells is this long.
 const CELL: usize = 20;
 
-/// The parts of a table that a style can have looks for, by their bits. Of two that a cell is in, the later one counts.
-const REGIONS: [u16; 13] = [0, 0x10, 0x20, 0x40, 0x80, 4, 8, 1, 2, 0x100, 0x200, 0x400, 0x800];
-const WHOLE: usize = 0;
-
-/// A line as a file says it: also that there is none.
-type Line = Option<Border>;
-
-/// Lines at the top, right, bottom and left, and the level and upright ones between cells.
-type Lines = [Option<Line>; 6];
-
-/// What a style says of a part of a table.
-#[derive(Clone, Debug, Default)]
-struct Part {
-    lines: Lines,
-    fill: Option<Color>,
-    chars: Chars,
-    paras: Paras,
-}
-
-#[derive(Clone, Debug, Default)]
-struct Style {
-    parts: [Part; REGIONS.len()],
-    /// How many rows and columns make a band.
-    bands: [Option<usize>; 2],
-}
+/// The parts of a table that a style can have looks for, by their bits.
+const REGIONS: [u16; PARTS] = [0, 0x10, 0x20, 0x40, 0x80, 4, 8, 1, 2, 0x100, 0x200, 0x400, 0x800];
 
 /// The styles of tables, each with the one that it is based on.
 #[derive(Debug, Default)]
 pub(super) struct TableStyles {
-    known: HashMap<u16, (Option<u16>, Style)>,
+    known: HashMap<u16, (Option<u16>, Parts)>,
     /// The looks that text has got from them so far, by style and by the parts that a cell is in.
     looks: HashMap<(Option<u16>, u32), Rc<Look>>,
 }
@@ -96,18 +76,18 @@ impl TableStyles {
         fonts: &Fonts,
         lost: &mut Lost,
     ) {
-        let mut style = Style::default();
+        let mut style = Parts::default();
         let said = |which: usize| records.table.get(raw.said[which].clone()).unwrap_or_default();
         for prl in prls(said(0)) {
             match prl.code {
                 0xd66a => {
                     if let Some((at, own)) = of_region(&prl) {
-                        style.parts[at].take(prls(own), lost);
+                        take(&mut style.parts[at], prls(own), lost);
                     }
                 }
                 0x3488 => style.bands[0] = Some(usize::from(prl.byte())).filter(|&n| n > 0),
                 0x3489 => style.bands[1] = Some(usize::from(prl.byte())).filter(|&n| n > 0),
-                _ => style.parts[WHOLE].take(std::iter::once(prl), lost),
+                _ => take(&mut style.parts[WHOLE], std::iter::once(prl), lost),
             }
         }
         let nothing = (Chars::default(), Paras::default());
@@ -127,7 +107,7 @@ impl TableStyles {
     }
 
     /// A style with all that it has from those it is based on.
-    fn whole(&self, number: Option<u16>) -> Style {
+    fn whole(&self, number: Option<u16>) -> Parts {
         let mut chain = Vec::new();
         let mut next = number;
         while let Some((base, style)) =
@@ -136,15 +116,8 @@ impl TableStyles {
             chain.push(style);
             next = *base;
         }
-        let mut whole = Style::default();
-        for style in chain.into_iter().rev() {
-            for (part, over) in whole.parts.iter_mut().zip(&style.parts) {
-                put_over(&mut part.lines, &over.lines);
-                part.fill = over.fill.or(part.fill);
-                (part.chars, part.paras) = (over.chars.over(&part.chars), over.paras.over(&part.paras));
-            }
-            whole.bands = [0, 1].map(|k| style.bands[k].or(whole.bands[k]));
-        }
+        let mut whole = Parts::default();
+        chain.into_iter().rev().for_each(|style| whole.put_over(style));
         whole
     }
 
@@ -152,49 +125,36 @@ impl TableStyles {
     fn look(
         &mut self,
         number: Option<u16>,
-        mask: u32,
-        style: &Style,
+        parts: u32,
+        style: &Parts,
         budget: &mut Budget,
     ) -> Result<Rc<Look>, Error> {
         let number = number.filter(|number| self.known.contains_key(number));
-        let key = (number, mask);
+        let key = (number, parts);
         if let Some(look) = self.looks.get(&key) {
             return Ok(look.clone());
         }
         budget.memory(size_of::<Look>())?;
-        let mut look = Look::default();
-        for part in (0..REGIONS.len()).filter(|k| mask & 1 << k != 0).map(|k| &style.parts[k]) {
-            (look.chars, look.paras) = (part.chars.over(&look.chars), part.paras.over(&look.paras));
-        }
-        if look.chars != Chars::default() || look.paras != Paras::default() {
-            look.number = self.looks.len() + 1;
-        }
-        let look = Rc::new(look);
+        let look = Rc::new(style.look(parts, self.looks.len() + 1));
         self.looks.insert(key, look.clone());
         Ok(look)
     }
 }
 
-impl Part {
-    /// Takes what is said of the lines and the colour of cells.
-    fn take<'b>(&mut self, prls: impl Iterator<Item = Prl<'b>>, lost: &mut Lost) {
-        for prl in prls {
-            match prl.code {
-                0xd605 => put_over(&mut self.lines, &lines_of(prl.operand, true, lost)),
-                0xd613 => put_over(&mut self.lines, &lines_of(prl.operand, false, lost)),
-                0xd47f | 0xd67f..=0xd684 => {
-                    let to = [0, 2, 3, 1, 4, 5][usize::from((prl.code & 0xff) - 0x7f)];
-                    self.lines[to] = line_of(prl.operand, false, lost).or(self.lines[to]);
-                }
-                0xd687 | 0xd660 => self.fill = shade(prl.operand).or(self.fill),
-                _ => {}
+/// Takes what is said of the lines and the colour of cells.
+fn take<'b>(part: &mut Part, prls: impl Iterator<Item = Prl<'b>>, lost: &mut Lost) {
+    for prl in prls {
+        match prl.code {
+            0xd605 => put_over(&mut part.lines, &lines_of(prl.operand, true, lost)),
+            0xd613 => put_over(&mut part.lines, &lines_of(prl.operand, false, lost)),
+            0xd47f | 0xd67f..=0xd684 => {
+                let to = [0, 2, 3, 1, 4, 5][usize::from((prl.code & 0xff) - 0x7f)];
+                part.lines[to] = line_of(prl.operand, false, lost).or(part.lines[to]);
             }
+            0xd687 | 0xd660 => part.fill = shade(prl.operand).or(part.fill),
+            _ => {}
         }
     }
-}
-
-fn put_over(lines: &mut Lines, over: &Lines) {
-    lines.iter_mut().zip(over).for_each(|(line, over)| *line = over.or(*line));
 }
 
 /// What is said of a cell.
@@ -443,10 +403,7 @@ impl RawRow {
         let gap = Length::twips(self.gap);
         let usual = [ROOM, gap, ROOM, gap];
         let row = [0, 1, 2, 3].map(|side| self.room[side].unwrap_or(usual[side]));
-        let of = |cell: &RawCell| [0, 1, 2, 3].map(|side| cell.room[side].unwrap_or(row[side]));
-        let own = self.cells.first().map_or(row, of);
-        let [top, right, bottom, left] = own;
-        (Sides { top, right, bottom, left }, self.cells.iter().all(|cell| of(cell) == own))
+        padding(row, self.cells.iter().map(|cell| cell.room))
     }
 }
 
@@ -503,7 +460,7 @@ pub(super) fn plan(
     if rows.iter().any(|row| row.floats) {
         lost.push((What::Table, How::Approximated));
     }
-    let mut known: Option<(Option<u16>, Style)> = None;
+    let mut known: Option<(Option<u16>, Parts)> = None;
     for r in 0..rows.len() {
         budget.work(rows[r].cells.len().saturating_mul(REGIONS.len()))?;
         let (before, rest) = rows.split_at_mut(r);
@@ -547,35 +504,20 @@ pub(super) fn plan(
         };
         let count = row.cells.len();
         for (c, cell) in row.cells.iter().enumerate() {
-            let place = Place {
-                row: (r, last),
-                column: c,
-                ends: (c == 0, c + 1 == count),
-                look: which(row.look),
-                bands: style.bands.map(|n| n.unwrap_or(1)),
-            };
-            let mut sides = [None; 4];
-            let mut fill = None;
-            let mut mask = 0;
-            for (k, part) in style.parts.iter().enumerate() {
-                let Some(of) = place.sides(k) else { continue };
-                mask |= 1 << k;
-                sides = pick(&part.lines, of, sides);
-                fill = part.fill.or(fill);
-            }
-            sides = pick(&row.lines, place.sides(WHOLE).unwrap_or([true; 4]), sides);
-            let [top, right, bottom, left] =
-                [0, 1, 2, 3].map(|side| cell.lines[side].or(sides[side]).flatten());
+            let place =
+                Place { row: (r, last), column: c, ends: (c == 0, c + 1 == count), look: which(row.look) };
+            let mut of_table = style.of(&place);
+            of_table.put_lines(&place, &row.lines);
             new.row.cells.push(Cell {
                 width: Length::twips(row.edges[c + 1] - row.edges[c]),
                 join: if joins[c].is_some() { CellJoin::WithAbove } else { CellJoin::None },
-                borders: Sides { top, right, bottom, left },
-                fill: cell.fill.filter(|fill| *fill != Color::Auto).or(fill).unwrap_or_default(),
+                borders: of_table.borders(&cell.lines),
+                fill: cell.fill.filter(|fill| *fill != Color::Auto).or(of_table.fill).unwrap_or_default(),
                 align: cell.align,
                 blocks: Vec::new(),
             });
             new.goes_across.push(cell.goes_across && c > 0);
-            new.looks.push(styles.look(row.style, mask, style, budget)?);
+            new.looks.push(styles.look(row.style, of_table.parts, style, budget)?);
         }
         planned.push(new);
     }
@@ -630,58 +572,4 @@ fn which(bits: u16) -> [bool; 6] {
         bits & 0x200 == 0,
         bits & 0x400 == 0,
     ]
-}
-
-/// Where a cell is in its table.
-struct Place {
-    /// Its row, and the last one.
-    row: (usize, usize),
-    column: usize,
-    /// Whether it is the first and the last of its row.
-    ends: (bool, bool),
-    look: [bool; 6],
-    bands: [usize; 2],
-}
-
-impl Place {
-    /// Whether the cell is in one of the [`REGIONS`], and then whether its top, right, bottom and left are sides of that.
-    fn sides(&self, region: usize) -> Option<[bool; 4]> {
-        let ((row, last), (first, end)) = (self.row, self.ends);
-        let [first_row, last_row, first_column, last_column, rows, columns] = self.look;
-        let in_first_row = first_row && row == 0;
-        let in_last_row = last_row && row == last && row > 0;
-        let (in_first, in_last) = (first_column && first, last_column && end && !first);
-        // The bands begin after the first row and column where these have looks of their own.
-        let band = |at: usize, after: bool, size: usize| {
-            let at = at.checked_sub(usize::from(after))?;
-            Some((at / size % 2, at % size == 0, (at + 1) % size == 0))
-        };
-        let of_row = band(row, first_row, self.bands[0]).filter(|_| rows && !in_last_row);
-        let of_column = band(self.column, first_column, self.bands[1]).filter(|_| columns && !in_last);
-        let all = [true; 4];
-        match region {
-            WHOLE => Some([row == 0, end, row == last, first]),
-            1 | 2 => {
-                let (which, left, right) = of_column?;
-                (which == region - 1).then_some([row == 0, right || end, row == last, left])
-            }
-            3 | 4 => {
-                let (which, top, bottom) = of_row?;
-                (which == region - 3).then_some([top, end, bottom || row == last, first])
-            }
-            5 => in_first.then_some([row == 0, true, row == last, true]),
-            6 => in_last.then_some([row == 0, true, row == last, true]),
-            7 => in_first_row.then_some([true, end, true, first]),
-            8 => in_last_row.then_some([true, end, true, first]),
-            9 => (in_first_row && in_last).then_some(all),
-            10 => (in_first_row && in_first).then_some(all),
-            11 => (in_last_row && in_last).then_some(all),
-            _ => (in_last_row && in_first).then_some(all),
-        }
-    }
-}
-
-/// The lines of a cell by those of a part of the table it is in, over the ones it has.
-fn pick(lines: &Lines, sides: [bool; 4], under: [Option<Line>; 4]) -> [Option<Line>; 4] {
-    [0, 1, 2, 3].map(|side| lines[if sides[side] { side } else { 4 + side % 2 }].or(under[side]))
 }

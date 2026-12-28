@@ -7,26 +7,21 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Error, How, What};
-use docmeleon_text::{
-    Alignment, Counter, Inline, InlineKind, Item, LabelEnd, LabelPart, Level, List, ListId, NumberKind,
-};
+use docmeleon_text::{Alignment, Counter, Item, LabelEnd, LabelPart, Level, List, ListId, NumberKind};
+use docmeleon_word::read::lists::{self, Known, Levels, SoFar, list_of};
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::{LEVELS, Lost};
 
-use super::properties::{Lost, Names, Paras};
+use super::properties::{Names, read_paras};
 use crate::names::{Event, Node, Of, Xml, is_on, val_of};
 
-/// Lists have nine levels.
-const LEVELS: usize = 9;
 /// What is kept of what a level puts around its number, in characters.
 const LONGEST: usize = 500;
 
 /// A level as the file has it.
 #[derive(Debug)]
 pub(super) struct LevelOf {
-    level: Level,
-    /// What it says of its paragraphs.
-    pub(super) paras: Paras,
-    /// After an item of which level its numbers begin again, counted from 1; 0 for none, and after each around it if not said.
-    restart: Option<usize>,
+    pub(super) known: Known,
     /// The paragraph style whose paragraphs are on it.
     style: Option<String>,
 }
@@ -69,7 +64,7 @@ pub(super) struct Lists {
 /// How far the lists have come in a text.
 #[derive(Debug, Default)]
 pub(super) struct Counts {
-    counts: HashMap<String, [Option<u32>; LEVELS]>,
+    counts: HashMap<String, SoFar>,
     /// The lists that have had an item of a level, which is when a start of their own holds.
     begun: HashSet<(String, usize)>,
     /// The same as a program counts that has the document.
@@ -143,6 +138,10 @@ impl Lists {
         own.or_else(|| self.looks.get(&list.looks)?.levels.get(at)?.as_ref())
     }
 
+    fn levels(&self, list: &str) -> Levels<'_> {
+        std::array::from_fn(|at| self.level(list, at).map(|level| &level.known))
+    }
+
     /// The level of a list that belongs to a paragraph style.
     pub(super) fn level_of_style(&self, list: &str, style: &str) -> Option<usize> {
         (0..LEVELS)
@@ -162,11 +161,8 @@ impl Lists {
             return Ok(Some(*made));
         }
         budget.memory(size_of::<List>() + LEVELS * size_of::<Level>())?;
-        let known: Vec<Option<&Rc<LevelOf>>> = (0..LEVELS).map(|at| self.level(id, at)).collect();
-        let count = known.iter().rposition(Option::is_some).map_or(0, |at| at + 1);
-        let of = |level: &Option<&Rc<LevelOf>>| level.map_or_else(Level::default, |of| of.level.clone());
         let new = ListId(lists.len() as u32);
-        lists.push(List { levels: known[..count].iter().map(of).collect(), own: Vec::new() });
+        lists.push(list_of(&self.levels(id)));
         self.made.insert(key, new);
         Ok(Some(new))
     }
@@ -177,71 +173,27 @@ impl Lists {
         counts: &mut Counts,
         id: &str,
         at: usize,
-        lists: &mut Vec<List>,
+        made: &mut Vec<List>,
         language: Option<&str>,
         budget: &mut Budget,
     ) -> Result<Option<(Item, String)>, Error> {
         if self.level(id, at).is_none() {
             return Ok(None);
         }
-        let Some(list) = self.list(id, lists, budget)? else { return Ok(None) };
-        let (Some(of), Some(numbered)) = (self.level(id, at), self.lists.get(id)) else { return Ok(None) };
+        let Some(list) = self.list(id, made, budget)? else { return Ok(None) };
+        let Some(numbered) = self.lists.get(id) else { return Ok(None) };
         budget.work(LEVELS * LEVELS)?;
         let is_first = !counts.begun.contains(&(id.to_owned(), at));
         if is_first {
             counts.begun.insert((id.to_owned(), at));
         }
-        let restarts = |k: usize| {
-            k > at && self.level(id, k).is_none_or(|level| level.restart.is_none_or(|after| at < after))
-        };
+        let start = numbered.starts[at].filter(|_| is_first);
         let so_far = counts.counts.entry(numbered.looks.clone()).or_default();
-        let n = match (numbered.starts[at].filter(|_| is_first), so_far[at]) {
-            (Some(start), _) => start,
-            (None, None) => of.level.start,
-            (None, Some(n)) => n.saturating_add(1),
-        };
-        so_far[at] = Some(n);
-        for k in (0..LEVELS).filter(|&k| restarts(k)) {
-            so_far[k] = None;
-        }
-        let mut text = String::new();
-        for part in &of.level.label {
-            match part {
-                LabelPart::Text(part) => text.push_str(part),
-                LabelPart::Number(k) => {
-                    let k = usize::from(*k);
-                    let around = self.level(id, k).map(|of| (of.level.kind, of.level.start));
-                    let (kind, start) = around.unwrap_or((NumberKind::Decimal, 1));
-                    let is_plain = of.level.has_plain_numbers && kind != NumberKind::None;
-                    let kind = if is_plain { NumberKind::Decimal } else { kind };
-                    text.push_str(&kind.show(so_far[k].unwrap_or(start), language));
-                }
-            }
-        }
+        let counted = lists::count(&self.levels(id), so_far, at, start, language);
+        let Some((n, text)) = counted else { return Ok(None) };
         budget.memory(text.len())?;
-        let known = &lists[list.0 as usize];
-        let start = Some(n).filter(|&n| n != counts.counter.next(known, list, at as u8));
-        let item = Item { list, level: at as u8, start };
-        counts.counter.count(known, item);
+        let item = lists::item(&mut counts.counter, &made[list.0 as usize], list, at, n);
         Ok(Some((item, text)))
-    }
-}
-
-impl LevelOf {
-    /// What stands before an item with this text in its number, as [`Counter::show`] has it.
-    pub(super) fn show(&self, mut text: String, mark: &docmeleon_text::CharProps) -> Vec<Inline> {
-        if self.level.after == LabelEnd::Space {
-            text.push(' ');
-        }
-        let props = self.level.label_props(mark);
-        let mut inlines = Vec::new();
-        if !text.is_empty() {
-            inlines.push(Inline { props: props.clone(), ..Inline::text(text) });
-        }
-        if self.level.after == LabelEnd::Tab {
-            inlines.push(Inline { props, ..Inline::new(InlineKind::Tab) });
-        }
-        inlines
     }
 }
 
@@ -318,14 +270,10 @@ fn level(node: &Node, names: &mut Names, lost: &mut Lost) -> LevelOf {
         chars,
         ..Level::default()
     };
-    let paras = node.child("pPr").map(|node| Paras::read(node, lost)).unwrap_or_default();
+    let paras = node.child("pPr").map(|node| read_paras(node, lost)).unwrap_or_default();
     let level = Level { paras: paras.beyond(&Paras::default(), &paras), ..level };
-    LevelOf {
-        level,
-        paras,
-        restart: val_of(node, "lvlRestart").and_then(|n| n.trim().parse().ok()),
-        style: val_of(node, "pStyle").map(str::to_owned),
-    }
+    let restart = val_of(node, "lvlRestart").and_then(|n| n.trim().parse().ok());
+    LevelOf { known: Known { level, paras, restart }, style: val_of(node, "pStyle").map(str::to_owned) }
 }
 
 /// What stands before an item of the level at this place: "%1.%2)" has the numbers of the first two.

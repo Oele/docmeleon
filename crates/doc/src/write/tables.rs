@@ -1,24 +1,17 @@
 //! Tables ([MS-DOC] 2.4.3 and 2.6.3): cells are paragraphs, and what a row is like stands at the mark behind it.
 
-use std::collections::HashMap;
-
 use docmeleon_core::{Color, Error, How, Length, What};
-use docmeleon_text::{Alignment, Block, Border, Cell, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
+use docmeleon_text::{Alignment, Block, Border, CellJoin, RowHeight, Sides, Table, VerticalAlign};
+use docmeleon_word::Lost;
+use docmeleon_word::write::paras::{room, twips};
+use docmeleon_word::write::tables::{Placed, blocks_of, join};
 
-use super::said::{Said, color, line, old_shade, room, shade, twips};
+use super::Writer;
+use super::said::{Said, color, line, old_shade, shade};
 use super::story::End;
-use super::{Writer, story::shows};
 
 /// A row has no more cells.
 const MOST: usize = 63;
-
-/// A row with the places where its cells begin and end, in twips from the edge of the text.
-struct Placed<'a> {
-    row: &'a Row,
-    cells: &'a [Cell],
-    edges: Vec<i64>,
-    joins: Vec<CellJoin>,
-}
 
 impl<'a> Writer<'a> {
     pub(super) fn table(&mut self, table: &'a Table) -> Result<(), Error> {
@@ -34,25 +27,19 @@ impl<'a> Writer<'a> {
             }
             self.budget.work(row.cells.len())?;
             self.budget.memory(row.cells.len().saturating_mul(4 * size_of::<i64>()))?;
-            rows.push(Placed {
-                row,
-                cells: &row.cells[..count],
-                edges: edges(row, count),
-                joins: Vec::new(),
-            });
+            rows.push(Placed::new(row, count));
         }
-        let below = self.join(&mut rows);
+        let mut lost = Lost::new();
+        let below = join(&mut rows, &mut lost);
+        lost.into_iter().for_each(|(what, how)| self.lose(what, how));
         self.tables += 1;
         for (r, placed) in rows.iter().enumerate() {
-            for (c, cell) in placed.cells.iter().enumerate() {
-                // Word shows nothing of the text of a cell that goes on one above it, so that it stands in that.
-                let is_moved = placed.joins[c] == CellJoin::WithAbove && cell.blocks.iter().any(shows);
-                let own = cell.blocks.iter().filter(|_| !is_moved);
-                let more = below.get(&(r, c)).into_iter().flatten().flat_map(|cell| &cell.blocks);
-                // What is in cells that there is no place for stands in the last one.
-                let rest = placed.row.cells.iter().skip(if c + 1 == MOST { MOST } else { usize::MAX });
-                let blocks: Vec<&'a Block> =
-                    own.chain(more).chain(rest.flat_map(|cell| &cell.blocks)).collect();
+            for c in 0..placed.cells.len() {
+                let mut blocks = blocks_of(placed, (r, c), &below);
+                if c + 1 == MOST {
+                    // What is in cells that there is no place for stands in the last one.
+                    blocks.extend(placed.row.cells[MOST..].iter().flat_map(|cell| &cell.blocks));
+                }
                 self.budget.memory(blocks.len() * size_of::<&Block>())?;
                 self.blocks(&blocks, End::Cell)?;
             }
@@ -62,45 +49,6 @@ impl<'a> Writer<'a> {
         }
         self.tables -= 1;
         Ok(())
-    }
-
-    /// Finds which cells go on in the ones below them. Those that are said to be one with a cell that is not above them stand by
-    /// themselves. The cells whose text is to stand in another, by the row and the place of that.
-    fn join(&mut self, rows: &mut [Placed<'a>]) -> HashMap<(usize, usize), Vec<&'a Cell>> {
-        let mut below: HashMap<(usize, usize), Vec<&'a Cell>> = HashMap::new();
-        // Of the row above, where each cell's text stands.
-        let mut above: Vec<(usize, usize)> = Vec::new();
-        for r in 0..rows.len() {
-            let (before, rest) = rows.split_at_mut(r);
-            let placed = &mut rest[0];
-            let mut places = Vec::with_capacity(placed.cells.len());
-            for (c, cell) in placed.cells.iter().enumerate() {
-                let mut place = (r, c);
-                let mut join = if cell.join == CellJoin::First { CellJoin::First } else { CellJoin::None };
-                if cell.join == CellJoin::WithAbove {
-                    let over = before.last_mut().and_then(|over| {
-                        let at = over.edges.binary_search(&placed.edges[c]).ok()?;
-                        (over.edges.get(at + 1) == placed.edges.get(c + 1)).then_some((over, at))
-                    });
-                    match over {
-                        Some((over, at)) => {
-                            if over.joins[at] == CellJoin::None {
-                                over.joins[at] = CellJoin::First;
-                            }
-                            (join, place) = (CellJoin::WithAbove, above[at]);
-                            if cell.blocks.iter().any(shows) {
-                                below.entry(place).or_default().push(cell);
-                            }
-                        }
-                        None => self.lose(What::Table, How::Approximated),
-                    }
-                }
-                placed.joins.push(join);
-                places.push(place);
-            }
-            above = places;
-        }
-        below
     }
 
     /// What is said of a row at its end.
@@ -200,16 +148,4 @@ impl<'a> Writer<'a> {
         }
         said
     }
-}
-
-/// Where the cells of a row begin and end. None is narrower than a twip.
-fn edges(row: &Row, count: usize) -> Vec<i64> {
-    let mut at = row.left;
-    let mut edges = vec![twips(at)];
-    for cell in &row.cells[..count] {
-        at = at + cell.width;
-        let last = edges[edges.len() - 1];
-        edges.push(twips(at).max(last + 1));
-    }
-    edges
 }

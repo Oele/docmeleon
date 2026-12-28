@@ -1,26 +1,22 @@
 //! The style sheet ([MS-DOC] 2.9.271), and what text comes to that has these styles.
-//!
-//! Word puts together what it says of a text otherwise than the model does. A property such as bold is off again where both the
-//! paragraph's and the character style have it; the style of a table lies below that of a paragraph; and letters of East Asia, of
-//! Hebrew and the like have fonts and sizes of their own. What the model would come to otherwise is said at the text itself.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Error, Length};
-use docmeleon_text::{
-    Capitals, CharProps, Document, Item, ParaProps, Strike, Style, StyleId, StyleKind, TabStop,
-};
+use docmeleon_text::{CharProps, Document, Item, ParaProps, Style, StyleId, StyleKind, TabStop};
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::{Chars, Script};
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::styles::{Look, in_order, unsaid, unsaid_paras};
 
 use super::lists::Lists;
-use super::properties::{Chars, Fonts, ItemOf, Lost, Paras, Script, read_chars, read_paras, with_long_ones};
+use super::properties::{Fonts, ItemOf, read_chars, read_paras, with_long_ones};
 use super::tables::TableStyles;
 use crate::names::{NO_STYLE, name_of, shown_name};
 use crate::prl::prls;
 use crate::records::{Records, StyleOf};
 
-/// How far styles that are based on others are followed.
-const DEEPEST: usize = 100;
 /// The number of the character style that says nothing, which all text has, and its place in the sheet.
 const NO_CHARACTER_STYLE: (u16, usize) = (65, 10);
 
@@ -32,15 +28,6 @@ pub(super) struct Full {
     /// The same without what the levels of lists say.
     pub(super) bare: Paras,
     pub(super) item: ItemOf,
-}
-
-/// What a table says of the text in a cell.
-#[derive(Debug, Default)]
-pub(super) struct Look {
-    /// Looks that are the same have the same number; 0 is none.
-    pub(super) number: usize,
-    pub(super) chars: Chars,
-    pub(super) paras: Paras,
 }
 
 /// Text in a paragraph style and a character style, with the number of what a table says of it, in letters of a script.
@@ -109,22 +96,12 @@ impl Sheet {
         }
         sheet.full.resize_with(raw.len(), Full::default);
         document.styles.resize_with(raw.len(), Style::default);
-        let mut is_done = vec![false; raw.len()];
-        for start in 0..raw.len() {
-            // Down to a style that is done or is based on none, and back.
-            let mut path = Vec::new();
-            let mut next = Some(start);
-            while let Some(at) = next.filter(|&at| !is_done[at] && path.len() < DEEPEST) {
-                is_done[at] = true;
-                path.push(at);
-                next = sheet.base(raw[at].1).map(|id| id.0 as usize);
-            }
-            for at in path.into_iter().rev() {
-                let base = sheet.base(raw[at].1).filter(|base| base.0 as usize != at);
-                let source = Source { records, fonts, number: raw[at].0, style: raw[at].1 };
-                let style = sheet.style(&source, at, base, lists, document, lost, budget)?;
-                document.styles[at] = style;
-            }
+        let bases: Vec<_> = raw.iter().map(|(_, style)| sheet.base(style)).collect();
+        for at in in_order(&bases) {
+            let base = bases[at].filter(|base| base.0 as usize != at);
+            let source = Source { records, fonts, number: raw[at].0, style: raw[at].1 };
+            let style = sheet.style(&source, at, base, lists, document, lost, budget)?;
+            document.styles[at] = style;
         }
         sheet.break_circles(document);
         Ok(sheet)
@@ -286,7 +263,7 @@ impl Sheet {
                 .map(|id| self.full(id).map(|full| full.chars.of(script)).unwrap_or_default());
             let props = unsaid.over(&above).over(&under).over(&self.chars.of(script));
             if script == Script::Complex {
-                below.complex.bold_and_italic(&props);
+                (below.complex.bold, below.complex.italic) = (props.bold, props.italic);
             } else {
                 below.props = props;
             }
@@ -310,32 +287,16 @@ impl Sheet {
         let nothing = Chars::default();
         let [of_paragraph, of_character] =
             [paragraph, character].map(|id| self.full(id).map_or(&nothing, |full| &full.chars));
-        let all = &self.chars;
-        let have = of_character.props.over(&of_paragraph.props).over(&all.props);
-        let defaults = all.of(script);
-        let none = &self.full_none.chars;
-        let mut under = if paragraph.is_none() { none.of(script) } else { of_paragraph.of(script) };
-        if look.number > 0 {
-            // What the paragraph's style has as all text has it gives way to the table's.
-            under = under.without(&defaults).over(&look.chars.of(script)).over(&under);
-        }
-        let mut wanted = of_character.of(script).over(&under);
-        toggle(&mut wanted, &of_character.of(script), &under, &defaults);
-        let unsaid = Rc::new(wanted.over(&defaults).without(&have));
+        let under = if paragraph.is_none() { &self.full_none.chars } else { of_paragraph };
+        let unsaid = Rc::new(unsaid(of_character, of_paragraph, under, look, &self.chars, script));
         self.known.insert(key, unsaid.clone());
         Ok(unsaid)
     }
 
     /// The same of a paragraph, for what a table says.
     pub(super) fn unsaid_paras(&self, paragraph: Option<StyleId>, look: &Look) -> ParaProps {
-        if look.number == 0 {
-            return ParaProps::default();
-        }
         let nothing = Paras::default();
-        let under = &self.full(paragraph).map_or(&nothing, |full| &full.paras).props;
-        let all = &self.paras.props;
-        let wanted = under.without(all).over(&look.paras.props).over(under).over(all);
-        wanted.without(&under.over(all))
+        unsaid_paras(self.full(paragraph).map_or(&nothing, |full| &full.paras), look, &self.paras)
     }
 
     /// The looks of a mark at the end of a paragraph, or of a label, which have no style of their own in the model.
@@ -355,51 +316,4 @@ struct Source<'r> {
     fonts: &'r Fonts,
     number: usize,
     style: &'r StyleOf,
-}
-
-/// Properties that are on in both of two styles are off again, unless they are on in all of the text.
-pub(crate) fn toggle(wanted: &mut CharProps, character: &CharProps, under: &CharProps, all: &CharProps) {
-    let both = |of: fn(&CharProps) -> Option<bool>| -> Option<bool> {
-        let (above, below) = (of(character)?, of(under).or(of(all)).unwrap_or(false));
-        Some(of(all) == Some(true) || above != below)
-    };
-    wanted.bold = both(|chars| chars.bold).or(wanted.bold);
-    wanted.italic = both(|chars| chars.italic).or(wanted.italic);
-    wanted.outline = both(|chars| chars.outline).or(wanted.outline);
-    wanted.shadow = both(|chars| chars.shadow).or(wanted.shadow);
-    wanted.hidden = both(|chars| chars.hidden).or(wanted.hidden);
-    let below = under.capitals.or(all.capitals).unwrap_or_default();
-    wanted.capitals = match (character.capitals, below) {
-        (Some(Capitals::None), below) => Some(below),
-        (Some(above), below) if above == below => Some(all.capitals.unwrap_or_default()),
-        (Some(_), Capitals::All) => Some(Capitals::All),
-        (above, _) => above.or(wanted.capitals),
-    };
-    let below = under.strike.or(all.strike).unwrap_or_default();
-    wanted.strike = match (character.strike, below) {
-        (Some(Strike::None), below) => Some(below),
-        (Some(above), below) if above == below => Some(all.strike.unwrap_or_default()),
-        (Some(_), Strike::Double) => Some(Strike::Double),
-        (above, _) => above.or(wanted.strike),
-    };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn on_in_both_is_off() {
-        let bold = |on| CharProps { bold: Some(on), ..CharProps::default() };
-        let of = |above: &CharProps, below: &CharProps, all: &CharProps| {
-            let mut wanted = above.over(below);
-            toggle(&mut wanted, above, below, all);
-            wanted.bold
-        };
-        let nothing = CharProps::default();
-        assert_eq!(of(&bold(true), &bold(true), &nothing), Some(false));
-        assert_eq!(of(&bold(false), &bold(true), &nothing), Some(true));
-        assert_eq!(of(&bold(true), &nothing, &nothing), Some(true));
-        assert_eq!(of(&nothing, &bold(true), &nothing), Some(true));
-    }
 }

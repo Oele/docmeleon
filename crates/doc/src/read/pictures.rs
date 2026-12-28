@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, Length, Limit};
-use docmeleon_text::{Picture, PictureId, PictureKind, PlacedPicture, Sides};
+use docmeleon_text::{Picture, PictureId, PictureKind, PlacedPicture};
+use docmeleon_word::read::pictures::{picture_of, placed};
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 
 use crate::bytes::{long, part, short, wide, word};
@@ -460,43 +461,7 @@ fn place(id: PictureId, size: [Length; 2], shape: &Shape) -> PlacedPicture {
 }
 
 fn place_of(id: PictureId, size: [Option<Length>; 2], shape: &Shape) -> PlacedPicture {
-    let [width, height] = size.map(|side| side.map(|side| side.min(LARGEST)));
-    let [top, right, bottom, left] = shape.crop;
-    // What is cut off is a part of all of it, and of that the size here is what is left.
-    let cut = |shown: Option<Length>, ends: [i64; 2]| {
-        let rest = WHOLE - ends[0] - ends[1];
-        let is_some = rest > WHOLE / 1000 && ends.iter().all(|end| end.abs() < 100 * WHOLE);
-        ends.map(|end| match shown {
-            Some(shown) if is_some => shown.scaled(end, rest),
-            _ => Length::ZERO,
-        })
-    };
-    let ([left, right], [top, bottom]) = (cut(width, [left, right]), cut(height, [top, bottom]));
-    PlacedPicture {
-        width,
-        height,
-        crop: Sides { top, right, bottom, left },
-        description: shape.description.clone(),
-        ..PlacedPicture::new(id)
-    }
-}
-
-/// What kind of picture bytes are, and where it starts as the model has it.
-fn picture_of(data: &[u8]) -> Option<(PictureKind, usize)> {
-    let at = |at: usize, bytes: &[u8]| data.get(at..).is_some_and(|rest| rest.starts_with(bytes));
-    let begins = |bytes: &[u8]| data.starts_with(bytes);
-    let is_pict = |from: usize| at(from + 10, &[0, 0x11, 2, 0xff]) || at(from + 10, &[0x11, 1]);
-    Some(match () {
-        () if begins(b"\x89PNG") => (PictureKind::Png, 0),
-        () if begins(&[0xff, 0xd8, 0xff]) => (PictureKind::Jpeg, 0),
-        () if begins(b"GIF8") => (PictureKind::Gif, 0),
-        () if begins(b"II*\0") || begins(b"MM\0*") => (PictureKind::Tiff, 0),
-        () if begins(b"BM") && data.len() > 14 + 12 => (PictureKind::Dib, 14),
-        () if begins(&[1, 0, 0, 0]) && at(40, b" EMF") => (PictureKind::Emf, 0),
-        () if begins(&[0xd7, 0xcd, 0xc6, 0x9a]) && data.len() > 22 => (PictureKind::Wmf, 22),
-        () if begins(&[1, 0, 9, 0]) || begins(&[2, 0, 9, 0]) => (PictureKind::Wmf, 0),
-        () if is_pict(512) => (PictureKind::Pict, 512),
-        () if is_pict(0) => (PictureKind::Pict, 0),
-        () => return None,
-    })
+    let size = size.map(|side| side.map(|side| side.min(LARGEST)));
+    let description = shape.description.clone();
+    PlacedPicture { description, ..placed(id, size, shape.crop, WHOLE) }
 }

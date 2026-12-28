@@ -5,8 +5,9 @@ use docmeleon_text::{
     Block, Columns, Document, NoteKind, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart,
     VerticalAlign,
 };
+use docmeleon_word::write::paras::{room, twips};
 
-use super::properties::{number_kind, put, room, switch, twips};
+use super::properties::{number_kind, put, switch};
 use super::story::Within;
 use super::{HEAD, MAIN, Part, RELATIONS, Story, Writer};
 use crate::layout::write_layout;
@@ -123,7 +124,7 @@ impl<'a> Writer<'a> {
             put!(out, "<w:defaultTabStop w:val=\"{}\"/>", room(tab));
         }
         let is_hyphenated = match document.default_paras.hyphenation {
-            _ if self.styles.is_hyphenated => Some(true),
+            _ if self.styles.standing.is_hyphenated => Some(true),
             own => own,
         };
         switch(&mut out, "autoHyphenation", is_hyphenated);

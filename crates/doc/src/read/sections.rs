@@ -7,13 +7,14 @@ use docmeleon_text::{
 };
 
 use super::Reader;
-use super::properties::{Lost, border, old_border};
+use super::properties::{border, old_border};
 use crate::bytes::{long, word};
 use crate::fib::{Part, WORD_2002, table};
 use crate::layout::layout_of;
 use crate::names::{number_kind, usual_numbers};
 use crate::prl::prls;
 use crate::records::Places;
+use docmeleon_word::Lost;
 
 /// Before the headers and footers come the lines between the text and the notes.
 const FIRST_BAND: usize = 6;

@@ -4,10 +4,10 @@ use docmeleon_core::{Error, How, Length, Place, What};
 use docmeleon_text::{
     Block, Columns, NoteNumbers, NumberKind, NumbersAgain, Section, SectionStart, VerticalAlign,
 };
-
 use docmeleon_word::layout::Layout;
+use docmeleon_word::write::paras::{room, twips};
 
-use super::said::{Said, room, twips};
+use super::said::Said;
 use super::story::{End, Within};
 use super::{Story, Writer};
 use crate::layout::put_layout;
@@ -128,7 +128,8 @@ impl<'a> Writer<'a> {
         let document = self.document;
         let mut out = vec![0; SETTINGS];
         let mut put = |at: usize, bytes: &[u8]| out[at..at + bytes.len()].copy_from_slice(bytes);
-        let is_hyphenated = self.styles.is_hyphenated || document.default_paras.hyphenation == Some(true);
+        let is_hyphenated =
+            self.styles.standing.is_hyphenated || document.default_paras.hyphenation == Some(true);
         let (foot, foot_kind) = self.note_numbers(document.footnotes, true);
         let (end, end_kind) = self.note_numbers(document.endnotes, false);
         // Footnotes stand at the bottom of the page.

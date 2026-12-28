@@ -4,18 +4,16 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
 use docmeleon_packing::language;
-use docmeleon_text::{
-    Alignment, Border, Borders, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position, Sides, Strike,
-    TabStop,
-};
+use docmeleon_text::{Alignment, Border, Capitals, LineSpacing, Lines, Position, Strike, TabStop};
+use docmeleon_word::read::chars::Chars;
+use docmeleon_word::read::mixed;
+use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::{Lost, mirrored};
 
 use crate::bytes::{long, short, word};
 use crate::names::{SIGN_FONTS, border_kind, color_of, pattern, tab_of, underline};
 use crate::prl::Prl;
 use crate::records::Records;
-
-/// What was lost of what the file says.
-pub(super) type Lost = Vec<(What, How)>;
 
 /// What Word shows for "as a browser would have it" above and below a paragraph.
 const BROWSER: Length = Length::points(14);
@@ -45,82 +43,6 @@ impl Fonts {
     /// Whether the letters of a font are signs. Text in it says them by the codes that letters have elsewhere.
     pub(super) fn has_signs(&self, number: u16) -> bool {
         self.signs.get(usize::from(number)).copied().unwrap_or(false)
-    }
-}
-
-/// Which letters text is in, as Word sees it: each can have a font of its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Script {
-    West,
-    East,
-    /// Arabic, Hebrew, the scripts of India: Word calls them complex.
-    Complex,
-}
-
-/// What is said of letters in one of the other two scripts.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Other {
-    pub(super) font: Option<Arc<str>>,
-    pub(super) size: Option<Length>,
-    bold: Option<bool>,
-    italic: Option<bool>,
-    language: Option<Arc<str>>,
-}
-
-impl Other {
-    fn over(&self, base: &Other) -> Other {
-        Other {
-            font: self.font.clone().or_else(|| base.font.clone()),
-            size: self.size.or(base.size),
-            bold: self.bold.or(base.bold),
-            italic: self.italic.or(base.italic),
-            language: self.language.clone().or_else(|| base.language.clone()),
-        }
-    }
-
-    /// Takes the weight and the slant that text comes to.
-    pub(super) fn bold_and_italic(&mut self, props: &CharProps) {
-        (self.bold, self.italic) = (props.bold, props.italic);
-    }
-}
-
-/// What is said of characters.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Chars {
-    pub(super) props: CharProps,
-    /// The number of the font.
-    pub(super) font: Option<u16>,
-    pub(super) east: Other,
-    pub(super) complex: Other,
-    /// The text counts as that of a complex script, whatever its letters.
-    pub(super) is_complex: Option<bool>,
-}
-
-impl Chars {
-    pub(super) fn over(&self, base: &Chars) -> Chars {
-        Chars {
-            props: self.props.over(&base.props),
-            font: self.font.or(base.font),
-            east: self.east.over(&base.east),
-            complex: self.complex.over(&base.complex),
-            is_complex: self.is_complex.or(base.is_complex),
-        }
-    }
-
-    /// What it says of text in a script.
-    pub(super) fn of(&self, script: Script) -> CharProps {
-        let props = self.props.clone();
-        match script {
-            Script::West => props,
-            // The size and the weight are those of all text.
-            Script::East => {
-                CharProps { font: self.east.font.clone(), language: self.east.language.clone(), ..props }
-            }
-            Script::Complex => {
-                let Other { font, size, bold, italic, language } = self.complex.clone();
-                CharProps { font, size, bold, italic, language, ..props }
-            }
-        }
     }
 }
 
@@ -169,16 +91,7 @@ fn mix(fore: Color, back: Color, kind: u16) -> Color {
     if part == 0 {
         return back;
     }
-    let rgb = |color, usual| match color {
-        Color::Auto => usual,
-        Color::Rgb(rgb) => rgb,
-    };
-    let (fore, back) = (rgb(fore, Rgb::BLACK).to_bytes(), rgb(back, Rgb::WHITE).to_bytes());
-    let mix = |at: usize| {
-        let sum = u32::from(fore[at]) * part + u32::from(back[at]) * (1000 - part);
-        ((sum + 500) / 1000) as u8
-    };
-    Color::Rgb(Rgb::from_bytes([mix(0), mix(1), mix(2)]))
+    mixed(fore, back, part)
 }
 
 /// A shade in two bytes.
@@ -194,9 +107,6 @@ pub(super) fn shade(bytes: &[u8]) -> Option<Color> {
     let kind = word(bytes, 8)?;
     Some(if kind == 0xffff { Color::Auto } else { mix(color(&bytes[..4]), color(&bytes[4..8]), kind) })
 }
-
-/// A line around something, with the room before it, as a file says it: also that there is none.
-pub(super) type Side = (Option<Border>, Length);
 
 fn side(width: u8, kind: u8, color: Color, bits: u8, lost: &mut Lost, of: What) -> Side {
     if matches!(kind, 0 | 0xff) {
@@ -383,17 +293,6 @@ impl ItemOf {
     }
 }
 
-/// What is said of paragraphs. Left is where lines start, also in a text that goes from right to left.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Paras {
-    /// Without tab stops and lines, and with an alignment for text that goes from left to right.
-    pub(super) props: ParaProps,
-    /// Tab stops that it adds or takes away.
-    tabs: Vec<(Length, Option<TabStop>)>,
-    /// The lines above, at the right, below, at the left and between.
-    borders: [Option<Side>; 5],
-}
-
 /// What is said of a paragraph beyond how it stands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Place {
@@ -463,7 +362,7 @@ pub(super) fn read_paras<'b>(
                 *(if prl.code == 0x4458 { &mut props.above } else { &mut props.below }) = Some(lines);
             }
             0x6412 => props.line_spacing = Some(line_spacing(&prl)),
-            0xc60d | 0xc615 => paras.add_tabs(prl.operand, prl.code == 0xc615),
+            0xc60d | 0xc615 => add_tabs(&mut paras.tabs, prl.operand, prl.code == 0xc615),
             0x6424..=0x6428 | 0xc64e..=0xc652 => {
                 let is_old = prl.code < 0x7000;
                 let at = usize::from(if is_old { prl.code - 0x6424 } else { prl.code - 0xc64e });
@@ -511,14 +410,6 @@ fn alignment(number: u8) -> Alignment {
     }
 }
 
-fn mirrored(alignment: Alignment) -> Alignment {
-    match alignment {
-        Alignment::Left => Alignment::Right,
-        Alignment::Right => Alignment::Left,
-        other => other,
-    }
-}
-
 fn line_spacing(prl: &Prl) -> LineSpacing {
     let (line, is_multiple) = (i64::from(prl.short()), word(prl.operand, 2).unwrap_or(0) != 0);
     match line {
@@ -529,82 +420,26 @@ fn line_spacing(prl: &Prl) -> LineSpacing {
     }
 }
 
-impl Paras {
-    fn add_tabs(&mut self, bytes: &[u8], has_reach: bool) {
-        let gone = usize::from(bytes.first().copied().unwrap_or(0));
-        let length = |at: usize| short(bytes, at).map(|n| Length::twips(i64::from(n)));
-        let mut put = |place: Length, stop: Option<TabStop>| {
-            self.tabs.retain(|(own, _)| *own != place);
-            self.tabs.push((place, stop));
+/// Takes the tab stops that a paragraph adds or takes away.
+fn add_tabs(tabs: &mut Vec<(Length, Option<TabStop>)>, bytes: &[u8], has_reach: bool) {
+    let gone = usize::from(bytes.first().copied().unwrap_or(0));
+    let length = |at: usize| short(bytes, at).map(|n| Length::twips(i64::from(n)));
+    let mut put = |place: Length, stop: Option<TabStop>| {
+        tabs.retain(|(own, _)| *own != place);
+        tabs.push((place, stop));
+    };
+    for place in (0..gone).filter_map(|k| length(1 + 2 * k)) {
+        put(place, None);
+    }
+    let from = 1 + gone * if has_reach { 4 } else { 2 };
+    let new = usize::from(bytes.get(from).copied().unwrap_or(0));
+    for k in 0..new {
+        let (Some(position), Some(byte)) = (length(from + 1 + 2 * k), bytes.get(from + 1 + 2 * new + k))
+        else {
+            break;
         };
-        for place in (0..gone).filter_map(|k| length(1 + 2 * k)) {
-            put(place, None);
-        }
-        let from = 1 + gone * if has_reach { 4 } else { 2 };
-        let new = usize::from(bytes.get(from).copied().unwrap_or(0));
-        for k in 0..new {
-            let (Some(position), Some(byte)) = (length(from + 1 + 2 * k), bytes.get(from + 1 + 2 * new + k))
-            else {
-                break;
-            };
-            let (kind, leader) = tab_of(*byte);
-            put(position, Some(TabStop { position, kind, leader }));
-        }
-    }
-
-    /// With all that it does not say as `base` has it.
-    pub(super) fn over(&self, base: &Paras) -> Paras {
-        let mut tabs = base.tabs.clone();
-        tabs.retain(|(place, _)| !self.tabs.iter().any(|(own, _)| own == place));
-        tabs.extend(self.tabs.iter().cloned());
-        let mut borders = self.borders;
-        borders.iter_mut().zip(base.borders).for_each(|(own, base)| *own = own.or(base));
-        Paras { props: self.props.over(&base.props), tabs, borders }
-    }
-
-    /// How many tab stops it says something of.
-    pub(super) fn tab_count(&self) -> usize {
-        self.tabs.len()
-    }
-
-    /// What it says, in the model's terms, over what is `below` it: `full` is both together.
-    pub(super) fn beyond(&self, below: &Paras, full: &Paras) -> ParaProps {
-        let mut props = self.props.clone();
-        if !self.tabs.is_empty() {
-            props.tabs = Some(full.tab_stops());
-        }
-        if self.borders != [None; 5] {
-            props.borders = Some(full.lines());
-        }
-        let [is_right, was_right] = [full, below].map(|paras| paras.props.right_to_left == Some(true));
-        if is_right != was_right {
-            // What is below it holds for the other side.
-            let ParaProps { left, right, alignment, .. } = full.props.clone();
-            props.left = Some(left.unwrap_or_default());
-            props.right = Some(right.unwrap_or_default());
-            props.alignment = Some(alignment.unwrap_or_default());
-        }
-        if is_right {
-            std::mem::swap(&mut props.left, &mut props.right);
-            props.alignment = props.alignment.map(mirrored);
-        }
-        props
-    }
-
-    fn tab_stops(&self) -> Vec<TabStop> {
-        let mut stops: Vec<TabStop> = self.tabs.iter().filter_map(|(_, stop)| *stop).collect();
-        stops.sort_by_key(|stop| stop.position);
-        stops.dedup_by_key(|stop| stop.position);
-        stops
-    }
-
-    fn lines(&self) -> Borders {
-        let [top, right, bottom, left, between] = self.borders.map(Option::unwrap_or_default);
-        Borders {
-            sides: Sides { top: top.0, right: right.0, bottom: bottom.0, left: left.0 },
-            between: between.0,
-            room: Sides { top: top.1, right: right.1, bottom: bottom.1, left: left.1 },
-        }
+        let (kind, leader) = tab_of(*byte);
+        put(position, Some(TabStop { position, kind, leader }));
     }
 }
 
