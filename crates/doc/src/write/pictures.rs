@@ -2,12 +2,11 @@
 
 use docmeleon_core::{Error, How, Length, Unit, What, divide};
 use docmeleon_text::{PictureKind, PlacedPicture, Sides};
+use docmeleon_word::write::pictures::sides;
 use miniz_oxide::deflate::compress_to_vec_zlib;
 
 use super::Writer;
 
-/// What a side is that nothing says anything of.
-const USUAL: Length = Length::points(72);
 /// No side may be longer, or shorter, in twips.
 const LONGEST: i64 = 31_680;
 const SHORTEST: i64 = 15;
@@ -47,15 +46,9 @@ impl Writer<'_> {
         self.budget.work(picture.data.len())?;
         // The bytes stand here three times before they are in the file.
         self.budget.memory(picture.data.len().saturating_mul(4) + 1024)?;
-        let sides = match (placed.width, placed.height) {
-            (Some(width), Some(height)) => [width, height],
-            (one, other) => {
-                self.lose(What::Picture, How::Approximated);
-                [one.or(other).unwrap_or(USUAL), other.or(one).unwrap_or(USUAL)]
-            }
-        };
+        let (sides, is_made_up) = sides(placed, picture);
         let in_twips = sides.map(|side| side.in_units(Unit::TWIP));
-        if in_twips.iter().any(|side| !(SHORTEST..=LONGEST).contains(side)) {
+        if is_made_up || in_twips.iter().any(|side| !(SHORTEST..=LONGEST).contains(side)) {
             self.lose(What::Picture, How::Approximated);
         }
         let [width, height] = in_twips.map(|side| side.clamp(SHORTEST, LONGEST) as u16);

@@ -617,7 +617,7 @@ impl Writer<'_> {
             self.lose(What::Picture, How::Dropped);
             return Ok(());
         };
-        let natural = picture::natural_size(picture.kind, &picture.data);
+        let natural = picture.natural_size();
         let PlacedPicture { width, height, crop, .. } = placed;
         let is_whole = *crop == Sides::default();
         let mut style = style_for("graphic");
@@ -631,11 +631,11 @@ impl Writer<'_> {
             let own = own.map(|own| if own > cut { own - cut } else { own });
             said.or(own).filter(|size| *size > Length::ZERO)
         };
-        let width = shown(*width, natural.map(|of| of.0), crop.left + crop.right);
-        let height = shown(*height, natural.map(|of| of.1), crop.top + crop.bottom);
+        let width = shown(*width, natural.map(|of| of[0]), crop.left + crop.right);
+        let height = shown(*height, natural.map(|of| of[1]), crop.top + crop.bottom);
         match (natural, width, height) {
             _ if is_whole => {}
-            (Some((of_width, of_height)), Some(width), Some(height)) => {
+            (Some([of_width, of_height]), Some(width), Some(height)) => {
                 // The file says it in the picture's own size.
                 let cut = |cut: Length, shown: Length, both: Length, of: Length| {
                     let all = (shown + both).max(Length::from_smallest(1));

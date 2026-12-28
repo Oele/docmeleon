@@ -2,6 +2,7 @@
 
 pub mod lists;
 pub mod paras;
+pub mod pictures;
 pub mod styles;
 pub mod tables;
 pub mod text;

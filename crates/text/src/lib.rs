@@ -8,6 +8,7 @@ mod absent;
 mod document;
 mod formula;
 mod list;
+mod picture;
 mod properties;
 mod style;
 mod word_field;
