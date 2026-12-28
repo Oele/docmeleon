@@ -1,7 +1,7 @@
 //! Reads and writes text documents in OpenDocument, the format of LibreOffice, OpenOffice and others: .odt, .ott and .fodt. A document
 //! is written as .odt.
 //!
-//! [`File`] is the first layer: a file and its parts. [`read`] makes a document of it and [`write`] a file of a document; both say
+//! [`File`] is the first layer: a file and its parts. [`read`] makes a document of it and [`write()`] a file of a document; both say
 //! what was lost. The format is described in the standard of OASIS, *Open Document Format for Office Applications* 1.3.
 
 mod field;

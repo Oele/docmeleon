@@ -1,7 +1,7 @@
 //! Reads and writes the documents of Microsoft Word for DOS, versions 1 to 6.
 //!
 //! [`File`] is the first layer: a file with its text and what holds for each stretch of it. [`read`] makes a document of it
-//! and [`write`] a file of a document; both say what was lost. The format is described in Microsoft's own words of 1989.
+//! and [`write()`] a file of a document; both say what was lost. The format is described in Microsoft's own words of 1989.
 
 use docmeleon_core::{Error, Limits, Losses};
 use docmeleon_text::Document;

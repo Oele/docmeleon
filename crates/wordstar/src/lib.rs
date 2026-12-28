@@ -1,7 +1,7 @@
 //! Reads and writes the documents of WordStar 3 to 7, the word processor for CP/M and DOS of 1982 to 1992.
 //!
 //! [`File`] is the first layer: a file with its header, its text and its styles; [`codes`] gives what is in the text. [`read`] makes a
-//! document of it and [`write`] a file of a document; both say what was lost. What the bytes mean is from WordStar International's
+//! document of it and [`write()`] a file of a document; both say what was lost. What the bytes mean is from WordStar International's
 //! description of the files of release 7, from its manuals, and from documents of the time.
 
 use docmeleon_core::{Error, Limits, Losses};

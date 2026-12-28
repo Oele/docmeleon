@@ -1,7 +1,7 @@
 //! Reads and writes the documents of MacWrite 1 to 5, Apple's word processor of 1984 to 1989. MacWrite II and Pro have
 //! formats of their own.
 //!
-//! [`File`] is the first layer: a file with its parts, byte for byte. [`read`] makes a document of it and [`write`] a file of a
+//! [`File`] is the first layer: a file with its parts, byte for byte. [`read`] makes a document of it and [`write()`] a file of a
 //! document; both say what was lost. What the bytes mean is from Apple's Macintosh Technical Notes 11 and 12, and from
 //! documents of the time.
 
