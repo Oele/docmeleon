@@ -8,12 +8,14 @@ use std::rc::Rc;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, What};
 use docmeleon_text::{Alignment, Border, Cell, CellJoin, Row, RowHeight, Sides, VerticalAlign};
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::Chars;
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::styles::Look;
 
 use super::properties::{
-    Chars, Fonts, Lost, Paras, border, color, is_said, old_border, old_shade, read_chars, read_paras, shade,
-    width,
+    Fonts, border, color, is_said, old_border, old_shade, read_chars, read_paras, shade, width,
 };
-use super::styles::Look;
 use crate::bytes::{part, short, word};
 use crate::prl::{Prl, prls};
 use crate::records::{Records, StyleOf};

@@ -1,11 +1,11 @@
 //! Paragraphs and the looks of the text in them.
 
 use docmeleon_core::{Error, How, Length, What};
-use docmeleon_text::{
-    Block, Bookmark, CharProps, Inline, InlineKind, Label, ParaProps, Paragraph, StyleId, TabStop,
-};
+use docmeleon_text::{Block, Bookmark, CharProps, Inline, InlineKind, Label, Paragraph, StyleId, TabStop};
+use docmeleon_word::read::chars::{Chars, Script};
+use docmeleon_word::read::paras::{Paras, without_list};
 
-use super::properties::{Chars, ItemOf, Marks, Paras, Place, Script, read_chars, read_paras, with_long_ones};
+use super::properties::{ItemOf, Marks, Place, read_chars, read_paras, with_long_ones};
 use super::text::{ParaAt, Stretch};
 use super::{Reader, sign, styles};
 use crate::prl::prls;
@@ -33,25 +33,6 @@ pub(super) struct Run {
     looks: [Option<CharProps>; 3],
     /// Whether its font has signs.
     has_signs: Option<bool>,
-}
-
-/// Which font a character is in; none for one that is in that of what is around it.
-fn script_of(c: char) -> Option<Script> {
-    Some(match c {
-        ' ' | '\u{a0}' | '\u{300}'..='\u{36f}' | '\u{200b}'..='\u{200f}' | '\u{2060}' => return None,
-        '\u{590}'..='\u{109f}'
-        | '\u{1780}'..='\u{17ff}'
-        | '\u{fb1d}'..='\u{fdff}'
-        | '\u{fe70}'..='\u{fefc}' => Script::Complex,
-        '\u{1100}'..='\u{11ff}'
-        | '\u{2e80}'..='\u{a4cf}'
-        | '\u{ac00}'..='\u{d7ff}'
-        | '\u{f900}'..='\u{faff}'
-        | '\u{fe30}'..='\u{fe4f}'
-        | '\u{ff00}'..='\u{ffef}'
-        | '\u{20000}'..='\u{3ffff}' => Script::East,
-        _ => Script::West,
-    })
 }
 
 /// How deep in tables a paragraph is, and whether it ends a cell or a row.
@@ -141,16 +122,8 @@ impl Reader<'_> {
                     }
                 }
                 None => {
-                    // It stands as if the style had no list.
-                    let all = &self.sheet.paras;
-                    let [bare, with] = [&full.bare, &full.paras].map(|paras| paras.over(all).props);
-                    let of = |paras: ParaProps| ParaProps {
-                        left: Some(paras.left.unwrap_or_default()),
-                        right: Some(paras.right.unwrap_or_default()),
-                        first_line: Some(paras.first_line.unwrap_or_default()),
-                        ..ParaProps::default()
-                    };
-                    said.props = said.props.over(&of(bare).without(&of(with)));
+                    let bare = without_list(&full.bare, &full.paras, &self.sheet.paras);
+                    said.props = said.props.over(&bare);
                 }
             }
         }
@@ -299,7 +272,7 @@ impl Reader<'_> {
         let mut piece = String::new();
         for c in text.chars() {
             let c = if has_signs { sign(c) } else { c };
-            let own = if is_complex { Some(Script::Complex) } else { script_of(c) };
+            let own = if is_complex { Some(Script::Complex) } else { Script::of(c) };
             if let Some(own) = own.filter(|own| *own != script) {
                 self.put_piece(&mut piece, script)?;
                 script = own;

@@ -9,10 +9,13 @@ use std::rc::Rc;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Unit, What};
 use docmeleon_text::{Alignment, Border, Cell, CellJoin, Row, RowHeight, Sides, VerticalAlign};
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::Chars;
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::styles::Look;
 
 use super::events::Events;
-use super::properties::{Chars, Lost, Names, Paras, border, measure, shading};
-use super::styles::Look;
+use super::properties::{Names, border, measure, read_paras, shading};
 use crate::names::{Element, Node, Of, has, is_on, val, val_of};
 
 /// How far a style that is based on others is followed.
@@ -85,7 +88,7 @@ impl TableStyles {
         let mut style = Style::default();
         let text = |node: &Node, names: &mut Names, lost: &mut Lost| {
             let chars = node.child("rPr").map(|n| names.chars(n, lost)).unwrap_or_default();
-            (chars, node.child("pPr").map(|n| Paras::read(n, lost)).unwrap_or_default())
+            (chars, node.child("pPr").map(|n| read_paras(n, lost)).unwrap_or_default())
         };
         if let Some(table) = node.child("tblPr") {
             style.parts[0].lines = lines(table.child("tblBorders"), lost);

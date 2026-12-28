@@ -10,8 +10,10 @@ use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_text::{
     Alignment, Counter, Inline, InlineKind, Item, LabelEnd, LabelPart, Level, List, ListId, NumberKind,
 };
+use docmeleon_word::Lost;
+use docmeleon_word::read::paras::Paras;
 
-use super::properties::{Lost, Names, Paras};
+use super::properties::{Names, read_paras};
 use crate::names::{Event, Node, Of, Xml, is_on, val_of};
 
 /// Lists have nine levels.
@@ -318,7 +320,7 @@ fn level(node: &Node, names: &mut Names, lost: &mut Lost) -> LevelOf {
         chars,
         ..Level::default()
     };
-    let paras = node.child("pPr").map(|node| Paras::read(node, lost)).unwrap_or_default();
+    let paras = node.child("pPr").map(|node| read_paras(node, lost)).unwrap_or_default();
     let level = Level { paras: paras.beyond(&Paras::default(), &paras), ..level };
     LevelOf {
         level,

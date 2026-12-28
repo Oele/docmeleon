@@ -1,23 +1,19 @@
 //! The style sheet (ECMA-376 part 1, 17.7), and what text comes to that has these styles.
-//!
-//! Word puts together what it says of a text otherwise than the model does. A property such as bold is off again where both the
-//! paragraph's and the character style have it; the style of a table lies below that of a paragraph; and letters of East Asia, of
-//! Hebrew and the like have fonts and sizes of their own. What the model would come to otherwise is said at the text itself.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use docmeleon_core::{Budget, Error, Length};
 use docmeleon_text::{CharProps, Document, Item, ParaProps, Style, StyleId, StyleKind};
-use docmeleon_word::toggle;
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::{Chars, Script};
+use docmeleon_word::read::paras::Paras;
+use docmeleon_word::read::styles::{Look, in_order, unsaid, unsaid_paras};
 
 use super::lists::Lists;
-use super::properties::{Chars, Lost, Names, Paras, Script};
+use super::properties::{Names, read_paras};
 use super::tables::TableStyles;
 use crate::names::{Event, NO_STYLE, Node, Of, Xml, has, val_of};
-
-/// How far styles that are based on others are followed.
-const DEEPEST: usize = 100;
 
 /// The list that a paragraph is an item of, by its name in the file, and the level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -48,15 +44,6 @@ pub(super) struct Full {
     /// The same without what the levels of lists say.
     pub(super) bare: Paras,
     pub(super) item: ItemOf,
-}
-
-/// What a table says of the text in a cell.
-#[derive(Debug, Default)]
-pub(super) struct Look {
-    /// Looks that are the same have the same number; 0 is none.
-    pub(super) number: usize,
-    pub(super) chars: Chars,
-    pub(super) paras: Paras,
 }
 
 /// Text in a paragraph style and a character style, with the number of what a table says of it, in letters of a script.
@@ -107,7 +94,7 @@ impl Sheet {
                 sheet.chars = node.child("rPr").map(|n| names.chars(n, lost)).unwrap_or_default();
             } else if e.is(Of::Word, "pPrDefault") {
                 let node = xml.node(e);
-                sheet.paras = node.child("pPr").map(|n| Paras::read(n, lost)).unwrap_or_default();
+                sheet.paras = node.child("pPr").map(|n| read_paras(n, lost)).unwrap_or_default();
             } else if e.is(Of::Word, "style") {
                 let before = xml.place();
                 let node = xml.node(e);
@@ -151,21 +138,11 @@ impl Sheet {
         budget.memory(raw.len().saturating_mul(size_of::<Style>() + 2 * size_of::<Full>()))?;
         sheet.full.resize_with(raw.len(), Full::default);
         document.styles.resize_with(raw.len(), Style::default);
-        let mut is_done = vec![false; raw.len()];
-        for start in 0..raw.len() {
-            // Down to a style that is done or is based on none, and back.
-            let mut path = Vec::new();
-            let mut next = Some(start);
-            while let Some(at) = next.filter(|&at| !is_done[at] && path.len() < DEEPEST) {
-                is_done[at] = true;
-                path.push(at);
-                next = sheet.base(&raw[at]).map(|id| id.0 as usize);
-            }
-            for at in path.into_iter().rev() {
-                let base = sheet.base(&raw[at]).filter(|base| base.0 as usize != at);
-                let style = sheet.style(&raw[at], at, base, names, lists, document, lost, budget)?;
-                document.styles[at] = style;
-            }
+        let bases: Vec<_> = raw.iter().map(|raw| sheet.base(raw)).collect();
+        for at in in_order(&bases) {
+            let base = bases[at].filter(|base| base.0 as usize != at);
+            let style = sheet.style(&raw[at], at, base, names, lists, document, lost, budget)?;
+            document.styles[at] = style;
         }
         Ok(sheet)
     }
@@ -218,7 +195,7 @@ impl Sheet {
         if raw.kind == StyleKind::Paragraph {
             style.next = val_of(node, "next").and_then(|id| self.paragraph.get(id).copied());
             style.next = style.next.filter(|next| next.0 as usize != at);
-            let own = node.child("pPr").map(|node| Paras::read(node, lost)).unwrap_or_default();
+            let own = node.child("pPr").map(|node| read_paras(node, lost)).unwrap_or_default();
             let item = node.child("pPr").and_then(|n| n.child("numPr")).map(ItemOf::read);
             let mut said = own.clone();
             full.item = under.item.clone();
@@ -295,31 +272,15 @@ impl Sheet {
         let nothing = Chars::default();
         let [of_paragraph, of_character] =
             [paragraph, character].map(|id| self.full(id).map_or(&nothing, |full| &full.chars));
-        let all = &self.chars;
-        let have = of_character.props.over(&of_paragraph.props).over(&all.props);
-        let defaults = all.of(script);
-        let mut under = of_paragraph.of(script);
-        if look.number > 0 {
-            // What the paragraph's style has as all text has it gives way to the table's.
-            under = under.without(&defaults).over(&look.chars.of(script)).over(&under);
-        }
-        let mut wanted = of_character.of(script).over(&under);
-        toggle(&mut wanted, &of_character.of(script), &under, &defaults);
-        let unsaid = Rc::new(wanted.over(&defaults).without(&have));
+        let unsaid = Rc::new(unsaid(of_character, of_paragraph, of_paragraph, look, &self.chars, script));
         self.known.insert(key, unsaid.clone());
         Ok(unsaid)
     }
 
     /// The same of a paragraph, for what a table says.
     pub(super) fn unsaid_paras(&self, paragraph: Option<StyleId>, look: &Look) -> ParaProps {
-        if look.number == 0 {
-            return ParaProps::default();
-        }
         let nothing = Paras::default();
-        let under = &self.full(paragraph).map_or(&nothing, |full| &full.paras).props;
-        let all = &self.paras.props;
-        let wanted = under.without(all).over(&look.paras.props).over(under).over(all);
-        wanted.without(&under.over(all))
+        unsaid_paras(self.full(paragraph).map_or(&nothing, |full| &full.paras), look, &self.paras)
     }
 
     /// The looks of a mark at the end of a paragraph, or of a label, which have no style of their own in the model.

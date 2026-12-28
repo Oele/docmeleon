@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_text::{Document, NoteKind};
+use docmeleon_word::Lost;
 
 use crate::File;
 use crate::names::{Event, Node, Of, Xml};
@@ -22,7 +23,7 @@ use drawing::Pictures;
 use events::Events;
 use lists::Lists;
 use package::Package;
-use properties::{Lost, Names};
+use properties::Names;
 use story::At;
 use styles::Sheet;
 

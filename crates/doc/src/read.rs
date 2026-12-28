@@ -18,6 +18,7 @@ use std::sync::Arc;
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
 use docmeleon_packing::charset;
 use docmeleon_text::{Bookmark, Document, NoteKind, Section};
+use docmeleon_word::Lost;
 
 use crate::File;
 use crate::bytes::{part, short, wide, word};
@@ -25,7 +26,7 @@ use crate::fib::{Part, table};
 use crate::records::{Places, Records, has_number, rectangle};
 use lists::{Counts, Lists};
 use pictures::Pictures;
-use properties::{Fonts, Lost};
+use properties::Fonts;
 use story::At;
 use styles::Sheet;
 use text::Text;

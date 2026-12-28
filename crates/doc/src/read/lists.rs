@@ -11,8 +11,11 @@ use docmeleon_text::{
     Alignment, CharProps, Counter, Inline, InlineKind, Item, LabelEnd, LabelPart, Level, List, ListId,
     NumberKind,
 };
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::Chars;
+use docmeleon_word::read::paras::Paras;
 
-use super::properties::{Chars, Fonts, Lost, Paras, read_chars, read_paras};
+use super::properties::{Fonts, read_chars, read_paras};
 use super::sign;
 use crate::names::number_kind;
 use crate::prl::prls;

@@ -9,6 +9,8 @@ use docmeleon_text::{
     Alignment, Block, Bookmark, Break, Field, FieldKind, Formula, Inline, InlineKind, Note, NoteId, NoteKind,
     Row, Symbol, Table,
 };
+use docmeleon_word::read::chars::Script;
+use docmeleon_word::read::styles::Look;
 
 use super::Reader;
 use super::drawing::{Drawing, Place};
@@ -16,8 +18,6 @@ use super::events::Events;
 use super::lists::Counts;
 use super::package::Text;
 use super::paragraphs::{Build, Run};
-use super::properties::Script;
-use super::styles::Look;
 use super::tables::{self, Planned};
 use crate::names::{Element, Event, Node, Of, has, is_on, val};
 

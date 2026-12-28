@@ -1,10 +1,11 @@
 //! What .doc and .docx have in common, the formats of Microsoft Word since 1997. Only for these two packages.
 
 pub mod layout;
+pub mod read;
 pub mod write;
 
 use docmeleon_core::{How, What};
-use docmeleon_text::{Block, Capitals, CharProps, Strike};
+use docmeleon_text::{Alignment, Block, Capitals, CharProps, Strike};
 
 /// The name of what belongs to both formats, for what is their own in a document.
 pub const NAME: &str = "word";
@@ -20,6 +21,15 @@ pub fn shows(block: &Block) -> bool {
     match block {
         Block::Paragraph(p) => !p.is_empty(),
         Block::Table(_) => true,
+    }
+}
+
+/// The same alignment for who counts from the other side.
+pub fn mirrored(alignment: Alignment) -> Alignment {
+    match alignment {
+        Alignment::Left => Alignment::Right,
+        Alignment::Right => Alignment::Left,
+        other => other,
     }
 }
 

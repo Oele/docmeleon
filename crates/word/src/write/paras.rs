@@ -3,6 +3,8 @@
 use docmeleon_core::{Color, Length, Unit};
 use docmeleon_text::{Alignment, Borders, LineSpacing, Lines, ParaProps, Sides};
 
+use crate::mirrored;
+
 /// The farthest that Word's own measures go, 22 inches in twips.
 pub const FARTHEST: i64 = 31_680;
 
@@ -44,11 +46,7 @@ fn plain_paras() -> ParaProps {
 /// The other side, where lines go from right to left: left is where they start in the file.
 fn turned(mut props: ParaProps) -> ParaProps {
     std::mem::swap(&mut props.left, &mut props.right);
-    props.alignment = props.alignment.map(|alignment| match alignment {
-        Alignment::Left => Alignment::Right,
-        Alignment::Right => Alignment::Left,
-        other => other,
-    });
+    props.alignment = props.alignment.map(mirrored);
     props
 }
 

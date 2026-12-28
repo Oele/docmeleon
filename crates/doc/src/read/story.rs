@@ -7,12 +7,13 @@ use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
     Alignment, Block, Break, Field, FieldKind, Inline, InlineKind, Note, NoteId, Row, Symbol, Table,
 };
+use docmeleon_word::read::chars::Script;
+use docmeleon_word::read::styles::Look;
 
 use super::Reader;
 use super::lists::Counts;
 use super::paragraphs::{Build, Run, nesting};
-use super::properties::{Script, with_long_ones};
-use super::styles::Look;
+use super::properties::with_long_ones;
 use super::tables::{self, Planned, RawRow};
 use super::text::{CELL, ParaAt, west};
 use crate::bytes::{long, part, word};
