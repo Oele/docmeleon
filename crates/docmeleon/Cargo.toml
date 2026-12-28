@@ -16,7 +16,7 @@ macwrite = ["dep:docmeleon-macwrite"]
 odt = ["dep:docmeleon-odt"]
 # Rich Text Format.
 rtf = ["dep:docmeleon-rtf"]
-# WordPerfect 5.0 and 5.1.
+# WordPerfect 4.0 and later.
 wordperfect = ["dep:docmeleon-wordperfect"]
 # Windows Write.
 write = ["dep:docmeleon-write"]

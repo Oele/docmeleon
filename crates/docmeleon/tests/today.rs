@@ -34,7 +34,7 @@ fn count(document: &Document) -> usize {
 
 #[test]
 fn numbers_of_lists_stay_in_every_format() {
-    for &format in Format::ALL {
+    for &format in Format::ALL.iter().filter(|format| format.can_save()) {
         let mut tried = 0;
         for seed in 0..400 {
             let has = Has { notes: true, today: true, ..Has::default() };
