@@ -1104,7 +1104,7 @@ fn a_table() {
         borders: all_around(border(BorderKind::Single, 16)),
         ..cell_of(width, vec![plain(text)])
     };
-    let row = |cells| Row { cells, padding: wpu(100), ..Row::default() };
+    let row = |cells| Row { cells, padding: Sides::beside(wpu(100)), ..Row::default() };
     let heading = Row { heading: true, ..row(vec![cell(2000, "a"), cell(3000, "b")]) };
     let table = Table { rows: vec![heading, row(vec![cell(2000, "c"), cell(3000, "d")])] };
     let blocks = vec![plain("before"), Block::Table(table), plain("after")];
@@ -1117,7 +1117,7 @@ fn a_table() {
     assert_eq!((place, widths), (vec![0, 10], vec![2000, 3000]));
     // The columns, the number of the table as that of a box is written, the left edge, room at both sides of the text and above and
     // below it, and how many rows are headings.
-    assert_eq!(about[..8], [2, 1 << 5 | 1, 1200, 100, 100, 40, 0, 1]);
+    assert_eq!(about[..8], [2, 1 << 5 | 1, 1200, 100, 100, 0, 0, 1]);
     assert_eq!(cells(&written), [[1, 0, 1, 1, 0], [1, 1, 1, 1, 0], [1, 0, 1, 1, 0], [1, 1, 1, 1, 0]]);
     // Rows have more than one line and are as high as their text. A line between two cells is above or left of the second.
     let (top, left, bottom, right) = (1, 1 << 3, 1 << 8, 1 << 11);
@@ -1244,7 +1244,7 @@ fn what_stands_in_cells() {
     let bold = CharProps { bold: Some(true), ..chars() };
     let of = vec![looks(bold, "a"), inline(InlineKind::Tab), Inline::text("b")];
     let cell = cell_of(3000, vec![paragraph(indented, of), plain("c")]);
-    let row = Row { cells: vec![cell], padding: wpu(100), ..Row::default() };
+    let row = Row { cells: vec![cell], padding: Sides::beside(wpu(100)), ..Row::default() };
     let written = save_whole(&document(vec![Block::Table(Table { rows: vec![row] })]));
     // Bit 2 is for a tab in a cell.
     let expected = "[d2.11][dc.1][dc.0]{c3 12}{c2 00 600 1900 1900 0}a{c4 12}{c1 06 2500 2500 0}b{c6 4100 1900}<0a>c[dc.2]";
@@ -1291,7 +1291,7 @@ fn a_table_that_only_a_box_can_have() {
     assert_eq!(box_words(data, &[4]), [1 << 5 | 1]);
     assert_eq!((data[2], data[3]), (2, 0x20));
     let width = (7800 - 600) / 2;
-    let height = 200 + 40;
+    let height = 200;
     assert_eq!(box_words(data, &[8, 10, 40, 107, 109]), [width, height, height, width, height]);
     // Text as WordPerfect has it, after a caption that is not there.
     assert_eq!((data[52 - 4], box_words(data, &[119])), (16, vec![0]));

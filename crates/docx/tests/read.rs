@@ -1,6 +1,6 @@
 //! Files made by hand, and what comes of them.
 
-use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, What};
+use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, Unit, What};
 use docmeleon_docx::{File, is_docx, open, save};
 use docmeleon_text::*;
 
@@ -140,6 +140,20 @@ fn styles_and_what_is_said_twice() {
 }
 
 #[test]
+fn raised_and_superscript() {
+    let of = |props: &str| {
+        let (document, losses) =
+            read(&format!("<w:p><w:r><w:rPr>{props}</w:rPr><w:t>a</w:t></w:r></w:p>"), &[]);
+        (paragraphs(&document)[0].inlines[0].props.position, losses.iter().map(|loss| loss.how).collect())
+    };
+    let raised = "<w:position w:val=\"6\"/>";
+    assert_eq!(of(raised), (Some(Position::Raised(Length::points(3))), vec![]));
+    let both = format!("{raised}<w:vertAlign w:val=\"superscript\"/>");
+    assert_eq!(of(&both), (Some(Position::Super), vec![How::Approximated]));
+    assert_eq!(of(&both.replace("\"6\"", "\"0\"")), (Some(Position::Super), vec![]));
+}
+
+#[test]
 fn lists_are_counted_as_word_does() {
     let numbering = "<w:abstractNum w:abstractNumId=\"4\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>\
         <w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/>\
@@ -190,6 +204,66 @@ fn tables() {
     let joins = [0, 1, 2].map(|r| table.rows[r].cells[0].join);
     assert_eq!(joins, [CellJoin::First, CellJoin::WithAbove, CellJoin::None]);
     assert_eq!(table.rows[0].cells[1].fill, Color::Rgb(Rgb::from_bytes([255, 0, 0])));
+}
+
+#[test]
+fn styles_in_a_circle() {
+    let style = |id: &str, base: &str, look: &str| {
+        format!(
+            "<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{id}\"/><w:basedOn w:val=\"{base}\"/>\
+             <w:rPr>{look}</w:rPr></w:style>"
+        )
+    };
+    let styles = [style("A", "B", "<w:b/>"), style("B", "A", "<w:i/>"), style("C", "C", "<w:b/>")].concat();
+    let (document, losses) =
+        read("<w:p><w:pPr><w:pStyle w:val=\"A\"/></w:pPr></w:p>", &[("styles", &styles)]);
+    let bases: Vec<_> = document.styles.iter().map(|style| style.based_on).collect();
+    assert_eq!(bases, [Some(StyleId(1)), None, None]);
+    assert_eq!(document.styles[0].chars.bold, Some(true));
+    assert_eq!(
+        losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect::<Vec<_>>(),
+        [(What::Style, How::Approximated, 2)]
+    );
+}
+
+/// Word makes up the room itself then, and how much depends on what is beside a paragraph.
+#[test]
+fn automatic_room() {
+    let spacing =
+        "<w:spacing w:before=\"100\" w:beforeAutospacing=\"1\" w:after=\"100\" w:afterAutospacing=\"1\"/>";
+    let styles = format!(
+        "<w:style w:type=\"paragraph\" w:styleId=\"W\"><w:name w:val=\"Web\"/><w:pPr>{spacing}</w:pPr></w:style>"
+    );
+    let numbering = "<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/>\
+        <w:lvlText w:val=\"%1.\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>";
+    let styled = |more: &str| {
+        format!("<w:p><w:pPr><w:pStyle w:val=\"W\"/>{more}</w:pPr><w:r><w:t>a</w:t></w:r></w:p>")
+    };
+    let item = styled("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>");
+    let body = [
+        styled(""),
+        format!("<w:p><w:pPr>{spacing}</w:pPr></w:p>"),
+        item.clone(),
+        item,
+        // This one says a length, and that holds only if it says as well that the room is not automatic.
+        styled("<w:spacing w:before=\"60\"/>"),
+        styled("<w:spacing w:before=\"60\" w:beforeAutospacing=\"0\"/>"),
+        styled("<w:spacing w:beforeAutospacing=\"0\"/>"),
+    ];
+    let room = |compat: &str| {
+        let settings = format!("<w:compat>{compat}</w:compat>");
+        let others = [("styles", &styles[..]), ("numbering", numbering), ("settings", &settings)];
+        let (document, _) = read(&body.concat(), &others);
+        let room = paragraphs(&document).into_iter().map(|p| {
+            let ParaProps { above, below, .. } = document.paras_at(&p.props, p.style);
+            [above, below].map(|room| room.unwrap_or_default().in_units(Unit::TWIP))
+        });
+        assert!(paragraphs(&document).iter().all(|p| p.own.is_empty()));
+        room.collect::<Vec<_>>()
+    };
+    assert_eq!(room(""), [[0, 280], [280, 280], [280, 0], [0, 280], [280, 280], [60, 280], [100, 280]]);
+    let apart = "<w:doNotUseHTMLParagraphAutoSpacing/>";
+    assert_eq!(room(apart), [[100, 200], [100, 200], [100, 0], [0, 200], [100, 200], [60, 200], [100, 200]]);
 }
 
 #[test]

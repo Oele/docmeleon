@@ -532,6 +532,9 @@ impl Writer<'_> {
         if document.mirrored_margins {
             self.out.word("margmirror");
         }
+        if document.shared_room {
+            self.out.word("htmautsp");
+        }
         let mut options = std::mem::take(&mut self.options);
         if self.has_hyphens {
             self.out.number("hyphauto", 1);

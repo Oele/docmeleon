@@ -126,6 +126,11 @@ impl Writer<'_> {
             self.out.number("expnd", in_units(spacing, Unit::QUARTER_POINT));
             self.out.number("expndtw", twips(spacing));
         }
+        let is_said = |size: &Length| *size != Length::ZERO || says(style, size, |c| &c.kerning);
+        if let Some(size) = chars.kerning.filter(is_said) {
+            let least = i32::from(size > Length::ZERO);
+            self.out.number("kerning", in_units(size, Unit::HALF_POINT).max(least));
+        }
         if let Some(name) = &chars.language {
             match language::number(name) {
                 Some(number) => self.out.number("lang", number.into()),

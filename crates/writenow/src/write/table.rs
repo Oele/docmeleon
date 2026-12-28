@@ -54,7 +54,11 @@ impl<'a> Writer<'a> {
             Along::Right => Alignment::Right,
             Along::Left | Along::Justify => Alignment::Left,
         };
-        if table.iter().any(|row| points(row.padding) < points(PADDING)) {
+        let fits = |row: &&Row| {
+            let Sides { top, right, bottom, left } = row.padding;
+            left == right && points(left) >= points(PADDING) && top.max(bottom) <= Length::ZERO
+        };
+        if !table.iter().all(fits) {
             self.lose(What::Table, How::Approximated);
         }
         let (mut cells, rows) = self.places(&table, left)?;
@@ -198,7 +202,7 @@ impl<'a> Writer<'a> {
                     rows: [r, r],
                     left: from,
                     right: to,
-                    padding: row.padding,
+                    padding: row.padding.left,
                     lines: lines.map(line_of),
                 });
             }

@@ -1,0 +1,21 @@
+[package]
+name = "docmeleon-doc"
+description = "Reads and writes the .doc of Word 97 to 2003 for Docmeleon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-packing.workspace = true
+docmeleon-text.workspace = true
+docmeleon-word.workspace = true
+miniz_oxide.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true

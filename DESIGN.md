@@ -13,12 +13,13 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-text` | The model of a text document | core |
 | `docmeleon-packing` | MacBinary, AppleSingle and AppleDouble, BinHex, resource forks, OLE, ZIP; old character sets | core |
 | `docmeleon-pictures` | PICT, WPG and WMF to PNG or SVG, when a program asks for it | core |
+| `docmeleon-word` | What .doc and .docx have in common, and RTF with them | core, text |
 | `docmeleon-rtf`, `docmeleon-macwrite`, … | One per format | core, text, what it needs of the others |
 | `docmeleon` | The front door: recognises a file, `open`, `save`, what each format can do. Each format is a Cargo feature | all chosen |
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh, ZIP and XML in the packing, RTF, MacWrite, WriteNow, WordPerfect 4 and later, .docx, OpenDocument text, Windows Write, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS, the front door, the program and the tests.
 
 A spreadsheet would get a model of its own beside `docmeleon-text`. It would share the core, the packing, the pictures and the front door. None is built now.
 
@@ -64,6 +65,8 @@ One type, `Length`: a whole number (`i64`) of 1/914,400 inch, the EMU of Office'
 - There are no floating-point numbers in the model.
 - A length is rounded once, by the writer, to the step of its format, always by the same function: to the nearest, halves away from zero. A reader
   rounds only for a unit that does not fit, with that function too. Layers in between never round.
+- Between two paragraphs there is the room below the one and the room above the other. Word of today, and OpenDocument if a setting says so, takes only the
+  larger of the two: `Document::shared_room`. A writer whose format cannot say that tells it where two paragraphs both ask for room.
 - Indents and tab stops are counted from the edge of the text, not of the paper. A format that counts from the paper is converted with the page's margins.
 - Line spacing is a multiple of a line, at least a length, or exactly a length. A multiple stays one: turning it into points takes a font's measures.
 

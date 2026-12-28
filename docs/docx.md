@@ -17,6 +17,7 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | The defaults and the styles for paragraphs and characters | The same, each with what it says itself. The name is the one that Word shows |
 | Properties that a paragraph style and a character style both switch on | Off, as in Word |
 | Fonts of the theme | Their names |
+| Superscript and subscript that is raised or lowered as well | Superscript or subscript. That is told |
 | A font whose letters are signs | The codes, at U+F000 and up, with the font |
 | Lists | Lists, and at each item its number as Word shows it. Where a list goes on in another one, or an item starts anew, the item says its number |
 | Tables, with their style | Tables, also in each other. What the table style says of the first row, of bands and of corners is said by the cells and their text. A cell that is wider stays so; cells that are one down the page are joined |
@@ -27,19 +28,25 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | Text boxes | Paragraphs after the one that they are in. That is told |
 | Changes that were tracked | As if they were accepted. That is told |
 | Formulas | Text on one line: `(a+b)/2`. That is told |
-| How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for this format only |
+| How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for .doc and .docx only |
+| Room above and below a paragraph that is up to Word (`w:beforeAutospacing`) | The length that Word gives it, see below. That is told |
 | Content controls, smart tags | What is in them |
 
 Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
 
-Left out without a word: marks of spelling and of editing sessions, what is only for the screen, kerning and ligatures, and what the table of fonts says of a font.
+Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and what the table of fonts says of a font.
+
+**Automatic room** is what a browser would leave, says the standard. In LibreOffice that is 14 points above and below; none above the first paragraph of a text, a cell or a note, none below the last one of a cell or a note, and none between
+two items of the same list. In a file with the switch `doNotUseHTMLParagraphAutoSpacing` it is 5 points above and 10 below by the standard, and only items of a list have nothing between them; there LibreOffice takes the numbers that stand
+beside it in the file, which mostly are 5 and 5. The reader does as the standard says. RTF and .doc have the same, by the same code.
 
 Where a file has a thing in two forms, one for newer programs, the reader takes the one that it knows all of.
 
 ## What is written
 
 The transitional form, as Word 2013 and later save it. A document that came from a file of an older version stays one for that version, since Word sets some things otherwise there: the sides of tables stand out by the room in
-their cells, and the space above a paragraph counts at the top of a page or not. Any other needs no "compatibility mode". What the document says stays where it says it: a style says what the style says, and text says only what differs. What
+their cells, and the space above a paragraph counts at the top of a page or not. Any other needs no "compatibility mode", but the switch
+`doNotUseHTMLParagraphAutoSpacing` where a document has all the room between two paragraphs that they both ask for: today's Word leaves the larger of the two. What the document says stays where it says it: a style says what the style says, and text says only what differs. What
 has no place, or has it in another way:
 
 - **Text without a style.** In Word all text has one. If the document has a style by the name of Normal, text without a style gets an empty one, *Without Style*, which this reader takes out again. If it has none, the empty one is Normal.

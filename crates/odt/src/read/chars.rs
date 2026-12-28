@@ -13,7 +13,7 @@ use docmeleon_packing::xml::Element;
 use docmeleon_text::{Capitals, CharProps, Position, Strike, Underline};
 
 use crate::names::Of;
-use crate::units::{self, HUNDRED};
+use crate::units::{self, ANY_SIZE, HUNDRED};
 
 /// The names of fonts by the names that a file has for them.
 pub(super) type Fonts = HashMap<String, Arc<str>>;
@@ -112,6 +112,9 @@ impl Look {
             Some("normal") => chars.spacing = Some(Length::ZERO),
             Some(text) => chars.spacing = units::length(text).or(chars.spacing),
             None => {}
+        }
+        if let Some(text) = said.get("letter-kerning") {
+            chars.kerning = Some(if units::is_true(text) { ANY_SIZE } else { Length::ZERO });
         }
         if let Some(text) = said.get("text-outline") {
             chars.outline = Some(units::is_true(text));

@@ -15,7 +15,8 @@ pub struct Document {
     pub default_chars: CharProps,
     /// How paragraphs stand where nothing else is said.
     pub default_paras: ParaProps,
-    /// How far tab stops are apart after a paragraph's own ones.
+    /// How far tab stops are apart after a paragraph's own ones. None is only for a document that was not read from a file: then it is
+    /// as each program likes.
     pub default_tab: Option<Length>,
     /// Its styles; a [`StyleId`] is a place in it.
     pub styles: Vec<Style>,
@@ -35,6 +36,8 @@ pub struct Document {
     pub even_pages_differ: bool,
     /// On even pages the left and the right margin change places.
     pub mirrored_margins: bool,
+    /// Between two paragraphs stands the larger of the room below the one and the room above the other. Without this there is both.
+    pub shared_room: bool,
     /// What belongs to one format.
     pub own: Vec<Own>,
 }
@@ -152,6 +155,20 @@ pub struct Sides<T> {
     pub bottom: T,
     /// At the left.
     pub left: T,
+}
+
+impl<T> Sides<T> {
+    /// The same of what each side has.
+    pub fn map<U>(self, mut of: impl FnMut(T) -> U) -> Sides<U> {
+        Sides { top: of(self.top), right: of(self.right), bottom: of(self.bottom), left: of(self.left) }
+    }
+}
+
+impl Sides<Length> {
+    /// As much at the right as at the left, and nothing above and below.
+    pub const fn beside(length: Length) -> Sides<Length> {
+        Sides { top: Length::ZERO, right: length, bottom: Length::ZERO, left: length }
+    }
 }
 
 /// Columns.
@@ -454,8 +471,8 @@ pub struct Row {
     pub left: Length,
     /// How high it is.
     pub height: RowHeight,
-    /// The room between a cell's edge and its text, at the left and the right.
-    pub padding: Length,
+    /// The room between the edges of its cells and their text.
+    pub padding: Sides<Length>,
     /// It is shown again on each page that the table goes on.
     pub heading: bool,
     /// All of it on one page.

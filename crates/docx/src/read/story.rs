@@ -1,14 +1,18 @@
 //! The walk through a text: the main one, a header, a footer or a note, with the tables, text boxes and fields in it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{
-    Alignment, Block, Bookmark, Break, Field, FieldKind, Formula, Inline, InlineKind, Note, NoteId, NoteKind,
-    Row, Symbol, Table,
+    Block, Bookmark, Break, Field, FieldKind, Formula, Inline, InlineKind, Note, NoteId, NoteKind, Row,
+    Symbol, Table,
 };
+use docmeleon_word::read::chars::Script;
+use docmeleon_word::read::inlines::{begin_with_mark, first_of, last_inlines, put};
+use docmeleon_word::read::styles::Look;
+use docmeleon_word::read::tables::{join_across, turn};
 
 use super::Reader;
 use super::drawing::{Drawing, Place};
@@ -16,8 +20,6 @@ use super::events::Events;
 use super::lists::Counts;
 use super::package::Text;
 use super::paragraphs::{Build, Run};
-use super::properties::Script;
-use super::styles::Look;
 use super::tables::{self, Planned};
 use crate::names::{Element, Event, Node, Of, has, is_on, val};
 
@@ -105,7 +107,7 @@ pub(super) struct At<'p> {
     pub(super) run: Run,
     pub(super) counts: Counts,
     /// The places with names that have started, by their numbers in the file.
-    places: HashMap<String, Arc<str>>,
+    places: BTreeMap<String, Arc<str>>,
     drawing: Drawing,
     ruby: Option<String>,
     /// The note whose own mark the text is.
@@ -120,19 +122,11 @@ impl<'p> At<'p> {
             stories: vec![Story { width, ..Story::default() }],
             run: Run::default(),
             counts: Counts::default(),
-            places: HashMap::new(),
+            places: BTreeMap::new(),
             drawing: Drawing::default(),
             ruby: None,
             marked: None,
         }
-    }
-}
-
-/// The last paragraph of a text, also if that is in a table.
-fn last_inlines(blocks: &mut [Block]) -> Option<&mut Vec<Inline>> {
-    match blocks.last_mut()? {
-        Block::Paragraph(p) => Some(&mut p.inlines),
-        Block::Table(table) => last_inlines(&mut table.rows.last_mut()?.cells.last_mut()?.blocks),
     }
 }
 
@@ -245,10 +239,9 @@ impl<'p> Reader<'p> {
             "tc" => {
                 let Some(table) = &mut self.story().table else { return Ok(Some(End::Nothing)) };
                 let look = table.row.looks.get(table.cells).cloned().unwrap_or_default();
-                let width =
-                    table.row.row.cells.get(table.cells).map_or(Length::ZERO, |cell| {
-                        cell.width - table.row.row.padding - table.row.row.padding
-                    });
+                let width = table.row.row.cells.get(table.cells).map_or(Length::ZERO, |cell| {
+                    cell.width - table.row.row.padding.left - table.row.row.padding.right
+                });
                 table.cells += 1;
                 self.begin_story(look, width.max(Length::points(18)))?;
                 return Ok(Some(End::Cell));
@@ -522,34 +515,9 @@ impl<'p> Reader<'p> {
     fn end_row(&mut self) {
         let Some(table) = &mut self.story().table else { return };
         let Planned { mut row, goes_across, is_backward, .. } = std::mem::take(&mut table.row);
-        if goes_across.contains(&true) {
-            for (cell, goes_across) in std::mem::take(&mut row.cells).into_iter().zip(goes_across) {
-                match row.cells.last_mut().filter(|_| goes_across) {
-                    Some(first) => {
-                        first.width = first.width + cell.width;
-                        first.borders.right = cell.borders.right;
-                        let shows = |block: &Block| match block {
-                            Block::Paragraph(p) => !p.is_empty(),
-                            Block::Table(_) => true,
-                        };
-                        if cell.blocks.iter().any(shows) {
-                            first.blocks.extend(cell.blocks);
-                        }
-                    }
-                    None => row.cells.push(cell),
-                }
-            }
-        }
+        join_across(&mut row, &goes_across);
         if is_backward {
-            row.cells.reverse();
-            for cell in &mut row.cells {
-                std::mem::swap(&mut cell.borders.left, &mut cell.borders.right);
-            }
-            row.alignment = match row.alignment {
-                Alignment::Left => Alignment::Right,
-                Alignment::Right => Alignment::Left,
-                other => other,
-            };
+            turn(&mut row);
         }
         if !row.cells.is_empty() {
             table.rows.push(row);
@@ -624,18 +592,8 @@ impl<'p> Reader<'p> {
             (None, Some(build)) => &mut build.paragraph.inlines,
             (None, None) => return Ok(()),
         };
-        if let InlineKind::Text(text) = &inline.kind
-            && let Some(last) = target.last_mut()
-            && (last.style, &last.props) == (inline.style, &inline.props)
-            && let InlineKind::Text(before) = &mut last.kind
-        {
-            before.push_str(text);
-            let len = text.len();
-            return self.budget.memory(len);
-        }
-        let text = if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
-        target.push(inline);
-        self.budget.memory(size_of::<Inline>() + text)
+        let size = put(inline, target);
+        self.budget.memory(size)
     }
 
     // Fields.
@@ -672,7 +630,7 @@ impl<'p> Reader<'p> {
         match kind {
             Some(_) if is_link && result.is_empty() => Ok(()),
             Some(kind) if is_link || !field.is_spread && !matches!(kind, FieldKind::Link(_)) => {
-                let (style, props) = match result.first() {
+                let (style, props) = match first_of(&result).or(result.first()) {
                     Some(first) => (first.style, first.props.clone()),
                     None => (self.at.run.style, self.looks(Script::West)?),
                 };
@@ -703,7 +661,7 @@ impl<'p> Reader<'p> {
             inlines.append(&mut inner);
             field.is_spread |= field.shows || !inlines.is_empty();
             let link = field.kind().filter(|kind| matches!(kind, FieldKind::Link(to) if !to.is_empty()));
-            inner = match (link, inlines.first()) {
+            inner = match (link, first_of(&inlines).or(inlines.first())) {
                 (Some(kind), Some(first)) => {
                     let (style, props) = (first.style, first.props.clone());
                     let kind = InlineKind::Field(Field { kind, result: inlines });
@@ -814,22 +772,6 @@ impl<'p> Reader<'p> {
             self.put(InlineKind::LineBreak)?;
         }
         self.put_text(text)
-    }
-}
-
-/// Takes a mark that a note begins with for its number: Word has it there as any text.
-fn begin_with_mark(note: &mut Note) {
-    let (Some(mark), Some(Block::Paragraph(p))) = (&note.mark, note.blocks.first_mut()) else { return };
-    let is_text = |inline: &Inline| !matches!(inline.kind, InlineKind::Bookmark(_));
-    let Some(at) = p.inlines.iter().position(is_text) else { return };
-    let InlineKind::Text(text) = &p.inlines[at].kind else { return };
-    let Some(rest) = text.strip_prefix(&mark[..]).map(str::to_owned) else { return };
-    let number = Inline { kind: InlineKind::NoteNumber, ..p.inlines[at].clone() };
-    if rest.is_empty() {
-        p.inlines[at] = number;
-    } else {
-        p.inlines[at].kind = InlineKind::Text(rest);
-        p.inlines.insert(at, number);
     }
 }
 

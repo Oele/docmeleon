@@ -86,6 +86,8 @@ properties! {
         position: Position,
         /// Room between letters beyond their own, or less if negative.
         spacing: Length,
+        /// Letters that fit stand closer together (kerning), from this size on. Zero: at no size.
+        kerning: Length,
         /// The language, by its name of today: "nl-NL".
         language: Arc<str>,
     }

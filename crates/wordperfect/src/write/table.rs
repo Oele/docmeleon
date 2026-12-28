@@ -5,8 +5,6 @@ use crate::grid::{Grid, Place, is_empty};
 
 /// So many columns WordPerfect has at most.
 const MOST_COLUMNS: usize = 32;
-/// Room above the text of a cell. The letters have more of their own below them.
-const ABOVE: u16 = 40;
 
 /// The numbers of the lines around cells, from the least to be seen to the most.
 const SINGLE: u16 = 1;
@@ -116,9 +114,9 @@ impl<'a> Writer<'a> {
             _ => frame.edges[0] + edges[0],
         }
         .max(0);
-        let padding = units(first.padding).max(0);
+        let padding = room_in(first);
         let headings = rows.iter().take_while(|row| row.heading).count();
-        let is_other = |row: &&&Row| units(row.padding).max(0) != padding || row.alignment != first.alignment;
+        let is_other = |row: &&&Row| room_in(row) != padding || row.alignment != first.alignment;
         let others =
             rows.iter().filter(is_other).count() + rows[headings..].iter().filter(|row| row.heading).count();
         for _ in 0..others {
@@ -131,15 +129,15 @@ impl<'a> Writer<'a> {
         data[2..4].copy_from_slice(&(columns as u16).to_le_bytes());
         data.resize(24 + 5 * columns, 0);
         data.extend([place, shade.unwrap_or(10)]);
-        let sides = held::word(padding);
+        let Sides { top, right, bottom, left: before } = padding.map(held::word);
         let words = [
             columns as u16,
             self.next_number(3),
             held::word(left),
-            sides,
-            sides,
-            ABOVE,
-            0,
+            before,
+            right,
+            top,
+            bottom,
             headings as u16,
             0,
             0,
@@ -194,7 +192,7 @@ impl<'a> Writer<'a> {
                 self.cell(place, is_kept, left, &edges, padding, &around)?;
                 highest = highest.max(self.out.height - start);
             }
-            let own = if height > 0 { height.into() } else { highest + i32::from(ABOVE) };
+            let own = if height > 0 { height.into() } else { highest + padding.top + padding.bottom };
             self.out.height = start.saturating_add(own);
         }
         let mut data = of_row(&before);
@@ -216,7 +214,7 @@ impl<'a> Writer<'a> {
         is_kept: bool,
         left: i32,
         edges: &[i32],
-        padding: i32,
+        padding: Sides<i32>,
         around: &Held,
     ) -> Result<(), Error> {
         let (mut flags, mut alignment) = (1, 0);
@@ -243,8 +241,8 @@ impl<'a> Writer<'a> {
             self.out.put(&Code::Fixed(0xc5, &[u8::from(!is_kept), 0, 0]));
             self.out.is_held = is_kept;
         }
-        let start = left + edges[place.from] - edges[0] + padding;
-        let end = left + edges[place.from + place.span] - edges[0] - padding;
+        let start = left + edges[place.from] - edges[0] + padding.left;
+        let end = left + edges[place.from + place.span] - edges[0] - padding.right;
         self.out.frame = Frame { edges: [start, end.max(start + 1)], is_fixed: true };
         self.out.end = None;
         self.out.also = Some(Held { alignment, ..around.clone() });
@@ -360,4 +358,9 @@ fn of_row((flags, height, words): &(u8, u16, Vec<u16>)) -> Vec<u8> {
     data.push(0x80 | (2 * words.len()) as u8);
     data.extend(words.iter().flat_map(|word| word.to_le_bytes()));
     data
+}
+
+/// The room in the cells of a row.
+fn room_in(row: &Row) -> Sides<i32> {
+    row.padding.map(|room| units(room).max(0))
 }

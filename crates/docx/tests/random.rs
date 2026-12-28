@@ -10,7 +10,7 @@ use docmeleon_docx::{File, open, save};
 use docmeleon_testing::{Has, Random, damage, document, look};
 use docmeleon_text::*;
 
-const HAS: Has = Has { nested_tables: true, notes: true, today: true };
+const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true };
 
 fn plain() -> (CharProps, ParaProps) {
     let zero = Some(Length::ZERO);
@@ -29,6 +29,7 @@ fn plain() -> (CharProps, ParaProps) {
         background: Some(Color::Auto),
         position: Some(Position::Normal),
         spacing: zero,
+        kerning: zero,
         ..CharProps::default()
     };
     let paras = ParaProps {
@@ -227,7 +228,9 @@ fn inlines(all: &mut Vec<Inline>) {
             }
             InlineKind::Field(field) => {
                 inlines(&mut field.result);
-                if let Some(first) = field.result.first() {
+                let is_place = |inline: &&Inline| matches!(inline.kind, InlineKind::Bookmark(_));
+                let first = field.result.iter().find(|inline| !is_place(inline));
+                if let Some(first) = first.or(field.result.first()) {
                     (inline.style, inline.props) = (first.style, first.props.clone());
                 }
             }

@@ -7,9 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["docx", "macwrite", "odt", "rtf", "wordperfect", "write", "writenow"]
+default = ["doc", "docx", "dosword", "macwrite", "odt", "rtf", "wordperfect", "wordstar", "write", "writenow"]
+# Word's .doc, of 97 to 2003.
+doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
 docx = ["dep:docmeleon-docx"]
+# Word for DOS.
+dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
 macwrite = ["dep:docmeleon-macwrite"]
 # OpenDocument text, .odt.
@@ -18,6 +22,8 @@ odt = ["dep:docmeleon-odt"]
 rtf = ["dep:docmeleon-rtf"]
 # WordPerfect 4.0 and later.
 wordperfect = ["dep:docmeleon-wordperfect"]
+# WordStar 3 to 7.
+wordstar = ["dep:docmeleon-wordstar"]
 # Windows Write.
 write = ["dep:docmeleon-write"]
 # WriteNow 1 to 4.
@@ -25,12 +31,15 @@ writenow = ["dep:docmeleon-writenow"]
 
 [dependencies]
 docmeleon-core.workspace = true
+docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }
+docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-wordperfect = { workspace = true, optional = true }
+docmeleon-wordstar = { workspace = true, optional = true }
 docmeleon-write = { workspace = true, optional = true }
 docmeleon-writenow = { workspace = true, optional = true }
 

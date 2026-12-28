@@ -29,8 +29,8 @@ pub(crate) struct Definition {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TableColumn {
     pub(crate) width: i32,
-    /// The room at the left and the right in each cell.
-    pub(crate) padding: [i32; 2],
+    /// The room in each cell.
+    pub(crate) padding: Sides<i32>,
     /// The attributes of its text, and where that stands.
     pub(crate) attributes: u16,
     pub(crate) place: u8,
@@ -41,8 +41,8 @@ impl Definition {
         self.columns.iter().skip(from).take(count).map(|column| column.width).sum()
     }
 
-    fn padding(&self, column: usize) -> [i32; 2] {
-        self.columns.get(column).map_or([0; 2], |column| column.padding)
+    fn padding(&self, column: usize) -> Sides<i32> {
+        self.columns.get(column).map(|column| column.padding).unwrap_or_default()
     }
 }
 
@@ -111,7 +111,7 @@ impl TableFrame {
         let table = &self.definition;
         let (from, count) = self.cell.as_ref().map_or((0, 1), |(from, _)| (*from, self.span(*from)));
         let left = table.left + table.width(0, from);
-        let (first, last) = (table.padding(from)[0], table.padding(from + count - 1)[1]);
+        let (first, last) = (table.padding(from).left, table.padding(from + count - 1).right);
         [left + first, (left + table.width(from, count) - last).max(left + first)]
     }
 
@@ -149,7 +149,7 @@ impl TableFrame {
                 Length::ZERO
             },
             height: row.height,
-            padding: length(table.padding(0)[0]),
+            padding: table.padding(0).map(length),
             heading: row.is_heading || self.rows.len() < table.headings,
             keep_together: false,
         });
@@ -222,7 +222,7 @@ pub(crate) fn is_like(table: &Table, row: &Row) -> bool {
     table.rows.last().is_some_and(|last| {
         let is_bare = |cell: &Cell| cell.borders == Sides::default();
         last.left == row.left
-            && last.padding == Length::ZERO
+            && last.padding == Sides::default()
             && last.cells.len() == row.cells.len()
             && last.cells.iter().zip(&row.cells).all(|(a, b)| a.width == b.width && is_bare(a))
     })

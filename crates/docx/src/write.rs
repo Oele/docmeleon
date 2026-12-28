@@ -15,15 +15,18 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Limits, Losses, Place, What};
-use docmeleon_packing::{windows_font, xml::escape};
+use docmeleon_packing::xml::escape;
 use docmeleon_text::{Document, Info, StyleId};
+use docmeleon_word::Lost;
+use docmeleon_word::layout::Layout;
+use docmeleon_word::read::signs::has_signs;
+use docmeleon_word::write::lists::{Counts, Numbers};
+use docmeleon_word::write::text::{Names, USUAL_FONT, is_sign};
 
 use crate::File;
-use crate::layout::Layout;
-use lists::{Counts, Numbers};
 use pictures::Media;
-use properties::{Lost, attribute, put};
-use story::{Names, Within};
+use properties::{attribute, put};
+use story::Within;
 use styles::Styles;
 
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -41,11 +44,11 @@ const WORD_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordproce
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let mut lost = Lost::new();
-    let mut numbers = Numbers::new(document);
+    let mut numbers = Numbers::new(document, usize::MAX, usize::MAX);
     let styles = Styles::new(document, &mut numbers, &mut lost, &mut budget)?;
     let mut writer = Writer {
         document,
-        layout: Layout::kept(document),
+        layout: Layout::of(document),
         budget,
         losses: Losses::new(),
         lost,
@@ -166,19 +169,6 @@ struct Fonts {
     usual: Option<Arc<str>>,
 }
 
-/// Whether Word shows signs for the letters in a font.
-fn has_signs(font: &str) -> bool {
-    windows_font::has_signs(font.trim())
-}
-
-/// The font of text that nothing says a font of.
-const USUAL_FONT: &str = "Times New Roman";
-
-/// Whether only its font can show a character: a code of a font of signs.
-fn is_sign(c: char) -> bool {
-    matches!(c, '\u{f020}'..='\u{f0ff}')
-}
-
 /// Whether a font of signs has another sign for a letter.
 fn is_letter(c: char) -> bool {
     matches!(c, '\u{21}'..='\u{ff}')
@@ -267,7 +257,7 @@ impl<'a> Writer<'a> {
             self.lose(What::Note, How::Dropped);
         }
         for own in document.own.iter().chain(document.sections.iter().flat_map(|section| &section.own)) {
-            if own.format != crate::NAME {
+            if own.format != crate::NAME && own.format != docmeleon_word::NAME {
                 self.losses.add(What::Own, How::Dropped, Place::Document);
             }
         }
@@ -279,7 +269,7 @@ impl<'a> Writer<'a> {
         let document = self.document;
         let settings = self.settings();
         let mut texts = vec![("styles", self.styles.part(document, &mut self.lost)), ("settings", settings)];
-        let numbers = self.numbers.part(document, &mut self.fonts, &mut self.lost);
+        let numbers = lists::part(&self.numbers, &self.styles, document, &mut self.fonts, &mut self.lost);
         texts.extend(numbers.map(|text| ("numbering", text)));
         texts.extend(self.fonts.part().map(|text| ("fontTable", text)));
         self.tell_all();

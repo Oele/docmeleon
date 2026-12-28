@@ -15,6 +15,8 @@ use std::collections::HashMap;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_text::{Document, NoteKind};
+use docmeleon_word::Lost;
+use docmeleon_word::read::room::settle;
 
 use crate::File;
 use crate::names::{Event, Node, Of, Xml};
@@ -22,7 +24,7 @@ use drawing::Pictures;
 use events::Events;
 use lists::Lists;
 use package::Package;
-use properties::{Lost, Names};
+use properties::Names;
 use story::At;
 use styles::Sheet;
 
@@ -32,15 +34,8 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     let package = Package::open(file.data(), &mut budget)?;
     let mut reader = Reader::new(&package, budget)?;
     reader.body()?;
+    settle(&mut reader.document, &mut reader.budget, &mut |_, _| {})?;
     Ok((reader.document, reader.losses))
-}
-
-/// The character at U+F000 and up for a code of a font with signs.
-fn sign(c: char) -> char {
-    match c {
-        '\u{21}'..='\u{ff}' => char::from_u32(0xf000 + u32::from(c)).unwrap_or(c),
-        c => c,
-    }
 }
 
 struct Reader<'p> {

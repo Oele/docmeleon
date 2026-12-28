@@ -44,8 +44,9 @@ fn raised_characters() {
         (r"\dn0\sub", Some(Position::Sub)),
         (r"\super\dn0\nosupersub", None),
         (r"\up8\nosupersub", raised(8)),
-        (r"\super\up8", raised(8)),
-        (r"\dn8\sub", raised(-8)),
+        (r"\super\up8", Some(Position::Super)),
+        (r"\dn8\sub", Some(Position::Sub)),
+        (r"\super\up8\nosupersub", raised(8)),
         (r"\up8\up0", None),
         (r"\super\plain", None),
     ] {
@@ -78,7 +79,8 @@ fn options_for_the_layout() {
     assert!(read(r"{\rtf1 a b}").own.is_empty());
     // Without the word two spaces are wider, so it is not added.
     has(r"{\rtf1 a  b}", &[], &[r"\dntblnsbdb"]);
-    has(r"{\rtf1\htmautsp\noxlattoyen0 a}", &[r"\htmautsp"], &[r"\dntblnsbdb", "noxlattoyen"]);
+    has(r"{\rtf1\htmautsp\noxlattoyen0 a}", &[r"\htmautsp"], &["noxlattoyen"]);
+    has(r"{\rtf1\htmautsp a  b}", &[r"\htmautsp"], &[r"\dntblnsbdb"]);
     has(r"{\rtf1\nofeaturethrottle1\nouicompat a}", &[r"\nouicompat"], &["throttle"]);
 }
 
@@ -310,14 +312,18 @@ fn paragraphs_out_of_the_flow() {
 #[test]
 fn room_that_the_program_decides_on() {
     let rtf = r"{\rtf1\pard\sb100\sa100\sbauto1\saauto1 a\par\pard\sb100\sbauto0 b\par}";
-    has(rtf, &[r"\sb100\sa100\sbauto1\saauto1"], &[]);
+    has(rtf, &[r"\sb100\sa200\sbauto1\saauto1"], &[]);
     let mut document = read(rtf);
     let Block::Paragraph(p) = &mut document.sections[0].blocks[0] else { panic!() };
-    assert_eq!(p.props.above, Some(Length::twips(100)));
+    assert_eq!((p.props.above, p.props.below), (Some(Length::points(5)), Some(Length::points(10))));
     // If the room is another now, that holds.
     p.props.above = Some(Length::twips(300));
     let written = String::from_utf8(save(&document, &Limits::default()).unwrap().0).unwrap();
-    assert!(written.contains(r"\sb300\sa100\saauto1"), "{written}");
+    assert!(written.contains(r"\sb300\sa200\saauto1"), "{written}");
+    // Where paragraphs share it, there is more, but none above the first.
+    let rtf =
+        r"{\rtf1\htmautsp\pard\sb100\sa100\sbauto1\saauto1 a\par\pard\sb100\sa100\sbauto1\saauto1 b\par}";
+    has(rtf, &[r"\pard\plain\sa280\sbauto1\saauto1", r"\sb280\sa280\sbauto1\saauto1"], &[]);
 }
 
 #[test]
@@ -629,8 +635,11 @@ fn lines_of_the_style_below() {
     // It takes over what is not said, so it is said that there is none.
     let bytes = save(&document, &Limits::default()).unwrap().0;
     let written = String::from_utf8(bytes).unwrap();
-    assert!(written.contains(&format!(r"\snext3 Child;}}{0}{{\s4{none}\cbpat1\hyphpar1", '\n')), "{written}");
-    assert!(written.contains(&format!(r"\pard\plain\s2{none}\cbpat0\hyphpar1\fs24{{")), "{written}");
+    assert!(
+        written.contains(&format!(r"\snext3 Child;}}{0}{{\s4\sb100{none}\cbpat1\hyphpar1", '\n')),
+        "{written}"
+    );
+    assert!(written.contains(&format!(r"\pard\plain\s2\sb0{none}\cbpat0\hyphpar1\fs24{{")), "{written}");
     // Others say everything everywhere.
     let document = file("Riched20 10.0");
     assert_eq!(styles(&document)[2], plain);
@@ -652,10 +661,19 @@ fn many_paragraphs_with_lines() {
 
 #[test]
 fn cells_with_thick_lines_and_padding() {
-    let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
+    let rtf = r"{\rtf1\trowd\trgaph100\trpaddl50\trpaddfl3\trpaddr50\trpaddfr3\clbrdrt\brdrth\brdrw15\clbrdrb\brdrw15\brdrth\clbrdrl\brdrw15\brdrs\cellx1000\pard\intbl a\cell\row\pard\brdrt\brdrs b}";
     let lines = r"\clbrdrt\brdrs\brdrw30\clbrdrl\brdrs\brdrw15\clbrdrb\brdrs\brdrw30\cellx1000";
     has(rtf, &[r"\trgaph50", lines], &[]);
     has(r"{\rtf1\trowd\trgaph100\trpaddl50\cellx1000\pard\intbl a\cell\row}", &[r"\trgaph100"], &[]);
+    let above = r"{\rtf1\trowd\trgaph100\trpaddt60\trpaddft3\trpaddb70\cellx1000\pard\intbl a\cell\row}";
+    let written =
+        r"\trgaph100\trpaddl100\trpaddfl3\trpaddt60\trpaddft3\trpaddb0\trpaddfb3\trpaddr100\trpaddfr3";
+    has(above, &[written], &[]);
+    // A cell says it with the words for the top and the left the other way round.
+    let own = r"{\rtf1\trowd\trgaph100\clpadt60\clpadft3\clpadl70\clpadfl3\clpadb0\clpadfb3\cellx1000\pard\intbl a\cell\row}";
+    let written =
+        r"\trgaph60\trpaddl60\trpaddfl3\trpaddt70\trpaddft3\trpaddb0\trpaddfb3\trpaddr100\trpaddfr3";
+    has(own, &[written], &[]);
 }
 
 /// Without `\chftn` the mark of a note is the text before it.
@@ -901,4 +919,17 @@ fn formulas_in_the_text() {
     assert_eq!(runs(1), [(text("y"), math), (InlineKind::LineBreak, None), (text("z"), math)]);
     assert!(document.pictures.is_empty());
     again(&rtf);
+}
+
+#[test]
+fn letters_closer_in_pairs() {
+    let document = read(
+        r"{\rtf1{\stylesheet{\s0 Normal;}{\s1\kerning28 one;}}\pard\plain\s1\kerning28 a{\kerning0 b}\par}",
+    );
+    assert_eq!(document.styles[1].chars.kerning, Some(Length::points(14)));
+    has(
+        r"{\rtf1{\stylesheet{\s0 Normal;}{\s1\kerning28 one;}}\pard\plain\s1\kerning28 a{\kerning0 b}\par}",
+        &[r"\kerning28 a", r"\kerning0 b"],
+        &[],
+    );
 }

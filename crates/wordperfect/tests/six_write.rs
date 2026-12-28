@@ -958,3 +958,16 @@ fn signs_of_fonts() {
     assert_eq!(written.flow(), "{f0 0 4}?");
     assert_eq!(written.lost(), [(What::Character, How::Replaced, 2)]);
 }
+
+#[test]
+fn room_in_cells() {
+    let cell = Cell { width: wpu(3000), blocks: vec![plain("a")], ..Cell::default() };
+    let row = |padding| Row { cells: vec![cell.clone()], padding, ..Row::default() };
+    let of = |rows| document(vec![Block::Table(Table { rows }), plain("b")]);
+    let beside = Sides { left: wpu(100), right: wpu(50), ..Sides::default() };
+    let written = save_whole(&of(vec![row(beside)]));
+    assert_eq!(written.data(0xd4, 0x2c)[0][..7], [0, 0xb8, 0x0b, 100, 0, 50, 0]);
+    // There is none above and below the text.
+    let written = save(&of(vec![row(beside), row(Sides { top: wpu(20), ..beside })]));
+    assert_eq!(written.lost(), [(What::Table, How::Approximated, 1)]);
+}

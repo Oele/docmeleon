@@ -32,12 +32,16 @@ pub(super) struct Stand {
     /// The number of the page that it starts.
     pub(super) page_number: Option<u32>,
     align: Option<Align>,
+    above: Option<Length>,
+    below: Option<Length>,
     left: Option<Length>,
     right: Option<Length>,
     tabs: Option<Vec<TabStop>>,
     lines: Sides<Option<Option<Border>>>,
     room: Sides<Option<Length>>,
     stays_apart: Option<bool>,
+    /// It says how much room is between its lines.
+    has_leading: bool,
     /// Whether its first letters are large ones, or it has a picture behind it: a document has no place for these.
     has_initial: Option<bool>,
     has_backdrop: Option<bool>,
@@ -75,13 +79,14 @@ impl Stand {
         };
         self.left = margin("margin-left", self.left);
         self.right = margin("margin-right", self.right);
-        self.paras.above = margin("margin-top", self.paras.above);
-        self.paras.below = margin("margin-bottom", self.paras.below);
+        self.above = margin("margin-top", self.above);
+        self.below = margin("margin-bottom", self.below);
         if let Some(text) = fo("text-indent") {
             self.paras.first_line = of_below(text, self.paras.first_line).or(self.paras.first_line);
         }
         if said.get("auto-text-indent").is_some_and(units::is_true) {
-            self.paras.first_line = Some(look.size());
+            // The standard says no more than that it goes by the size; so much it is in LibreOffice.
+            self.paras.first_line = Some(look.size().scaled(2, 1));
         }
         self.align = match fo("text-align") {
             Some("start") => Some(Align::Start),
@@ -119,7 +124,13 @@ impl Stand {
             (height, least) => {
                 let height = height.and_then(units::length).map(LineSpacing::Exactly);
                 let least = least.and_then(units::length).map(LineSpacing::AtLeast);
-                paras.line_spacing = height.or(least).or(paras.line_spacing);
+                // Room between the lines, whatever their height: here for lines of the usual height.
+                let between = said.get("line-spacing").and_then(units::length);
+                let between = between.filter(|between| *between > Length::ZERO);
+                let line =
+                    between.map(|between| LineSpacing::AtLeast(look.size().scaled(115, 100) + between));
+                self.has_leading |= line.is_some();
+                paras.line_spacing = height.or(least).or(line).or(paras.line_spacing);
             }
         }
         if let Some(color) = fo("background-color").and_then(units::color) {
@@ -183,6 +194,23 @@ impl Stand {
         self.settle(look, loose);
     }
 
+    /// Says where it stands in a list whose level has room before a label of some width. Unlike the newer way, that is beyond its own
+    /// margin and first line.
+    pub(super) fn indent_more(&mut self, text: Length, width: Option<Length>, look: &Look, loose: bool) {
+        let start = self.left.unwrap_or_default() + text;
+        let own = self.paras.first_line.unwrap_or_default();
+        self.left = Some(start);
+        self.paras.first_line = Some(width.map_or(Length::ZERO, |width| own - width));
+        self.settle(look, loose);
+        if width.is_some_and(|width| width > Length::ZERO) && own != Length::ZERO {
+            // The text comes after the label, wherever the other lines begin.
+            let tabs = self.paras.tabs.get_or_insert_default();
+            tabs.push(TabStop { position: start + own, ..TabStop::default() });
+            tabs.sort_by_key(|tab| tab.position);
+            tabs.dedup_by_key(|tab| tab.position);
+        }
+    }
+
     /// Works out what depends on more than one property.
     fn settle(&mut self, look: &Look, has_loose_tabs: bool) {
         self.paras.hyphenation = look.hyphenation;
@@ -208,8 +236,19 @@ impl Stand {
             Some(line) => Some(margin.unwrap_or_default() + thickness(&line) + room),
             None => margin,
         };
-        self.paras.left = to_text(self.left, sides.left, room.left);
-        self.paras.right = to_text(self.right, sides.right, room.right);
+        // Room for a line that is not there is only more margin.
+        let plain = |margin: Option<Length>, line: Option<Border>, room: Option<Length>| match (line, room) {
+            (None, Some(room)) if room != Length::ZERO => Some(margin.unwrap_or_default() + room),
+            _ => margin,
+        };
+        self.paras.left = to_text(plain(self.left, sides.left, self.room.left), sides.left, room.left);
+        self.paras.right = to_text(plain(self.right, sides.right, self.room.right), sides.right, room.right);
+        // That above and below is there once for paragraphs that are the same. Those with a line mostly stand alone.
+        (self.paras.above, self.paras.below) = (self.above, self.below);
+        if sides != Sides::default() {
+            self.paras.above = plain(self.above, sides.top, self.room.top);
+            self.paras.below = plain(self.below, sides.bottom, self.room.bottom);
+        }
         // Tab stops count from the paragraph's own margin, unless the file has them from that of the page.
         let from = if has_loose_tabs { Length::ZERO } else { self.left.unwrap_or_default() };
         self.paras.tabs = self
@@ -223,6 +262,13 @@ impl Stand {
             Align::End if !is_leftward => Alignment::Right,
             _ => Alignment::Left,
         });
+    }
+
+    /// Whether it has room above, below or between its lines that the document has not, or in another way.
+    pub(super) fn has_loose_room(&self) -> bool {
+        let has_lines = self.paras.borders.is_some_and(|borders| borders.sides != Sides::default());
+        let mut around = [self.room.top, self.room.bottom].into_iter().flatten();
+        self.has_leading || (!has_lines && around.any(|room| room != Length::ZERO))
     }
 
     /// Whether it has something that a document has no place for.
@@ -350,10 +396,13 @@ mod tests {
         assert_eq!(at(stand(&[tab, "fo:margin-left='200%'>"], false)), Length::points(40));
         let line = "fo:margin-left='10pt' fo:border-left='3pt solid #000000' fo:padding='4pt'>";
         let paras = stand(&[line], false);
-        assert_eq!((paras.left, paras.right), (points(17), None));
+        // Where no line is, the room is there all the same.
+        assert_eq!((paras.left, paras.right), (points(17), points(4)));
+        assert_eq!((paras.above, paras.below), (points(4), points(4)));
         let Borders { sides, room, .. } = paras.borders.unwrap();
         assert_eq!((sides.top, room.top, room.left), (None, Length::ZERO, Length::points(4)));
-        assert_eq!(stand(&[line, "fo:border='none'>"], false).left, points(10));
+        let paras = stand(&[line, "fo:border='none'>"], false);
+        assert_eq!((paras.left, paras.above), (points(14), None));
         let end = "fo:text-align='end' style:writing-mode='rl-tb'>";
         assert_eq!(stand(&[end], false).alignment, Some(Alignment::Left));
         assert_eq!(stand(&[end, "style:writing-mode='lr-tb'>"], false).alignment, Some(Alignment::Right));

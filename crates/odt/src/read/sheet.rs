@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use docmeleon_core::{Error, How, What};
+use docmeleon_core::{Error, How, Length, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
 use docmeleon_text::{CharProps, Item, ParaProps, Style, StyleId, StyleKind};
 
@@ -12,6 +12,9 @@ use super::chars::{Fonts, Look, family_name};
 use super::paras::Stand;
 use crate::names::Of;
 use crate::units;
+
+/// How far tab stops are apart in a file that does not say it: 2 cm, as in LibreOffice.
+const USUAL_TAB: Length = Length::from_smallest(720_000);
 
 /// What styles are for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +31,9 @@ pub(super) enum Family {
 
 const FAMILIES: [&str; 8] =
     ["paragraph", "text", "section", "table", "table-column", "table-row", "table-cell", "graphic"];
+
+/// The style that programs have for text without another.
+pub(crate) const USUAL: &str = "Standard";
 
 /// One kind of styles: those for all to use, or those that belong to one part's text.
 #[derive(Default)]
@@ -52,6 +58,8 @@ pub(super) struct Sheet<'a> {
     looks: Vec<(Look, Stand)>,
     /// What a paragraph comes to by the name of its style.
     resolved: HashMap<String, Rc<Resolved>>,
+    /// The styles of paragraphs that name none: of the text, and of headings by their level.
+    usual: [Option<Rc<str>>; 11],
     /// The numbers of headings.
     pub(super) outline: Option<Rc<Node<'a, Of>>>,
     is_ready: bool,
@@ -80,6 +88,12 @@ impl<'a> Sheet<'a> {
     pub(super) fn style(&self, family: Family, name: &str) -> Option<&Rc<Node<'a, Of>>> {
         let at = family as usize;
         self.automatic.styles[at].get(name).or_else(|| self.common.styles[at].get(name))
+    }
+
+    /// The style of a paragraph that names none: that of headings of its level, if it is one, or else the one that all programs
+    /// have. An empty name if the file has neither.
+    pub(super) fn usual_style(&self, level: u8) -> Rc<str> {
+        self.usual[usize::from(level)].clone().or(self.usual[0].clone()).unwrap_or_default()
     }
 
     /// The style and those that it is based on, nearest first. A circle ends somewhere.
@@ -211,6 +225,14 @@ impl<'a> Reader<'a> {
         self.budget
             .memory(order.len().saturating_mul(size_of::<Style>() + size_of::<(Look, Stand)>() + 100))?;
         for (i, (family, name)) in order.iter().enumerate() {
+            if *family == Family::Paragraph {
+                let level =
+                    self.sheet.style(*family, name).and_then(|node| node.get("default-outline-level"));
+                let level = level.and_then(units::whole).filter(|level| (1..=10).contains(level));
+                if let Some(level) = level.or((name == USUAL).then_some(0)) {
+                    self.sheet.usual[level as usize].get_or_insert_with(|| name.as_str().into());
+                }
+            }
             self.sheet.ids[usize::from(*family == Family::Text)].insert(name.clone(), StyleId(i as u32));
         }
         // First those that others are based on. One in a circle is based on none.
@@ -241,16 +263,18 @@ impl<'a> Reader<'a> {
 
     fn defaults(&mut self) -> Result<(), Error> {
         let (mut look, mut stand) = (Look::default(), Stand::default());
+        // The standard has no word for this.
+        self.document.default_tab = Some(USUAL_TAB);
         // The one for characters is an error that some programs make; the one for paragraphs has both.
         for family in [Family::Text, Family::Paragraph] {
             let Some(node) = &self.sheet.defaults[family as usize] else { continue };
             if let Some(said) = node.child("text-properties") {
                 look.apply(said, &self.sheet.fonts);
-                self.layout.has_kerning |= said.get("letter-kerning").is_some_and(units::is_true);
             }
             if let Some(said) = node.child("paragraph-properties") {
                 stand.apply(said, &look, self.has_loose_tabs);
-                self.document.default_tab = said.get("tab-stop-distance").and_then(units::length);
+                let tab = said.get("tab-stop-distance").and_then(units::length);
+                self.document.default_tab = tab.or(self.document.default_tab);
             }
         }
         // Only a paragraph is somewhere, and its outline level is its own.
@@ -415,10 +439,19 @@ impl<'a> Reader<'a> {
             .unwrap_or_default()
     }
 
+    /// What a style comes to, for characters and for paragraphs.
+    pub(super) fn usual_of(&self, id: Option<StyleId>) -> (CharProps, ParaProps) {
+        let look = id.and_then(|id| self.sheet.looks.get(id.0 as usize));
+        look.map(|(look, stand)| (look.chars.clone(), stand.paras.clone())).unwrap_or_default()
+    }
+
     /// Tells what a paragraph and its letters have that the document has no place for.
     pub(super) fn tell_more(&mut self, resolved: &Resolved) {
         if resolved.stand.has_more() {
             self.lose(What::ParagraphFormat, How::Dropped);
+        }
+        if resolved.stand.has_loose_room() {
+            self.lose(What::ParagraphFormat, How::Approximated);
         }
     }
 }

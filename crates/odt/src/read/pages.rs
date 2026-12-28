@@ -9,7 +9,8 @@ use std::rc::Rc;
 use docmeleon_core::{Error, How, Length, Unit, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
 use docmeleon_text::{
-    Block, Column, Columns, InlineKind, NumberKind, Page, Paragraph, Section, SectionStart, Sides,
+    Block, Column, Columns, InlineKind, NumberKind, Page, ParaProps, Paragraph, Row, Section, SectionStart,
+    Sides,
 };
 
 use super::Reader;
@@ -27,6 +28,10 @@ pub(super) struct Band {
 }
 
 impl Band {
+    fn empty() -> Band {
+        Band { blocks: Rc::default(), weight: 0 }
+    }
+
     fn is(&self, other: &Band) -> bool {
         Rc::ptr_eq(&self.blocks, &other.blocks)
     }
@@ -125,6 +130,8 @@ pub(super) struct Pages {
     stretch: Option<Stretch>,
     /// Such a stretch has started or ended since the last text.
     is_between: bool,
+    /// The pages after the first of the section that is open are not like that, and the text has not said where that one ends.
+    has_other_pages: bool,
 }
 
 /// A stretch of text with columns of its own.
@@ -253,9 +260,10 @@ impl<'a> Reader<'a> {
         let next = self.pages.master.and_then(|master| self.follower(master));
         if is_break && let Some(next) = next.filter(|next| self.follower(*next) != self.pages.master) {
             // The kind of the first page ends where the text says that another begins.
-            let is_same = self.page_of(next).0 == self.page_now();
+            let is_same = self.pages.master.is_some_and(|master| self.are_alike(master, next));
             self.pages.master = Some(next);
             if !is_same {
+                self.pages.has_other_pages = false;
                 self.end_section(out);
                 self.start_section(Some(next), None, false)?;
                 return Ok(false);
@@ -291,6 +299,10 @@ impl<'a> Reader<'a> {
 
     /// The text until here is that of the last section.
     pub(super) fn end_section(&mut self, out: &mut Vec<Block>) {
+        if std::mem::take(&mut self.pages.has_other_pages) {
+            // The document has one kind of pages for them all.
+            self.lose(What::Section, How::Approximated);
+        }
         if let Some(made) = self.pages.made.last_mut() {
             made.section.blocks = std::mem::take(out);
         }
@@ -316,6 +328,14 @@ impl<'a> Reader<'a> {
     pub(super) fn text_width(&self) -> Length {
         let page = self.page_now();
         page.width - page.margins.left - page.margins.right
+    }
+
+    /// How wide the text there is: that width, or as wide as a column. None if the columns are not all as wide.
+    pub(super) fn whole_width(&self) -> Option<Length> {
+        let columns = self.columns_now(self.pages.master, self.page_now()).0;
+        let count = i64::from(columns.count.max(1));
+        let gaps = columns.gap.scaled(count - 1, 1);
+        columns.uneven.is_empty().then(|| (self.text_width() - gaps).max(Length::ZERO).scaled(1, count))
     }
 
     /// The columns that the style of a stretch of text says, on a page that is so wide.
@@ -346,30 +366,88 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A page of a kind, and whether its headers make it less certain where the text begins.
-    fn page_of(&self, master: usize) -> (Page, bool) {
-        let layout = self.layout(Some(master));
-        let mut page = layout.page;
-        let follower = self.follower(master).map(|at| &self.pages.masters[at]);
-        let kinds = || [Some(&self.pages.masters[master]), follower].into_iter().flatten();
+    /// A page of the first of these kinds, with the headers of them all, and whether these make it less certain where the text begins.
+    fn page_of(&self, kinds: &[usize]) -> (Page, bool) {
+        let mut page = kinds.first().map_or_else(Page::default, |kind| self.layout(Some(*kind)).page);
         let mut is_guess = false;
-        let mut push = |area: Area, bands: Vec<&Bands>, margin: &mut Length, edge: &mut Length| {
-            if bands.iter().all(|bands| bands.is_none()) {
-                return;
-            }
-            *edge = *margin;
-            let all = bands.iter().flat_map(|bands| [&bands.other, &bands.first, &bands.even]);
-            let text = all.flatten().map(|band| height(&band.blocks)).max().unwrap_or_default();
+        let mut push = |is_footer: bool| {
+            let bands = |kind: usize| {
+                let master = &self.pages.masters[kind];
+                if is_footer { &master.footers } else { &master.headers }
+            };
+            // The layout of a kind without one does not say where it stands.
+            let from = kinds.iter().find(|kind| !bands(**kind).is_none())?;
+            let layout = self.layout(Some(*from));
+            let (area, margin) = match is_footer {
+                true => (layout.footer, layout.page.margins.bottom),
+                false => (layout.header, layout.page.margins.top),
+            };
+            let all = kinds.iter().map(|kind| bands(*kind));
+            let all = all.flat_map(|bands| [&bands.other, &bands.first, &bands.even]);
+            let text = all.flatten().map(|band| self.height(&band.blocks)).max().unwrap_or_default();
             // A header that is higher than there is room for pushes the text away, here and in the document.
             let room = if area.is_dynamic { Length::ZERO } else { text + area.gap };
             is_guess |= room > area.least && area.gap > Length::ZERO;
-            *margin = *margin + if area.gap > Length::ZERO { room.max(area.least) } else { area.least };
+            // A footer stands at the top of its room, so there may be more below it than the margin.
+            let rest = if is_footer { area.least - area.gap - text } else { Length::ZERO };
+            let has_gap = area.gap > Length::ZERO;
+            let edge = margin + if has_gap { rest.max(Length::ZERO) } else { Length::ZERO };
+            Some((margin + if has_gap { room.max(area.least) } else { area.least }, edge))
         };
-        let headers = kinds().map(|master| &master.headers).collect();
-        let footers = kinds().map(|master| &master.footers).collect();
-        push(layout.header, headers, &mut page.margins.top, &mut page.header);
-        push(layout.footer, footers, &mut page.margins.bottom, &mut page.footer);
+        if let Some((margin, edge)) = push(false) {
+            (page.margins.top, page.header) = (margin, edge);
+        }
+        if let Some((margin, edge)) = push(true) {
+            (page.margins.bottom, page.footer) = (margin, edge);
+        }
         (page, is_guess)
+    }
+
+    /// Whether the text takes the same place on pages of two kinds.
+    fn are_alike(&self, one: usize, other: usize) -> bool {
+        let (a, b) = (self.layout(Some(one)), self.layout(Some(other)));
+        let is_near = |one: Length, other: Length| (one - other).max(other - one) < Length::points(1);
+        let (p, q) = (self.page_of(&[one]).0.margins, self.page_of(&[other]).0.margins);
+        let (one, other) = (&self.pages.masters[one], &self.pages.masters[other]);
+        let has_same = |one: &Bands, other: &Bands| one.is_none() == other.is_none();
+        let (m, n) = (a.page.margins, b.page.margins);
+        // They are so too if one has more in a header that pushes the text away.
+        let top = is_near(p.top, q.top)
+            || has_same(&one.headers, &other.headers) && a.header == b.header && m.top == n.top;
+        let bottom = is_near(p.bottom, q.bottom)
+            || has_same(&one.footers, &other.footers) && a.footer == b.footer && m.bottom == n.bottom;
+        let sides = is_near(m.left, n.left) && is_near(m.right, n.right)
+            || [a.usage, b.usage] != [Usage::All; 2] && is_near(m.left, n.right) && is_near(m.right, n.left);
+        top && bottom && sides && is_near(a.page.width, b.page.width) && is_near(a.page.height, b.page.height)
+    }
+
+    /// About how high text is, by the sizes that it has.
+    fn height(&self, blocks: &[Block]) -> Length {
+        let usual = &self.document.default_paras;
+        let paragraph = |p: &Paragraph| {
+            let (chars, paras) = self.usual_of(p.style);
+            let of_style = chars.size.or(self.document.default_chars.size).unwrap_or(Length::points(12));
+            let texts = p.inlines.iter().filter(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)));
+            let size = texts.map(|inline| inline.props.size.unwrap_or(of_style)).max();
+            let room = |own: &dyn Fn(&ParaProps) -> Option<Length>| {
+                own(&p.props).or(own(&paras)).or(own(usual)).unwrap_or_default()
+            };
+            size.or(p.mark.size).unwrap_or(of_style).scaled(115, 100)
+                + room(&|paras| paras.above)
+                + room(&|paras| paras.below)
+        };
+        blocks.iter().fold(Length::ZERO, |sum, block| {
+            sum + match block {
+                Block::Paragraph(p) => paragraph(p),
+                Block::Table(table) => {
+                    let of = |row: &Row| {
+                        let text = row.cells.iter().map(|cell| self.height(&cell.blocks)).max();
+                        text.unwrap_or_default() + row.padding.top + row.padding.bottom
+                    };
+                    table.rows.iter().fold(Length::ZERO, |sum, row| sum + of(row))
+                }
+            }
+        })
     }
 
     /// Starts a section on pages of a kind. If it `is_first` the pages before were of another.
@@ -404,23 +482,32 @@ impl<'a> Reader<'a> {
         };
         let of = |at: usize| &self.pages.masters[at];
         self.budget.work(weight(&of(master).headers) + weight(&of(master).footers))?;
-        let (mut page, is_guess) = self.page_of(master);
+        let next = self.follower(master);
+        let kinds = [Some(master), next];
+        let (mut page, is_guess) = self.page_of(&kinds.into_iter().flatten().collect::<Vec<_>>());
         section.page = page;
         if is_guess {
             self.lose(What::Section, How::Approximated);
         }
-        let next = self.follower(master);
+        self.pages.has_other_pages = next.is_some_and(|next| !self.are_alike(master, next));
         let of = |at: usize| &self.pages.masters[at];
         let mut is_mirrored = layout.usage == Usage::Mirrored;
+        let mut takes_turns = false;
         let (mut headers, mut footers) = (of(master).headers.clone(), of(master).footers.clone());
         if let Some(next) = next {
             let (after, usage) = (self.layout(Some(next)), layout.usage);
             if self.follower(next) == Some(master) && [Usage::Left, Usage::Right].contains(&usage) {
                 // Two kinds that take turns: one for left and one for right pages.
                 let (right, left) = if usage == Usage::Right { (master, next) } else { (next, master) };
+                takes_turns = true;
+                // Where only right pages have one, left ones have an empty one.
                 let pair = |right: &Bands, left: &Bands| Bands {
                     other: right.other.clone(),
-                    even: left.other.clone().or(left.even.clone()),
+                    even: left
+                        .other
+                        .clone()
+                        .or(left.even.clone())
+                        .or(right.other.as_ref().map(|_| Band::empty())),
                     first: None,
                 };
                 headers = pair(&of(right).headers, &of(left).headers);
@@ -456,6 +543,9 @@ impl<'a> Reader<'a> {
         let is_left = next.is_some() && layout.usage == Usage::Left;
         let mut is_other = false;
         for bands in [&mut headers, &mut footers] {
+            if takes_turns {
+                break;
+            }
             if next.is_none() && !is_first {
                 bands.first = None;
             }
@@ -548,26 +638,6 @@ impl<'a> Reader<'a> {
         *last = now;
         Ok(Some(blocks))
     }
-}
-
-/// About how high text is, by the sizes that it says itself.
-fn height(blocks: &[Block]) -> Length {
-    let paragraph = |p: &Paragraph| {
-        let sizes =
-            p.inlines.iter().filter(|i| !matches!(i.kind, InlineKind::Bookmark(_))).map(|i| i.props.size);
-        let size = sizes.flatten().chain(p.mark.size).max().unwrap_or(Length::points(12));
-        size.scaled(115, 100) + p.props.above.unwrap_or_default() + p.props.below.unwrap_or_default()
-    };
-    blocks.iter().fold(Length::ZERO, |sum, block| {
-        sum + match block {
-            Block::Paragraph(p) => paragraph(p),
-            Block::Table(table) => {
-                let rows =
-                    table.rows.iter().map(|row| row.cells.iter().map(|cell| height(&cell.blocks)).max());
-                rows.flatten().fold(Length::ZERO, |sum, row| sum + row)
-            }
-        }
-    })
 }
 
 fn layout(node: &Node<Of>) -> Layout {

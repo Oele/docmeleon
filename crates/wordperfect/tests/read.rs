@@ -1027,8 +1027,12 @@ fn read_table(definition: Defined<'_>, text: Vec<u8>) -> (Table, Losses) {
 
 #[test]
 fn tables() {
-    let of =
-        Defined { headings: 1, columns: &[(2000, 0, 0), (2500, 0, 0), (3000, 0, 0)], ..Defined::default() };
+    let of = Defined {
+        headings: 1,
+        padding: [100, 90, 120, 10],
+        columns: &[(2000, 0, 0), (2500, 0, 0), (3000, 0, 0)],
+        ..Defined::default()
+    };
     let (table, losses) = read_table(
         of,
         text![
@@ -1043,7 +1047,8 @@ fn tables() {
     assert_eq!(texts(&blocks), ["|a/b|c|d|", "|e|f|", "||g||"]);
     let of_rows = |row: &Row| (row.height, row.heading, row.alignment, row.left, row.padding);
     let left = Alignment::Left;
-    let row = |height, heading| (height, heading, left, Length::ZERO, wpu(100));
+    let room = Sides { top: wpu(120), right: wpu(90), bottom: wpu(10), left: wpu(100) };
+    let row = |height, heading| (height, heading, left, Length::ZERO, room);
     let expected =
         [row(RowHeight::Auto, true), row(RowHeight::Exactly(wpu(480)), false), row(RowHeight::Auto, false)];
     assert_eq!(table.rows.iter().map(of_rows).collect::<Vec<_>>(), expected);

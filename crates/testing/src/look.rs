@@ -16,10 +16,10 @@ struct Looker<'a> {
 /// are what a format means where nothing is said.
 pub fn look(document: &Document, plain_chars: &CharProps, plain_paras: &ParaProps) -> Vec<String> {
     let mut looker = Looker { document, plain_chars, plain_paras, lines: Vec::new() };
-    let Document { info, default_tab, even_pages_differ, mirrored_margins, .. } = document;
+    let Document { info, default_tab, even_pages_differ, mirrored_margins, shared_room, .. } = document;
     looker
         .lines
-        .push(format!("{info:?} tab {default_tab:?} even {even_pages_differ} mirrored {mirrored_margins}"));
+        .push(format!("{info:?} tab {default_tab:?} even {even_pages_differ} mirrored {mirrored_margins} shared {shared_room}"));
     for (i, style) in document.styles.iter().enumerate() {
         let id = Some(StyleId(i as u32));
         let look = match style.kind {

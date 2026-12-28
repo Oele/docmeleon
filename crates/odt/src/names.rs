@@ -45,6 +45,10 @@ pub(crate) const ADDRESSES: [(Of, &str, &str); 14] = [
     (Of::LibreOffice, "loext", "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"),
 ];
 
+/// Addresses that some older files have for two of them: those of the standards that they were taken from.
+const FIRST_ADDRESSES: [(Of, &str); 2] =
+    [(Of::Fo, "http://www.w3.org/1999/XSL/Format"), (Of::Svg, "http://www.w3.org/2000/svg")];
+
 impl Vocabulary for Of {
     const NONE: Of = Of::Plain;
 
@@ -52,7 +56,8 @@ impl Vocabulary for Of {
         if address.is_empty() {
             return Of::Plain;
         }
-        ADDRESSES.iter().find(|(_, _, known)| *known == address).map_or(Of::Other, |(of, _, _)| *of)
+        let mut all = ADDRESSES.iter().map(|&(of, _, known)| (of, known)).chain(FIRST_ADDRESSES);
+        all.find(|(_, known)| *known == address).map_or(Of::Other, |(of, _)| of)
     }
 
     fn usual(prefix: &str) -> Of {

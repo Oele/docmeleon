@@ -4,11 +4,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
-use docmeleon_packing::windows_font;
 use docmeleon_text::{
-    Alignment, Border, BorderKind, Borders, Capitals, CharProps, LineSpacing, Lines, ParaProps, Position,
-    Sides, Strike, TabKind, TabLeader, TabStop, Underline,
+    Alignment, Border, BorderKind, Capitals, LineSpacing, Lines, Position, Strike, TabKind, TabLeader,
+    TabStop, Underline,
 };
+use docmeleon_word::Lost;
+use docmeleon_word::read::chars::{Chars, Script};
+use docmeleon_word::read::mixed;
+use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::read::signs::has_signs;
 
 use super::package::Package;
 use crate::names::{Element, Node, Of, has, is_on, switch, val};
@@ -17,77 +21,6 @@ use crate::names::{Element, Node, Of, has, is_on, switch, val};
 const FARTHEST: i64 = 1_000_000;
 /// Names of fonts in a file.
 const MOST_FONTS: usize = 20_000;
-
-/// What was lost of what an element says.
-pub(super) type Lost = Vec<(What, How)>;
-
-/// Which letters text is in, as Word sees it: each can have a font of its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Script {
-    West,
-    East,
-    /// Arabic, Hebrew, the scripts of India: Word calls them complex.
-    Complex,
-}
-
-/// What is said of letters in one of the other two scripts.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Other {
-    font: Option<Arc<str>>,
-    pub(super) size: Option<Length>,
-    bold: Option<bool>,
-    italic: Option<bool>,
-    language: Option<Arc<str>>,
-}
-
-impl Other {
-    fn over(&self, base: &Other) -> Other {
-        Other {
-            font: self.font.clone().or_else(|| base.font.clone()),
-            size: self.size.or(base.size),
-            bold: self.bold.or(base.bold),
-            italic: self.italic.or(base.italic),
-            language: self.language.clone().or_else(|| base.language.clone()),
-        }
-    }
-}
-
-/// What a `w:rPr` says.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Chars {
-    pub(super) props: CharProps,
-    pub(super) east: Other,
-    pub(super) complex: Other,
-    /// The text counts as that of a complex script, whatever its letters.
-    pub(super) is_complex: Option<bool>,
-}
-
-impl Chars {
-    pub(super) fn over(&self, base: &Chars) -> Chars {
-        Chars {
-            props: self.props.over(&base.props),
-            east: self.east.over(&base.east),
-            complex: self.complex.over(&base.complex),
-            is_complex: self.is_complex.or(base.is_complex),
-        }
-    }
-
-    /// What it says of text in a script.
-    pub(super) fn of(&self, script: Script) -> CharProps {
-        let props = self.props.clone();
-        match script {
-            Script::West => props,
-            // The size and the weight are those of all text.
-            Script::East => {
-                CharProps { font: self.east.font.clone(), language: self.east.language.clone(), ..props }
-            }
-            Script::Complex => {
-                let Other { font, size, bold, italic, language } = self.complex.clone();
-                CharProps { font, size, bold, italic, language, ..props }
-            }
-        }
-    }
-}
 
 /// The names that a file has for fonts, those of its theme among them.
 pub(super) struct Names {
@@ -106,7 +39,7 @@ impl Names {
     /// Whether the letters of a font are signs. Text in it says them by the codes that letters have elsewhere.
     pub(super) fn has_signs(&self, font: &str) -> bool {
         let known = self.signs.get(font).copied();
-        known.unwrap_or_else(|| windows_font::has_signs(font))
+        known.unwrap_or_else(|| has_signs(font))
     }
 
     /// The same name is there once.
@@ -169,6 +102,7 @@ impl Names {
                 "vanish" => props.hidden = Some(on),
                 "color" => props.color = val(n).map(color),
                 "spacing" => props.spacing = val(n).and_then(measure),
+                "kern" => props.kerning = val(n).and_then(half_points).map(|from| from.max(Length::ZERO)),
                 "position" => raised = val(n).and_then(half_points),
                 "vertAlign" => script = val(n),
                 "u" => {
@@ -208,6 +142,11 @@ impl Names {
             (None, None) => None,
             _ => Some(Capitals::None),
         };
+        let is_raised = raised.is_some_and(|by| by != Length::ZERO);
+        if is_raised && matches!(script, Some("superscript" | "subscript")) {
+            // In Word both hold.
+            lost.push((What::CharacterFormat, How::Approximated));
+        }
         props.position = match (script, raised) {
             (Some("superscript"), _) => Some(Position::Super),
             (Some("subscript"), _) => Some(Position::Sub),
@@ -223,21 +162,6 @@ impl Names {
         };
         chars
     }
-}
-
-/// A side that a paragraph says something of: its line, if there is one, and the room before it.
-type Side = Option<(Option<Border>, Length)>;
-
-/// What a `w:pPr` says, but for its style, its list and its section. Left is where lines start, also in a text that goes from
-/// right to left.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Paras {
-    /// Without tab stops and lines, and with an alignment for text that goes from left to right.
-    pub(super) props: ParaProps,
-    /// Tab stops that it adds or takes away.
-    tabs: Vec<(Length, Option<TabStop>)>,
-    /// The lines above, at the right, below, at the left and between.
-    borders: [Side; 5],
 }
 
 /// A number with a point in it, in ten thousandths.
@@ -356,16 +280,7 @@ pub(super) fn shading(node: &Element) -> Option<Color> {
         thin if thin.starts_with("thin") => 250,
         other => other.strip_prefix("pct").and_then(|n| n.parse().ok()).map_or(500, |n: u32| 10 * n.min(100)),
     };
-    let rgb = |color, usual| match color {
-        Color::Auto => usual,
-        Color::Rgb(rgb) => rgb,
-    };
-    let (fore, back) = (rgb(fore, Rgb::BLACK).to_bytes(), rgb(back, Rgb::WHITE).to_bytes());
-    let mix = |at: usize| {
-        let sum = u32::from(fore[at]) * part + u32::from(back[at]) * (1000 - part);
-        ((sum + 500) / 1000) as u8
-    };
-    Some(Color::Rgb(Rgb::from_bytes([mix(0), mix(1), mix(2)])))
+    Some(mixed(fore, back, part))
 }
 
 /// The line that an element of borders says, if there is one. Its width is in eighths of a point.
@@ -403,134 +318,74 @@ fn alignment(text: &str) -> Alignment {
     }
 }
 
-impl Paras {
-    /// What a `w:pPr` says.
-    pub(super) fn read(node: &Node, lost: &mut Lost) -> Paras {
-        let mut paras = Paras::default();
-        let props = &mut paras.props;
-        for n in node.children.iter().filter(|n| n.of == Of::Word) {
-            let on = is_on(n);
-            let length = |name: &str| n.get(name).and_then(measure);
-            match n.name {
-                "keepNext" => props.keep_with_next = Some(on),
-                "keepLines" => props.keep_together = Some(on),
-                "pageBreakBefore" => props.page_break_before = Some(on),
-                "widowControl" => props.widow_control = Some(on),
-                "contextualSpacing" => props.none_between_same = Some(on),
-                "suppressAutoHyphens" => props.hyphenation = Some(!on),
-                "bidi" => props.right_to_left = Some(on),
-                "jc" => props.alignment = val(n).map(alignment),
-                "outlineLvl" => {
-                    // Counted from 0 there; 9 is text.
-                    let level = val(n).and_then(|n| n.parse::<u8>().ok()).filter(|&n| n < 9);
-                    props.outline_level = Some(level.map_or(0, |n| n + 1));
-                }
-                "ind" => {
-                    props.left = length("left").or_else(|| length("start"));
-                    props.right = length("right").or_else(|| length("end"));
-                    props.first_line = length("hanging").map(|n| -n).or_else(|| length("firstLine"));
-                }
-                "spacing" => {
-                    // As a browser would have it, in hundredths of a line, or in twips.
-                    let room = |by_itself, lines, name| {
-                        let browser = || has(n, by_itself).then_some(Length::points(14));
-                        let lines = || {
-                            let n = n.get(lines)?.parse::<i64>().ok().filter(|&n| n != 0)?;
-                            Some(Length::new(n.clamp(-100_000, 100_000) * 12, Unit::per_inch(1440 * 5)))
-                        };
-                        browser().or_else(lines).or_else(|| length(name))
-                    };
-                    props.above = room("beforeAutospacing", "beforeLines", "before");
-                    props.below = room("afterAutospacing", "afterLines", "after");
-                    if has(n, "beforeAutospacing") || has(n, "afterAutospacing") {
-                        lost.push((What::ParagraphFormat, How::Approximated));
-                    }
-                    props.line_spacing = n.get("line").and_then(measure).map(|line| {
-                        let size = if line < Length::ZERO { -line } else { line };
-                        match n.get("lineRule") {
-                            Some("exact") => LineSpacing::Exactly(size),
-                            Some("atLeast") => LineSpacing::AtLeast(size),
-                            // A line has 240 parts.
-                            _ if size == Length::ZERO => LineSpacing::default(),
-                            _ => LineSpacing::Multiple(Lines::new(size.in_units(Unit::TWIP) as u32, 240)),
-                        }
-                    });
-                }
-                "tabs" => {
-                    let tabs = n.children.iter().filter(|tab| tab.is(Of::Word, "tab"));
-                    paras.tabs.extend(tabs.filter_map(|tab| tab_stop(tab)));
-                }
-                "pBdr" => paras.borders = borders(n, lost),
-                "shd" => props.background = shading(n),
-                "framePr" => lost.push((What::ParagraphFormat, How::Dropped)),
-                "textDirection" => lost.push((What::ParagraphFormat, How::Dropped)),
-                _ => {}
+/// What a `w:pPr` says, but for its style, its list and its section.
+pub(super) fn read_paras(node: &Node, lost: &mut Lost) -> Paras {
+    let mut paras = Paras::default();
+    let props = &mut paras.props;
+    for n in node.children.iter().filter(|n| n.of == Of::Word) {
+        let on = is_on(n);
+        let length = |name: &str| n.get(name).and_then(measure);
+        match n.name {
+            "keepNext" => props.keep_with_next = Some(on),
+            "keepLines" => props.keep_together = Some(on),
+            "pageBreakBefore" => props.page_break_before = Some(on),
+            "widowControl" => props.widow_control = Some(on),
+            "contextualSpacing" => props.none_between_same = Some(on),
+            "suppressAutoHyphens" => props.hyphenation = Some(!on),
+            "bidi" => props.right_to_left = Some(on),
+            "jc" => props.alignment = val(n).map(alignment),
+            "outlineLvl" => {
+                // Counted from 0 there; 9 is text.
+                let level = val(n).and_then(|n| n.parse::<u8>().ok()).filter(|&n| n < 9);
+                props.outline_level = Some(level.map_or(0, |n| n + 1));
             }
-        }
-        paras
-    }
-
-    /// With all that it does not say as `base` has it.
-    pub(super) fn over(&self, base: &Paras) -> Paras {
-        let mut tabs = base.tabs.clone();
-        tabs.retain(|(place, _)| !self.tabs.iter().any(|(own, _)| own == place));
-        tabs.extend(self.tabs.iter().cloned());
-        let mut borders = self.borders;
-        borders.iter_mut().zip(base.borders).for_each(|(own, base)| *own = own.or(base));
-        Paras { props: self.props.over(&base.props), tabs, borders }
-    }
-
-    /// How many tab stops it says something of.
-    pub(super) fn tab_count(&self) -> usize {
-        self.tabs.len()
-    }
-
-    /// What it says, in the model's terms, over what is `below` it: `full` is both together.
-    pub(super) fn beyond(&self, below: &Paras, full: &Paras) -> ParaProps {
-        let mut props = self.props.clone();
-        if !self.tabs.is_empty() {
-            props.tabs = Some(full.tab_stops());
-        }
-        if self.borders != [None; 5] {
-            props.borders = Some(full.lines());
-        }
-        let [is_right, was_right] = [full, below].map(|paras| paras.props.right_to_left == Some(true));
-        if is_right != was_right {
-            // What is below it holds for the other side.
-            let ParaProps { left, right, alignment, .. } = full.props.clone();
-            props.left = Some(left.unwrap_or_default());
-            props.right = Some(right.unwrap_or_default());
-            props.alignment = Some(alignment.unwrap_or_default());
-        }
-        if is_right {
-            std::mem::swap(&mut props.left, &mut props.right);
-            props.alignment = props.alignment.map(|alignment| match alignment {
-                Alignment::Left => Alignment::Right,
-                Alignment::Right => Alignment::Left,
-                other => other,
-            });
-        }
-        props
-    }
-
-    fn tab_stops(&self) -> Vec<TabStop> {
-        let mut stops: Vec<TabStop> = self.tabs.iter().filter_map(|(_, stop)| *stop).collect();
-        stops.sort_by_key(|stop| stop.position);
-        stops.dedup_by_key(|stop| stop.position);
-        stops
-    }
-
-    fn lines(&self) -> Borders {
-        let [top, right, bottom, left, between] = self.borders.map(Option::unwrap_or_default);
-        Borders {
-            sides: Sides { top: top.0, right: right.0, bottom: bottom.0, left: left.0 },
-            between: between.0,
-            room: Sides { top: top.1, right: right.1, bottom: bottom.1, left: left.1 },
+            "ind" => {
+                props.left = length("left").or_else(|| length("start"));
+                props.right = length("right").or_else(|| length("end"));
+                props.first_line = length("hanging").map(|n| -n).or_else(|| length("firstLine"));
+            }
+            "spacing" => {
+                // In hundredths of a line, or in twips.
+                let room = |lines, name| {
+                    let lines = || {
+                        let n = n.get(lines)?.parse::<i64>().ok().filter(|&n| n != 0)?;
+                        Some(Length::new(n.clamp(-100_000, 100_000) * 12, Unit::per_inch(1440 * 5)))
+                    };
+                    lines().or_else(|| length(name))
+                };
+                props.above = room("beforeLines", "before");
+                props.below = room("afterLines", "after");
+                paras.automatic = ["beforeAutospacing", "afterAutospacing"]
+                    .map(|name| n.get(name).is_some().then(|| has(n, name)));
+                if paras.automatic.contains(&Some(true)) {
+                    lost.push((What::ParagraphFormat, How::Approximated));
+                }
+                props.line_spacing = n.get("line").and_then(measure).map(|line| {
+                    let size = if line < Length::ZERO { -line } else { line };
+                    match n.get("lineRule") {
+                        Some("exact") => LineSpacing::Exactly(size),
+                        Some("atLeast") => LineSpacing::AtLeast(size),
+                        // A line has 240 parts.
+                        _ if size == Length::ZERO => LineSpacing::default(),
+                        _ => LineSpacing::Multiple(Lines::new(size.in_units(Unit::TWIP) as u32, 240)),
+                    }
+                });
+            }
+            "tabs" => {
+                let tabs = n.children.iter().filter(|tab| tab.is(Of::Word, "tab"));
+                paras.tabs.extend(tabs.filter_map(|tab| tab_stop(tab)));
+            }
+            "pBdr" => paras.borders = borders(n, lost),
+            "shd" => props.background = shading(n),
+            "framePr" => lost.push((What::ParagraphFormat, How::Dropped)),
+            "textDirection" => lost.push((What::ParagraphFormat, How::Dropped)),
+            _ => {}
         }
     }
+    paras
 }
 
-fn borders(node: &Node, lost: &mut Lost) -> [Side; 5] {
+fn borders(node: &Node, lost: &mut Lost) -> [Option<Side>; 5] {
     const NAMES: [[&str; 2]; 5] =
         [["top"; 2], ["right", "end"], ["bottom"; 2], ["left", "start"], ["between"; 2]];
     NAMES.map(|names| {

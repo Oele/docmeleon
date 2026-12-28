@@ -7,7 +7,8 @@ use docmeleon_testing::{Has, Random, document};
 
 fn main() {
     let seed = std::env::args().nth(1).and_then(|seed| seed.parse().ok()).expect("a seed");
-    let document = document(&mut Random::new(seed), Has { nested_tables: true, notes: true, today: true });
+    let has = Has { nested_tables: true, notes: true, today: true, kerning_from: true };
+    let document = document(&mut Random::new(seed), has);
     let (data, _) = docmeleon_rtf::save(&document, &Limits::default()).expect("a document");
     std::io::stdout().write_all(&data).expect("an open output");
 }

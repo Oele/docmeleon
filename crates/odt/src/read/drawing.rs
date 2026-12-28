@@ -202,9 +202,8 @@ impl<'a> Reader<'a> {
         let mut placed = PlacedPicture { width, height, description, ..PlacedPicture::new(id) };
         let clip = self.graphic(element.get("style-name"), |said| said.get_in(Of::Fo, "clip").map(clip));
         let Some(cut) = clip.flatten() else { return placed };
-        let natural =
-            self.document.pictures.get(id.0 as usize).and_then(|p| picture::natural_size(p.kind, &p.data));
-        let Some((of_width, of_height)) = natural else {
+        let natural = self.document.pictures.get(id.0 as usize).and_then(|picture| picture.natural_size());
+        let Some([of_width, of_height]) = natural else {
             // It is cut in parts of a size that is not known.
             self.lose(What::Picture, How::Approximated);
             return placed;

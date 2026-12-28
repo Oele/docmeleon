@@ -119,6 +119,11 @@ impl Net {
     }
 }
 
+/// The room at the left and the right in the cells of a row.
+fn room_in(row: &Row) -> [i32; 2] {
+    [row.padding.left, row.padding.right].map(|room| units(room).max(0))
+}
+
 /// Whether there is a note in these blocks, or in a table in them.
 fn has_notes(blocks: &[Block]) -> bool {
     fn is_note(inline: &Inline) -> bool {
@@ -235,9 +240,13 @@ impl<'a> Writer<'a> {
             2 => (frame.edges[0] + frame.edges[1] - width) / 2,
             _ => (frame.edges[0] + edges[0]).max(1),
         };
-        let padding = units(first.padding).max(0);
-        let is_other = |row: &&&Row| units(row.padding).max(0) != padding || row.alignment != first.alignment;
+        let padding = room_in(first);
+        let is_other = |row: &&&Row| room_in(row) != padding || row.alignment != first.alignment;
         for _ in 0..lost as usize + rows.iter().filter(is_other).count() {
+            self.lose(What::Table, How::Approximated);
+        }
+        for _ in rows.iter().filter(|row| row.padding.top.max(row.padding.bottom) > Length::ZERO) {
+            // Cells have room beside their text only.
             self.lose(What::Table, How::Approximated);
         }
         for _ in rows.iter().filter(|row| row.keep_together) {
@@ -260,9 +269,9 @@ impl<'a> Writer<'a> {
         data.extend([0, 0, 0, 100, 2, 0, 0, 0]);
         put_with(3, 0xd4, 0x2a, &[number, 0, 0, name], &data, &[], &mut self.out.text);
         for pair in edges.windows(2) {
-            let sides = held::word(padding);
+            let [before, after] = padding.map(held::word);
             let mut data = vec![0];
-            data.extend(with_words(&[held::word(pair[1] - pair[0]), sides, sides, 0, 0]));
+            data.extend(with_words(&[held::word(pair[1] - pair[0]), before, after, 0, 0]));
             // Two digits after a decimal point.
             data.push(0x20);
             data.resize(17, 0);
@@ -287,8 +296,8 @@ impl<'a> Writer<'a> {
                 };
                 let row = (i == 0).then_some(*row);
                 self.start_cell(row, r, place, places.get(r + 1).map(|next| &next[..]), &net)?;
-                let start = left + edges[place.from] - edges[0] + padding;
-                let end = left + edges[place.from + place.span] - edges[0] - padding;
+                let start = left + edges[place.from] - edges[0] + padding[0];
+                let end = left + edges[place.from + place.span] - edges[0] - padding[1];
                 self.out.frame = Frame { edges: [start, end.max(start + 1)], is_fixed: true };
                 self.cell(place, is_kept, &around)?;
             }

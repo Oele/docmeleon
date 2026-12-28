@@ -9,7 +9,7 @@ use docmeleon_text::{
 };
 
 use super::pages::Turn;
-use super::props::{Raise, chars, paras, plain};
+use super::props::{Raise, chars, is_kerned, kerning, paras, plain};
 use super::sheet::{Kind, is_letter, style_for};
 use super::tags::Tags;
 use super::{NumberLook, Writer, raise_at};
@@ -96,6 +96,10 @@ impl Writer<'_> {
             p.style.filter(|&id| self.document.style(id).is_some_and(|s| s.kind == StyleKind::Paragraph));
         if style != p.style {
             self.lose(What::Style, How::Dropped);
+        }
+        if style.is_none() && self.has_usual[0] {
+            // Programs give it that one, whatever the file says.
+            self.lose(What::Style, How::Approximated);
         }
         let item =
             p.label.as_ref().and_then(|label| label.item).filter(|item| self.list_name(*item).is_some());
@@ -187,9 +191,14 @@ impl Writer<'_> {
         let mut look = around.look.beyond(&below, &plain());
         let raise_below = raise_at(&below);
         look.position = (around.raise != raise_below).then(|| around.look.position.unwrap_or_default());
+        let is_closer = is_kerned(&around.look);
+        look.kerning = kerning(is_closer).filter(|_| is_closer != is_kerned(&below));
         self.tell_fonts(&look);
         chars(&mut own, &look, around.raise, props.hyphenation);
-        let own = if own.len() > empty {
+        let level = at.outline_level.unwrap_or(0).min(10);
+        // A heading without a style would get that of its level.
+        let is_bare = name.is_none() && level > 0 && self.has_usual[usize::from(level)];
+        let own = if own.len() > empty || is_bare {
             if let Some(name) = &name {
                 own.say_first("style:parent-style-name", name);
             }
@@ -198,7 +207,6 @@ impl Writer<'_> {
             None
         };
 
-        let level = at.outline_level.unwrap_or(0).min(10);
         out.start(if level > 0 { "text:h" } else { "text:p" });
         if let Some(name) = own.as_deref().or(name.as_deref()) {
             out.say("text:style-name", name);
@@ -344,6 +352,9 @@ impl Writer<'_> {
         let mut own = look.beyond(&below, &plain());
         let (raise, raise_below) = (raise_at(&look), self.raise_of(style).unwrap_or(around.raise));
         own.position = (raise != raise_below).then(|| look.position.unwrap_or_default());
+        let is_closer = is_kerned(&look);
+        let is_below = self.is_kerned_by(style).unwrap_or(is_kerned(&around.look));
+        own.kerning = kerning(is_closer).filter(|_| is_closer != is_below);
         if !own.is_empty() {
             self.tell_fonts(&own);
             let mut style = style_for("text");
@@ -470,6 +481,8 @@ impl Writer<'_> {
         };
         // The same height is another part of another size.
         now.all.position = (now.raise != around.raise).then(|| look.position.unwrap_or_default());
+        let is_closer = is_kerned(&look);
+        now.all.kerning = kerning(is_closer).filter(|_| is_closer != is_kerned(&around.look));
         let first = &mut self.note_looks[usize::from(is_endnote)].in_note;
         match first {
             Some(first) if *first != now => self.lose(What::CharacterFormat, How::Approximated),
@@ -604,7 +617,7 @@ impl Writer<'_> {
             self.lose(What::Picture, How::Dropped);
             return Ok(());
         };
-        let natural = picture::natural_size(picture.kind, &picture.data);
+        let natural = picture.natural_size();
         let PlacedPicture { width, height, crop, .. } = placed;
         let is_whole = *crop == Sides::default();
         let mut style = style_for("graphic");
@@ -618,11 +631,11 @@ impl Writer<'_> {
             let own = own.map(|own| if own > cut { own - cut } else { own });
             said.or(own).filter(|size| *size > Length::ZERO)
         };
-        let width = shown(*width, natural.map(|of| of.0), crop.left + crop.right);
-        let height = shown(*height, natural.map(|of| of.1), crop.top + crop.bottom);
+        let width = shown(*width, natural.map(|of| of[0]), crop.left + crop.right);
+        let height = shown(*height, natural.map(|of| of[1]), crop.top + crop.bottom);
         match (natural, width, height) {
             _ if is_whole => {}
-            (Some((of_width, of_height)), Some(width), Some(height)) => {
+            (Some([of_width, of_height]), Some(width), Some(height)) => {
                 // The file says it in the picture's own size.
                 let cut = |cut: Length, shown: Length, both: Length, of: Length| {
                     let all = (shown + both).max(Length::from_smallest(1));

@@ -40,12 +40,12 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 
 | Key | On | What |
 |---|---|---|
-| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\htmautsp`, `\nocolbal`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
+| `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\nocolbal`, `\wraptrsp`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
 | `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
 | `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
 | `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers. Only if the document cannot have all of it, such as a pattern or a rare kind of line, and only written if the document still has what it says |
-| `spacing` | a paragraph, a style | `\sbauto` and `\saauto` |
+| `spacing` | a paragraph, a style | `\sbauto` and `\saauto`: the room is up to Word. The document has the length that comes to, as [docx.md](docx.md) tells |
 | `font` | a style | It names its font, although that is the document's default one. Only kept if the text has double spaces: see below |
 
 ## Lists
@@ -110,14 +110,15 @@ The writer does the reverse, and gives all text everything that it comes to.
   writer says `\brdrnone` there, and likewise `\hyphpar1`.
 - **`\pard` in a group** that ends before its paragraph does: by the specification what the paragraph had before comes back. In LibreOffice the `\pard` holds on.
 - **Raised and superscript.** RTF says apart that a text is superscript (`\super`) and how far it is raised (`\up`), and a file can say both. By the specification both hold then, and the text
-  is small as well. LibreOffice 26.2 only raises it, whatever comes first. The model can say one of them: it is raised, and the reader tells a loss. `\up0` and `\dn0` leave a superscript as it is, and `\nosupersub` does not lower
+  is small as well. LibreOffice 26.2 only raises it, whatever comes first. The model can say one of them: it is superscript, as in .doc and .docx, and the reader tells a loss. `\up0` and `\dn0` leave a superscript as it is, and `\nosupersub` does not lower
   what is raised. A style that says `\up` is a superscript in LibreOffice, and where a style says either, no word brings its text back to the line.
 - **The mark of a paragraph that is raised.** If the paragraph itself has `\super`, LibreOffice 26.2 forgets the indents of the next one, if that begins with a raised character. So the
   writer puts such a mark in a group, `{\super\par}`, as Word does.
 - **An empty header**, `{\header }`, has a line of the default font at 12 points. LibreOffice takes a font of its own for it. The writer says the font.
 - **Rows that end before others.** LibreOffice forgets how the text of the last cell looks if another row of the table goes on further. The writer gives the
   room at the left and right of such a row, with `\trwWidthB` and `\trwWidthA`, also where the file did not.
-- **Room in cells.** Where a row has `\trpaddl` in twips, that counts, and `\trgaph` does not. By the specification `\trleft` is the edge of the row all the same.
+- **Room in cells.** Where a row has `\trpaddl` in twips, that counts, and `\trgaph` does not. A single cell says its room with `\clpadl` and the like, but in the files of Word `\clpadt` is the room at the left and `\clpadl` that above, against the
+  specification. LibreOffice reads and writes it so too. The document has one room for all cells of a row; if they differ, that is told. By the specification `\trleft` is the edge of the row all the same.
   LibreOffice moves such a row to the left by that room; ours stays where the file says.
 - **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
   255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.

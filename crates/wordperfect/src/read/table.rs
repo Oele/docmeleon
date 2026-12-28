@@ -22,7 +22,7 @@ pub(super) fn definition(data: &[u8]) -> Option<Definition> {
     let new = data.get(24 + 5 * old..)?;
     let count = usize::from(word(new, 2)?).min(MOST_COLUMNS);
     let number = |at: usize| word(new, at).map(i32::from);
-    let padding = [number(8)?, number(10)?];
+    let padding = Sides { left: number(8)?, right: number(10)?, top: number(12)?, bottom: number(14)? };
     let mut columns = Vec::new();
     for i in 0..count {
         let place = *new.get(24 + 4 * count + i)? & 7;

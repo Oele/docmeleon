@@ -52,7 +52,7 @@ One kind of file for WordPerfect 6 and all later versions. It has nothing in it 
 - a table in a cell with a note in it is lines of text;
 - a note in a header or a note is text below the paragraph, with a `*`;
 - text in capitals only for show is written in capitals;
-- the text of cells that are joined comes together in the first of them;
+- the text of cells that are joined comes together in the first of them, and cells have room beside their text only;
 - pictures that are not WPG are left out: WordPerfect shows no others from such a file.
 
 A character that WordPerfect has not is a `?`, or a bullet if it is the sign before an item of a list. A space of another width is a space, and what is not seen, such as the sign that joins two letters, is left out. Signs of the fonts Symbol and Wingdings, which many programs put before such items, become the characters that they show.

@@ -218,14 +218,15 @@ pub struct Defined<'a> {
     pub place: u8,
     pub shade: u8,
     pub left: u16,
-    pub padding: u16,
+    /// At the left, at the right, above and below.
+    pub padding: [u16; 4],
     pub headings: u16,
     pub columns: &'a [(u16, u16, u8)],
 }
 
 impl Default for Defined<'_> {
     fn default() -> Self {
-        Defined { place: 0, shade: 0, left: 1200, padding: 100, headings: 0, columns: &[] }
+        Defined { place: 0, shade: 0, left: 1200, padding: [100, 100, 0, 0], headings: 0, columns: &[] }
     }
 }
 
@@ -234,7 +235,9 @@ pub fn define_table(what: Defined<'_>) -> Vec<u8> {
     let old = text![[0, 0], words(&[2]), [0; 20], [0; 5 * 2]];
     let head = text![
         [what.place, what.shade],
-        words(&[count, 1, what.left, what.padding, what.padding, 0, 0, what.headings, 0, 0, 0]),
+        words(&[count, 1, what.left]),
+        words(&what.padding),
+        words(&[what.headings, 0, 0, 0]),
     ];
     let widths: Vec<_> = what.columns.iter().map(|column| column.0).collect();
     let attributes: Vec<_> = what.columns.iter().map(|column| column.1).collect();

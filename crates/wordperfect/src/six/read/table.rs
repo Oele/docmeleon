@@ -92,7 +92,7 @@ pub(super) fn definition(parts: &Parts<'_>, group: &Group<'_>) -> Definition {
 pub(super) fn column(data: &[u8]) -> TableColumn {
     TableColumn {
         width: number(data, 1),
-        padding: [number(data, 3), number(data, 5)],
+        padding: Sides { left: number(data, 3), right: number(data, 5), ..Sides::default() },
         attributes: word(data, 7).unwrap_or(0),
         place: data.get(11).copied().unwrap_or(0) & 7,
     }

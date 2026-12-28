@@ -53,6 +53,7 @@ fn unsaid_chars() -> CharProps {
         color: Some(Color::Auto),
         position: Some(Position::Normal),
         spacing: Some(Length::ZERO),
+        kerning: Some(Length::ZERO),
         ..CharProps::default()
     }
 }

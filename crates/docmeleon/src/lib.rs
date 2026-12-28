@@ -21,8 +21,12 @@
 
 pub use docmeleon_core as core;
 pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "doc")]
+pub use docmeleon_doc as doc;
 #[cfg(feature = "docx")]
 pub use docmeleon_docx as docx;
+#[cfg(feature = "dosword")]
+pub use docmeleon_dosword as dosword;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "odt")]
@@ -33,6 +37,8 @@ pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
+#[cfg(feature = "wordstar")]
+pub use docmeleon_wordstar as wordstar;
 #[cfg(feature = "write")]
 pub use docmeleon_write as write;
 #[cfg(feature = "writenow")]
@@ -42,9 +48,15 @@ pub use docmeleon_writenow as writenow;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Format {
+    /// Word's .doc, of Word 97 to 2003.
+    #[cfg(feature = "doc")]
+    Doc,
     /// Word's .docx, which Word 2007 and later have. What is saved is as Word 2013 and later have it.
     #[cfg(feature = "docx")]
     Docx,
+    /// Word for DOS, versions 1 to 6. What is saved is of version 5.
+    #[cfg(feature = "dosword")]
+    DosWord,
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
@@ -63,6 +75,9 @@ pub enum Format {
     /// WordPerfect, versions 6 and later. What is saved is for all of them.
     #[cfg(feature = "wordperfect")]
     WordPerfect6,
+    /// WordStar, versions 3 to 7. What is saved is of version 5.5.
+    #[cfg(feature = "wordstar")]
+    WordStar,
     /// Write, of Windows 1.0 to 3.11. What is saved is for that of Windows 3.0 too if no picture in it needs a later one.
     #[cfg(feature = "write")]
     Write,
@@ -88,8 +103,12 @@ pub enum Match {
 impl Format {
     /// All formats that are on.
     pub const ALL: &[Format] = &[
+        #[cfg(feature = "doc")]
+        Format::Doc,
         #[cfg(feature = "docx")]
         Format::Docx,
+        #[cfg(feature = "dosword")]
+        Format::DosWord,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
         #[cfg(feature = "odt")]
@@ -102,6 +121,8 @@ impl Format {
         Format::WordPerfect5,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect6,
+        #[cfg(feature = "wordstar")]
+        Format::WordStar,
         #[cfg(feature = "write")]
         Format::Write,
         #[cfg(feature = "writenow")]
@@ -113,8 +134,12 @@ impl Format {
     /// The name to call it by.
     pub fn name(self) -> &'static str {
         match self {
+            #[cfg(feature = "doc")]
+            Format::Doc => "Word 97 to 2003",
             #[cfg(feature = "docx")]
             Format::Docx => "Word 2007 and later",
+            #[cfg(feature = "dosword")]
+            Format::DosWord => "Word for DOS",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "odt")]
@@ -127,6 +152,8 @@ impl Format {
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect6 => "WordPerfect 6 and later",
+            #[cfg(feature = "wordstar")]
+            Format::WordStar => "WordStar",
             #[cfg(feature = "write")]
             Format::Write => "Windows Write",
             #[cfg(feature = "writenow")]
@@ -139,8 +166,12 @@ impl Format {
     /// How the names of its files end. It never decides what a file is.
     pub fn extension(self) -> &'static str {
         match self {
+            #[cfg(feature = "doc")]
+            Format::Doc => "doc",
             #[cfg(feature = "docx")]
             Format::Docx => "docx",
+            #[cfg(feature = "dosword")]
+            Format::DosWord => "wd5",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
             #[cfg(feature = "odt")]
@@ -153,6 +184,8 @@ impl Format {
             Format::WordPerfect5 => "wp5",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect6 => "wpd",
+            #[cfg(feature = "wordstar")]
+            Format::WordStar => "ws",
             #[cfg(feature = "write")]
             Format::Write => "wri",
             #[cfg(feature = "writenow")]
@@ -177,10 +210,18 @@ impl Format {
         // Not used if every format is off.
         let _ = data;
         match self {
+            #[cfg(feature = "doc")]
+            Format::Doc if docmeleon_doc::is_doc(data) => Match::Sure,
+            #[cfg(feature = "doc")]
+            Format::Doc => Match::No,
             #[cfg(feature = "docx")]
             Format::Docx if docmeleon_docx::is_docx(data) => Match::Sure,
             #[cfg(feature = "docx")]
             Format::Docx => Match::No,
+            #[cfg(feature = "dosword")]
+            Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
+            #[cfg(feature = "dosword")]
+            Format::DosWord => Match::No,
             #[cfg(feature = "macwrite")]
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
@@ -207,6 +248,13 @@ impl Format {
             Format::WordPerfect6 if wordperfect::six::is_wordperfect(data) => Match::Sure,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect6 => Match::No,
+            #[cfg(feature = "wordstar")]
+            // Versions 3 and 4 do not say what they are.
+            Format::WordStar => match wordstar::version(data) {
+                Some(wordstar::Version::Old) => Match::Maybe,
+                Some(_) => Match::Sure,
+                None => Match::No,
+            },
             #[cfg(feature = "write")]
             Format::Write if docmeleon_write::is_write(data) => Match::Sure,
             #[cfg(feature = "write")]
@@ -267,9 +315,19 @@ pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
 pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
     let _ = (data, limits);
     match format {
+        #[cfg(feature = "doc")]
+        Format::Doc => {
+            let (document, losses) = docmeleon_doc::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "docx")]
         Format::Docx => {
             let (document, losses) = docmeleon_docx::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "dosword")]
+        Format::DosWord => {
+            let (document, losses) = docmeleon_dosword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "macwrite")]
@@ -302,6 +360,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_wordperfect::six::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordstar")]
+        Format::WordStar => {
+            let (document, losses) = docmeleon_wordstar::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "write")]
         Format::Write => {
             let (document, losses) = docmeleon_write::open(data, limits)?;
@@ -322,9 +385,19 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
 pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Saved, Error> {
     let _ = (document, limits);
     match format {
+        #[cfg(feature = "doc")]
+        Format::Doc => {
+            let (data, losses) = docmeleon_doc::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
         #[cfg(feature = "docx")]
         Format::Docx => {
             let (data, losses) = docmeleon_docx::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "dosword")]
+        Format::DosWord => {
+            let (data, losses) = docmeleon_dosword::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "macwrite")]
@@ -352,6 +425,11 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect6 => {
             let (data, losses) = docmeleon_wordperfect::six::save(document, limits)?;
+            Ok(Saved { data, losses })
+        }
+        #[cfg(feature = "wordstar")]
+        Format::WordStar => {
+            let (data, losses) = docmeleon_wordstar::save(document, limits)?;
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "write")]

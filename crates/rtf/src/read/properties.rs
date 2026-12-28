@@ -10,6 +10,7 @@ use docmeleon_text::{
     NumberKind, Own, Page, ParaProps, Position, RowHeight, Section, SectionStart, Sides, Strike, TabKind,
     TabLeader, TabStop, Underline, VerticalAlign,
 };
+use docmeleon_word::read::room;
 
 use super::story::RowProps;
 use super::{Dest, Reader};
@@ -83,19 +84,11 @@ impl Para {
         (key == kept::FRAME.key && !self.frame.is_empty())
             || (key == kept::BORDERS.key && !self.borders.is_empty())
             || (key == kept::SHADING.key && !self.shading.is_empty())
-            || (key == kept::SPACING.key && self.auto != [None; 2])
+            || (key == room::KEY && self.auto != [None; 2])
     }
 
     /// What it says that only RTF has.
     pub(super) fn own(&self) -> Vec<Own> {
-        let mut spacing = Kept::default();
-        for (word, length, is_auto) in
-            [("sbauto", self.said.above, self.auto[0]), ("saauto", self.said.below, self.auto[1])]
-        {
-            if is_auto == Some(true) {
-                spacing.push(word, Some(length.unwrap_or_default().in_units(Unit::TWIP) as i32));
-            }
-        }
         // The model has what it can say.
         let (borders, shading) = (self.borders.lines().colored(), self.shading.colored());
         let rest = |kept: Kept, is_all: bool| if is_all { Kept::default() } else { kept };
@@ -103,9 +96,11 @@ impl Para {
             (&self.frame, &kept::FRAME),
             (&rest(borders, self.borders.borders().1), &kept::BORDERS),
             (&rest(shading, self.shading.background().1), &kept::SHADING),
-            (&spacing, &kept::SPACING),
         ];
-        all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect()
+        let mut own: Vec<Own> =
+            all.into_iter().filter(|(kept, _)| !kept.is_empty()).map(|(kept, list)| kept.own(list)).collect();
+        room::mark(&mut own, self.auto.map(|is_so| is_so == Some(true)));
+        own
     }
 
     pub(super) fn props(&self) -> ParaProps {
@@ -119,7 +114,10 @@ impl Para {
             1.. => LineSpacing::AtLeast(Length::twips(n.into())),
             n => LineSpacing::Exactly(-Length::twips(n.into())),
         });
+        let room = |side: usize, said| if self.auto[side] == Some(true) { Some(room::SHARED) } else { said };
         ParaProps {
+            above: room(0, self.said.above),
+            below: room(1, self.said.below),
             tabs: (!tabs.is_empty()).then_some(tabs),
             line_spacing,
             borders: (!self.borders.is_empty()).then(|| self.borders.borders().0),
@@ -276,14 +274,11 @@ impl Reader {
     fn place_chars(&mut self, script: Option<Position>, raised: Option<Length>) {
         let chars = &mut self.state.chars;
         (chars.script, chars.raised) = (script.or(chars.script), raised.or(chars.raised));
-        let is_script = matches!(chars.script, Some(Position::Super | Position::Sub));
-        chars.props.position = match chars.raised.filter(|&by| by != Length::ZERO) {
-            Some(by) => Some(Position::Raised(by)),
-            None if is_script => chars.script,
-            None => Some(Position::Normal),
-        };
-        if is_script && matches!(chars.props.position, Some(Position::Raised(_))) {
-            // Word makes them small as well.
+        let raised = chars.raised.filter(|&by| by != Length::ZERO).map(Position::Raised);
+        let script = chars.script.filter(|&script| script != Position::Normal);
+        chars.props.position = script.or(raised).or(Some(Position::Normal));
+        if script.is_some() && raised.is_some() {
+            // In Word both hold.
             self.lose(What::CharacterFormat, How::Approximated);
         }
     }
@@ -355,6 +350,7 @@ impl Reader {
                 let number = number.clamp(-i32::MAX / 5, i32::MAX / 5);
                 props.spacing = Some(Length::new(number.into(), Unit::QUARTER_POINT));
             }
+            "kerning" => props.kerning = Some(Length::new(number.max(0).into(), Unit::HALF_POINT)),
             "expndtw" => props.spacing = Some(Length::twips(number.into())),
             // 1024 is text that is not checked, whatever its language.
             "lang" if number != 1024 => {
@@ -530,9 +526,24 @@ impl Reader {
             "trqr" => row.alignment = Alignment::Right,
             "trleft" => row.left = length,
             "trgaph" => row.gap = length,
-            "trpaddl" => row.padding = length,
+            "trpaddt" => row.padding.by.top = length,
+            "trpaddr" => row.padding.by.right = length,
+            "trpaddb" => row.padding.by.bottom = length,
+            "trpaddl" => row.padding.by.left = length,
             // Only then it is in twips, and holds.
-            "trpaddfl" => row.has_padding = number == 3,
+            "trpaddft" => row.padding.holds.top = number == 3,
+            "trpaddfr" => row.padding.holds.right = number == 3,
+            "trpaddfb" => row.padding.holds.bottom = number == 3,
+            "trpaddfl" => row.padding.holds.left = number == 3,
+            // Of one cell. The specification has it the other way, but in the files of Word `t` is the left and `l` the top.
+            "clpadl" => row.cell.padding.by.top = length,
+            "clpadr" => row.cell.padding.by.right = length,
+            "clpadb" => row.cell.padding.by.bottom = length,
+            "clpadt" => row.cell.padding.by.left = length,
+            "clpadfl" => row.cell.padding.holds.top = number == 3,
+            "clpadfr" => row.cell.padding.holds.right = number == 3,
+            "clpadfb" => row.cell.padding.holds.bottom = number == 3,
+            "clpadft" => row.cell.padding.holds.left = number == 3,
             "trrh" => {
                 row.height = match number {
                     0 => RowHeight::Auto,

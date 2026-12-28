@@ -20,13 +20,13 @@ mod tags;
 
 pub(crate) use table::has_text;
 
-use props::{Raise, raise};
+use props::{Raise, is_kerned, raise};
 use sheet::Auto;
 use story::Flow;
 use tags::Tags;
 
 /// What OpenDocument has of what many formats have not.
-const HAS: [Feature; 9] = [
+const HAS: [Feature; 11] = [
     Feature::Lists,
     Feature::Borders,
     Feature::Hyphenation,
@@ -36,6 +36,8 @@ const HAS: [Feature; 9] = [
     Feature::NoteNumbers,
     Feature::NoteMarks,
     Feature::Descriptions,
+    Feature::SharedRoom,
+    Feature::Kerning,
 ];
 
 /// Makes a file of a document, and tells what of the document is not in it.
@@ -53,6 +55,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File, Losses), Err
         plain_chars: document.default_chars.over(&props::plain()),
         plain_paras: document.default_paras.over(&props::plain_paras()),
         names: Vec::new(),
+        has_usual: [false; 11],
         list_names: Vec::new(),
         list_looks: HashMap::new(),
         fonts: Vec::new(),
@@ -112,6 +115,8 @@ struct Writer<'a> {
     plain_paras: ParaProps,
     /// The names of the styles in the file, and of the lists.
     names: Vec<String>,
+    /// Whether there are styles that programs give to paragraphs without one: to text, and to headings by their level.
+    has_usual: [bool; 11],
     list_names: Vec<String>,
     /// The names of the styles for characters that say how labels look, by the list and its level.
     list_looks: HashMap<(ListId, usize), String>,
@@ -263,6 +268,12 @@ impl Writer<'_> {
         let chars = self.chars_of(style)?;
         let size = chars.size.or(self.plain_chars.size).unwrap_or(props::USUAL_SIZE);
         chars.position.map(|position| raise(position, size))
+    }
+
+    /// Whether letters stand closer that have a style, if it says so.
+    fn is_kerned_by(&self, style: Option<StyleId>) -> Option<bool> {
+        let chars = self.chars_of(style)?;
+        chars.kerning.map(|_| is_kerned(&chars.over(&self.plain_chars)))
     }
 }
 
