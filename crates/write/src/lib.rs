@@ -1,7 +1,7 @@
 //! Reads and writes the documents of Windows Write (.wri), the word processor that came with Windows 1.0 to 3.11.
 //!
 //! [`File`] is the first layer: a file with its text and what holds for each stretch of it. [`read`] makes a document of it
-//! and [`write`] a file of a document; both say what was lost. The format is described in Microsoft's own words on the
+//! and [`write()`] a file of a document; both say what was lost. The format is described in Microsoft's own words on the
 //! binary file format of Write.
 
 use docmeleon_core::{Error, Limits, Losses};

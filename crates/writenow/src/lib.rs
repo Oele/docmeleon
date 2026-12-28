@@ -1,7 +1,7 @@
 //! Reads the documents of WriteNow, T/Maker's word processor for the Macintosh of 1985 to 1996, of versions 1 to 4, and writes those of
 //! WriteNow 4 and 2.2.
 //!
-//! [`File`] is the first layer: a file with its parts. [`read`] makes a document of it and [`write`] a file of a document; both say what
+//! [`File`] is the first layer: a file with its parts. [`read`] makes a document of it and [`write()`] a file of a document; both say what
 //! was lost. What the bytes mean was found by saving documents that differ in one thing and comparing them, for WriteThen, whose
 //! description this rests on.
 

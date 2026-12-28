@@ -1,6 +1,6 @@
 //! Reads and writes .docx, the documents of Word 2007 and later (ECMA-376, ISO/IEC 29500).
 //!
-//! [`File`] is the first layer: the package, with its parts by their names. [`read`] makes a document of it and [`write`] a
+//! [`File`] is the first layer: the package, with its parts by their names. [`read`] makes a document of it and [`write()`] a
 //! file of a document; both say what was lost.
 
 mod file;

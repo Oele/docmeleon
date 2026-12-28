@@ -1,7 +1,7 @@
 //! Reads and writes RTF.
 //!
 //! [`File`] is the first layer: the file's groups, control words and text, each with the bytes it was written with.
-//! [`read`] makes a document of it and [`write`] a file of a document; both say what was lost.
+//! [`read`] makes a document of it and [`write()`] a file of a document; both say what was lost.
 
 mod file;
 mod kept;
