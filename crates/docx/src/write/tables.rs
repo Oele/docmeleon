@@ -3,7 +3,7 @@
 
 use docmeleon_core::{Color, Error, Length, What};
 use docmeleon_text::{Alignment, CellJoin, Row, RowHeight, Sides, Table, VerticalAlign};
-use docmeleon_word::write::paras::{room, twips};
+use docmeleon_word::write::paras::{FARTHEST, room, twips};
 use docmeleon_word::write::tables::{Below, Placed, blocks_of, place};
 
 use super::Writer;
@@ -22,7 +22,7 @@ impl<'a> Writer<'a> {
         let (left, right) = (columns[0], columns[columns.len() - 1]);
 
         let out = &mut self.part.text;
-        put!(out, "<w:tbl><w:tblPr><w:tblW w:w=\"{}\" w:type=\"dxa\"/>", right - left);
+        put!(out, "<w:tbl><w:tblPr><w:tblW w:w=\"{}\" w:type=\"dxa\"/>", (right - left).min(FARTHEST));
         let aligned = of_row(first);
         if aligned != Alignment::Left {
             put!(out, "<w:jc w:val=\"{}\"/>", alignment(aligned));

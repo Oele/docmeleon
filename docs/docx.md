@@ -78,7 +78,7 @@ On 2026-12-27 and 28:
   compared with the text in the file: only what Word does not show either is missing.
 - All 10,370 written and read again: 10,300 are the same, and what differs in the others stands above.
 - 200,440 damaged copies of 5,024 files of others, of all formats: 156,851 could be read, written in their own format, as RTF and as .docx, and read again. None did harm.
-- 400 random documents and 660 of those files fit the schemas of the standard, part by part.
+- 400 random documents and 660 of those files fit the schemas of the standard, part by part. So do 4,286 files of all formats that this library reads, written as .docx, and a script finds nothing in them that goes over Word's limits.
 - 643 files, nearly all of them read without a loss, and what this library makes of them, laid out by LibreOffice with one font for all letters: in 553 every word stands in the same place. In about half of the others the file says nothing of
   styles, and LibreOffice takes 11 points where this library takes 10. In the rest LibreOffice goes its own way (tables that do not say where they stand, `w:firstLineChars` of 0, page numbers in a simple field, numbers that go on from
   another list), a paragraph stands after a last table, or the page has the grid of a Chinese page, which is told as a loss.
