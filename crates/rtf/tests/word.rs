@@ -661,6 +661,11 @@ fn cells_with_thick_lines_and_padding() {
     let written =
         r"\trgaph100\trpaddl100\trpaddfl3\trpaddt60\trpaddft3\trpaddb0\trpaddfb3\trpaddr100\trpaddfr3";
     has(above, &[written], &[]);
+    // A cell says it with the words for the top and the left the other way round.
+    let own = r"{\rtf1\trowd\trgaph100\clpadt60\clpadft3\clpadl70\clpadfl3\clpadb0\clpadfb3\cellx1000\pard\intbl a\cell\row}";
+    let written =
+        r"\trgaph60\trpaddl60\trpaddfl3\trpaddt70\trpaddft3\trpaddb0\trpaddfb3\trpaddr100\trpaddfr3";
+    has(own, &[written], &[]);
 }
 
 /// Without `\chftn` the mark of a note is the text before it.

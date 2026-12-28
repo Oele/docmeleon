@@ -117,7 +117,8 @@ The writer does the reverse, and gives all text everything that it comes to.
 - **An empty header**, `{\header }`, has a line of the default font at 12 points. LibreOffice takes a font of its own for it. The writer says the font.
 - **Rows that end before others.** LibreOffice forgets how the text of the last cell looks if another row of the table goes on further. The writer gives the
   room at the left and right of such a row, with `\trwWidthB` and `\trwWidthA`, also where the file did not.
-- **Room in cells.** Where a row has `\trpaddl` in twips, that counts, and `\trgaph` does not. By the specification `\trleft` is the edge of the row all the same.
+- **Room in cells.** Where a row has `\trpaddl` in twips, that counts, and `\trgaph` does not. A single cell says its room with `\clpadl` and the like, but in the files of Word `\clpadt` is the room at the left and `\clpadl` that above, against the
+  specification. LibreOffice reads and writes it so too. The document has one room for all cells of a row; if they differ, that is told. By the specification `\trleft` is the edge of the row all the same.
   LibreOffice moves such a row to the left by that room; ours stays where the file says.
 - **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
   255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.

@@ -99,8 +99,7 @@ pub(super) struct RowProps {
     /// Half the room between cells, which is how Word 97 says the padding.
     pub(super) gap: Length,
     /// The padding as later versions say it, where they do.
-    pub(super) padding: Sides<Length>,
-    pub(super) has_padding: Sides<bool>,
+    pub(super) padding: Room,
     pub(super) heading: bool,
     pub(super) keep_together: bool,
     /// It has lines of its own, which hold for cells without any.
@@ -109,16 +108,22 @@ pub(super) struct RowProps {
     pub(super) has_place: bool,
 }
 
-impl RowProps {
-    /// The room in its cells.
-    fn padding(&self) -> Sides<Length> {
-        let (own, has, usual) = (self.padding, self.has_padding, Sides::beside(self.gap));
-        let of = |has, own, usual| if has { own } else { usual };
+/// The room between lines and text at each side, and whether it is in a unit that makes it hold.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Room {
+    pub(super) by: Sides<Length>,
+    pub(super) holds: Sides<bool>,
+}
+
+impl Room {
+    fn or(self, usual: Sides<Length>) -> Sides<Length> {
+        let Room { by, holds } = self;
+        let of = |holds, by, usual| if holds { by } else { usual };
         Sides {
-            top: of(has.top, own.top, usual.top),
-            right: of(has.right, own.right, usual.right),
-            bottom: of(has.bottom, own.bottom, usual.bottom),
-            left: of(has.left, own.left, usual.left),
+            top: of(holds.top, by.top, usual.top),
+            right: of(holds.right, by.right, usual.right),
+            bottom: of(holds.bottom, by.bottom, usual.bottom),
+            left: of(holds.left, by.left, usual.left),
         }
     }
 }
@@ -133,6 +138,7 @@ pub(super) struct CellProps {
     pub(super) borders: Sides<Option<Border>>,
     pub(super) fill: docmeleon_core::Color,
     pub(super) align: VerticalAlign,
+    pub(super) padding: Room,
 }
 
 impl Story {
@@ -592,6 +598,13 @@ impl Reader {
         if props.has_place {
             self.lose(What::Table, How::Dropped);
         }
+        // The document has one room for all cells of a row.
+        let usual = props.padding.or(Sides::beside(props.gap));
+        let mut rooms = props.cells.iter().filter(|cell| !cell.goes_on).map(|cell| cell.padding.or(usual));
+        let padding = rooms.next().unwrap_or(usual);
+        if rooms.any(|room| room != padding) {
+            self.lose(What::Table, How::Approximated);
+        }
         let mut cells: Vec<Cell> = Vec::with_capacity(count);
         let (mut left, mut texts) = (props.left, texts.into_iter());
         for i in 0..count {
@@ -623,7 +636,7 @@ impl Reader {
             alignment: props.alignment,
             left: props.left,
             height: props.height,
-            padding: props.padding(),
+            padding,
             heading: props.heading,
             keep_together: props.keep_together,
         };
