@@ -415,6 +415,12 @@ impl<'a> Reader<'a> {
             .unwrap_or_default()
     }
 
+    /// What a style comes to, for characters and for paragraphs.
+    pub(super) fn usual_of(&self, id: Option<StyleId>) -> (CharProps, ParaProps) {
+        let look = id.and_then(|id| self.sheet.looks.get(id.0 as usize));
+        look.map(|(look, stand)| (look.chars.clone(), stand.paras.clone())).unwrap_or_default()
+    }
+
     /// Tells what a paragraph and its letters have that the document has no place for.
     pub(super) fn tell_more(&mut self, resolved: &Resolved) {
         if resolved.stand.has_more() {

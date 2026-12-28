@@ -281,17 +281,18 @@ impl<'a> Writer<'a> {
         style.say("style:color", "#000000").say("style:line-style", "solid").say("style:adjustment", "left");
         style.say("style:distance-before-sep", "3pt").say("style:distance-after-sep", "3pt").end();
         style.end();
-        for (name, has, height, gap) in [
-            ("style:header-style", has[0], header, "fo:margin-bottom"),
-            ("style:footer-style", has[1], footer, "fo:margin-top"),
-        ] {
-            style.start(name);
-            if has {
-                style.start("style:header-footer-properties").say_length("fo:min-height", height);
-                style.say_length(gap, Length::ZERO).say("style:dynamic-spacing", "false").end();
-            }
-            style.end();
+        style.start("style:header-style");
+        if has[0] {
+            style.start("style:header-footer-properties").say_length("fo:min-height", header);
+            style.say_length("fo:margin-bottom", Length::ZERO).say("style:dynamic-spacing", "false").end();
         }
+        style.end().start("style:footer-style");
+        if has[1] {
+            // All of it is room above the text, which takes of it what it needs: so it ends where it should.
+            style.start("style:header-footer-properties").say_length("fo:min-height", footer);
+            style.say_length("fo:margin-top", footer).say("style:dynamic-spacing", "true").end();
+        }
+        style.end();
         self.auto(Kind::Layout, style)
     }
 

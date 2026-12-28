@@ -9,7 +9,8 @@ use std::rc::Rc;
 use docmeleon_core::{Error, How, Length, Unit, What};
 use docmeleon_packing::xml::{Element, Event, Node, Xml};
 use docmeleon_text::{
-    Block, Column, Columns, InlineKind, NumberKind, Page, Paragraph, Section, SectionStart, Sides,
+    Block, Column, Columns, InlineKind, NumberKind, Page, ParaProps, Paragraph, Row, Section, SectionStart,
+    Sides,
 };
 
 use super::Reader;
@@ -27,6 +28,10 @@ pub(super) struct Band {
 }
 
 impl Band {
+    fn empty() -> Band {
+        Band { blocks: Rc::default(), weight: 0 }
+    }
+
     fn is(&self, other: &Band) -> bool {
         Rc::ptr_eq(&self.blocks, &other.blocks)
     }
@@ -359,7 +364,7 @@ impl<'a> Reader<'a> {
             }
             *edge = *margin;
             let all = bands.iter().flat_map(|bands| [&bands.other, &bands.first, &bands.even]);
-            let text = all.flatten().map(|band| height(&band.blocks)).max().unwrap_or_default();
+            let text = all.flatten().map(|band| self.height(&band.blocks)).max().unwrap_or_default();
             // A header that is higher than there is room for pushes the text away, here and in the document.
             let room = if area.is_dynamic { Length::ZERO } else { text + area.gap };
             is_guess |= room > area.least && area.gap > Length::ZERO;
@@ -370,6 +375,35 @@ impl<'a> Reader<'a> {
         push(layout.header, headers, &mut page.margins.top, &mut page.header);
         push(layout.footer, footers, &mut page.margins.bottom, &mut page.footer);
         (page, is_guess)
+    }
+
+    /// About how high text is, by the sizes that it has.
+    fn height(&self, blocks: &[Block]) -> Length {
+        let usual = &self.document.default_paras;
+        let paragraph = |p: &Paragraph| {
+            let (chars, paras) = self.usual_of(p.style);
+            let of_style = chars.size.or(self.document.default_chars.size).unwrap_or(Length::points(12));
+            let texts = p.inlines.iter().filter(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)));
+            let size = texts.map(|inline| inline.props.size.unwrap_or(of_style)).max();
+            let room = |own: &dyn Fn(&ParaProps) -> Option<Length>| {
+                own(&p.props).or(own(&paras)).or(own(usual)).unwrap_or_default()
+            };
+            size.or(p.mark.size).unwrap_or(of_style).scaled(115, 100)
+                + room(&|paras| paras.above)
+                + room(&|paras| paras.below)
+        };
+        blocks.iter().fold(Length::ZERO, |sum, block| {
+            sum + match block {
+                Block::Paragraph(p) => paragraph(p),
+                Block::Table(table) => {
+                    let of = |row: &Row| {
+                        let text = row.cells.iter().map(|cell| self.height(&cell.blocks)).max();
+                        text.unwrap_or_default() + row.padding.top + row.padding.bottom
+                    };
+                    table.rows.iter().fold(Length::ZERO, |sum, row| sum + of(row))
+                }
+            }
+        })
     }
 
     /// Starts a section on pages of a kind. If it `is_first` the pages before were of another.
@@ -412,15 +446,22 @@ impl<'a> Reader<'a> {
         let next = self.follower(master);
         let of = |at: usize| &self.pages.masters[at];
         let mut is_mirrored = layout.usage == Usage::Mirrored;
+        let mut takes_turns = false;
         let (mut headers, mut footers) = (of(master).headers.clone(), of(master).footers.clone());
         if let Some(next) = next {
             let (after, usage) = (self.layout(Some(next)), layout.usage);
             if self.follower(next) == Some(master) && [Usage::Left, Usage::Right].contains(&usage) {
                 // Two kinds that take turns: one for left and one for right pages.
                 let (right, left) = if usage == Usage::Right { (master, next) } else { (next, master) };
+                takes_turns = true;
+                // Where only right pages have one, left ones have an empty one.
                 let pair = |right: &Bands, left: &Bands| Bands {
                     other: right.other.clone(),
-                    even: left.other.clone().or(left.even.clone()),
+                    even: left
+                        .other
+                        .clone()
+                        .or(left.even.clone())
+                        .or(right.other.as_ref().map(|_| Band::empty())),
                     first: None,
                 };
                 headers = pair(&of(right).headers, &of(left).headers);
@@ -456,6 +497,9 @@ impl<'a> Reader<'a> {
         let is_left = next.is_some() && layout.usage == Usage::Left;
         let mut is_other = false;
         for bands in [&mut headers, &mut footers] {
+            if takes_turns {
+                break;
+            }
             if next.is_none() && !is_first {
                 bands.first = None;
             }
@@ -548,26 +592,6 @@ impl<'a> Reader<'a> {
         *last = now;
         Ok(Some(blocks))
     }
-}
-
-/// About how high text is, by the sizes that it says itself.
-fn height(blocks: &[Block]) -> Length {
-    let paragraph = |p: &Paragraph| {
-        let sizes =
-            p.inlines.iter().filter(|i| !matches!(i.kind, InlineKind::Bookmark(_))).map(|i| i.props.size);
-        let size = sizes.flatten().chain(p.mark.size).max().unwrap_or(Length::points(12));
-        size.scaled(115, 100) + p.props.above.unwrap_or_default() + p.props.below.unwrap_or_default()
-    };
-    blocks.iter().fold(Length::ZERO, |sum, block| {
-        sum + match block {
-            Block::Paragraph(p) => paragraph(p),
-            Block::Table(table) => {
-                let rows =
-                    table.rows.iter().map(|row| row.cells.iter().map(|cell| height(&cell.blocks)).max());
-                rows.flatten().fold(Length::ZERO, |sum, row| sum + row)
-            }
-        }
-    })
 }
 
 fn layout(node: &Node<Of>) -> Layout {

@@ -552,6 +552,60 @@ fn pages() {
     );
 }
 
+/// Two kinds of pages of which each is followed by the other, and only one has a header.
+#[test]
+fn left_and_right_pages_take_turns() {
+    let layout = |name: &str, usage: &str| {
+        format!(
+            "<style:page-layout style:name=\"{name}\" style:page-usage=\"{usage}\"><style:page-layout-properties/><style:header-style><style:header-footer-properties fo:min-height=\"0pt\" fo:margin-bottom=\"4pt\"/></style:header-style></style:page-layout>"
+        )
+    };
+    let first = "<style:page-layout style:name=\"all\"><style:page-layout-properties/></style:page-layout>";
+    let masters = "<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"all\"/>\
+        <style:master-page style:name=\"R\" style:page-layout-name=\"right\" style:next-style-name=\"L\"><style:header><text:p text:style-name=\"Big\">r</text:p></style:header></style:master-page>\
+        <style:master-page style:name=\"L\" style:page-layout-name=\"left\" style:next-style-name=\"R\"/></office:master-styles>";
+    let start = "<style:style style:name=\"P\" style:family=\"paragraph\" style:master-page-name=\"R\"/>";
+    let big = "<style:style style:name=\"Big\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-bottom=\"5pt\"/><style:text-properties fo:font-size=\"20pt\"/></style:style>";
+    let automatic = format!("{first}{}{}{start}", layout("right", "right"), layout("left", "left"));
+    let (what, document) = lost(
+        &format!("{}{masters}", styles(big, &automatic)),
+        "<text:p>a</text:p><text:p text:style-name=\"P\">b</text:p>",
+    );
+    // How high the header is, is a guess.
+    assert_eq!(what, [(What::Section, How::Approximated)]);
+    let section = &document.sections[1];
+    assert_eq!((section.start, section.first_page_differs), (SectionStart::OddPage, false));
+    let of = |blocks: &Option<Vec<Block>>| blocks.as_deref().map(text);
+    let bands = &section.headers;
+    assert_eq!(
+        (of(&bands.other), of(&bands.even), of(&bands.first)),
+        (Some("r¶".into()), Some("".into()), None)
+    );
+    assert!(document.even_pages_differ);
+    // The style says the size of its letters and the room below it.
+    assert_eq!(section.page.margins.top - section.page.header, Length::points(23 + 5 + 4));
+}
+
+/// Some older files have the addresses of the standards that these words came from.
+#[test]
+fn older_addresses() {
+    let style = "<style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties fo:font-size=\"20pt\"/></style:style>";
+    let file =
+        String::from_utf8(flat(&styles("", style), "<text:p text:style-name=\"P\">a</text:p>")).unwrap();
+    let old = file
+        .replace(
+            "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
+            "http://www.w3.org/1999/XSL/Format",
+        )
+        .replace("urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", "http://www.w3.org/2000/svg");
+    assert_ne!(file, old);
+    let size = |file: &str| {
+        let document = open(file.as_bytes(), &Limits::default()).unwrap().0;
+        paragraphs(&document)[0].inlines[0].props.size
+    };
+    assert_eq!((size(&file), size(&old)), (Some(Length::points(20)), Some(Length::points(20))));
+}
+
 #[test]
 fn headings_with_numbers() {
     let level = |level: u8, more: &str| {
