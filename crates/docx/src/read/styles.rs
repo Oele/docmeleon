@@ -209,7 +209,7 @@ impl Sheet {
                     full.item.level = Some(level);
                     // What the level says of paragraphs comes before what the style does.
                     if let Some(of) = lists.level(&list, level) {
-                        said = own.over(&of.paras);
+                        said = own.over(&of.known.paras);
                         let made = lists.list(&list, &mut document.lists, budget)?;
                         style.item = made.map(|list| Item { list, level: level as u8, start: None });
                     }

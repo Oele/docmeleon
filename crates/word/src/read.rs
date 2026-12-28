@@ -1,8 +1,11 @@
 //! From a file to a document: what both formats have to work out from what they say.
 
 pub mod chars;
+pub mod inlines;
+pub mod lists;
 pub mod paras;
 pub mod styles;
+pub mod tables;
 
 use docmeleon_core::{Color, Rgb};
 

@@ -4,11 +4,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use docmeleon_core::{Error, How, Length, What};
-use docmeleon_text::{
-    Alignment, Block, Break, Field, FieldKind, Inline, InlineKind, Note, NoteId, Row, Symbol, Table,
-};
+use docmeleon_text::{Block, Break, Field, FieldKind, Inline, InlineKind, Note, NoteId, Row, Symbol, Table};
 use docmeleon_word::read::chars::Script;
+use docmeleon_word::read::inlines::{begin_with_mark, last_inlines, put};
 use docmeleon_word::read::styles::Look;
+use docmeleon_word::read::tables::{join_across, turn};
 
 use super::Reader;
 use super::lists::Counts;
@@ -112,14 +112,6 @@ struct Nested {
     depth: u32,
     ends_cell: bool,
     ends_row: bool,
-}
-
-/// The last paragraph of a text, also if that is in a table.
-fn last_inlines(blocks: &mut [Block]) -> Option<&mut Vec<Inline>> {
-    match blocks.last_mut()? {
-        Block::Paragraph(p) => Some(&mut p.inlines),
-        Block::Table(table) => last_inlines(&mut table.rows.last_mut()?.cells.last_mut()?.blocks),
-    }
 }
 
 impl Reader<'_> {
@@ -558,18 +550,8 @@ impl Reader<'_> {
             (None, Some(build)) => &mut build.paragraph.inlines,
             (None, None) => return Ok(()),
         };
-        if let InlineKind::Text(text) = &inline.kind
-            && let Some(last) = target.last_mut()
-            && (last.style, &last.props) == (inline.style, &inline.props)
-            && let InlineKind::Text(before) = &mut last.kind
-        {
-            before.push_str(text);
-            let len = text.len();
-            return self.budget.memory(len);
-        }
-        let text = if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
-        target.push(inline);
-        self.budget.memory(size_of::<Inline>() + text)
+        let size = put(inline, target);
+        self.budget.memory(size)
     }
 
     // Fields.
@@ -690,56 +672,4 @@ impl Reader<'_> {
 /// The first of some inlines that looks like something: a place with a name does not.
 fn first_of(inlines: &[Inline]) -> Option<&Inline> {
     inlines.iter().find(|inline| !matches!(inline.kind, InlineKind::Bookmark(_)))
-}
-
-/// Takes a mark that a note begins with for its number: Word has it there as any text.
-fn begin_with_mark(note: &mut Note) {
-    let (Some(mark), Some(Block::Paragraph(p))) = (&note.mark, note.blocks.first_mut()) else { return };
-    let is_text = |inline: &Inline| !matches!(inline.kind, InlineKind::Bookmark(_));
-    let Some(at) = p.inlines.iter().position(is_text) else { return };
-    let InlineKind::Text(text) = &p.inlines[at].kind else { return };
-    let Some(rest) = text.strip_prefix(&mark[..]).map(str::to_owned) else { return };
-    let number = Inline { kind: InlineKind::NoteNumber, ..p.inlines[at].clone() };
-    if rest.is_empty() {
-        p.inlines[at] = number;
-    } else {
-        p.inlines[at].kind = InlineKind::Text(rest);
-        p.inlines.insert(at, number);
-    }
-}
-
-/// Makes one cell of those that go on the one before them.
-fn join_across(row: &mut Row, goes_across: &[bool]) {
-    if !goes_across.contains(&true) {
-        return;
-    }
-    for (cell, goes_across) in std::mem::take(&mut row.cells).into_iter().zip(goes_across) {
-        match row.cells.last_mut().filter(|_| *goes_across) {
-            Some(first) => {
-                first.width = first.width + cell.width;
-                first.borders.right = cell.borders.right;
-                let shows = |block: &Block| match block {
-                    Block::Paragraph(p) => !p.is_empty(),
-                    Block::Table(_) => true,
-                };
-                if cell.blocks.iter().any(shows) {
-                    first.blocks.extend(cell.blocks);
-                }
-            }
-            None => row.cells.push(cell),
-        }
-    }
-}
-
-/// Puts the cells of a row that goes from right to left in the order in which they are seen.
-fn turn(row: &mut Row) {
-    row.cells.reverse();
-    for cell in &mut row.cells {
-        std::mem::swap(&mut cell.borders.left, &mut cell.borders.right);
-    }
-    row.alignment = match row.alignment {
-        Alignment::Left => Alignment::Right,
-        Alignment::Right => Alignment::Left,
-        other => other,
-    };
 }

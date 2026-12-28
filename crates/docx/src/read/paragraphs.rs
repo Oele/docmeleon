@@ -77,7 +77,7 @@ impl<'p> Reader<'p> {
             match item.list() {
                 Some(list) => {
                     if let Some(level) = self.lists.level(list, item.level.unwrap_or(0)) {
-                        said = said.over(&level.paras);
+                        said = said.over(&level.known.paras);
                     }
                 }
                 None => {
@@ -111,7 +111,7 @@ impl<'p> Reader<'p> {
             )?;
             if let Some((item, text)) = counted {
                 self.budget.memory(2 * size_of::<Inline>())?;
-                let inlines = self.lists.level(list, level).map(|of| of.show(text, &mark));
+                let inlines = self.lists.level(list, level).map(|of| of.known.show(text, &mark));
                 label = Some(Label { inlines: inlines.unwrap_or_default(), item: Some(item) });
             }
         }
