@@ -290,6 +290,16 @@ fn columns_are_as_wide_as_the_file_says() {
 }
 
 #[test]
+fn a_column_with_only_room() {
+    let two = [0, 0, 0, 1, 0, 2, 0, 0, 0x80, 1, 44, 1, 0, 0, 0x80];
+    let text = text![b"a", HRT, group(0xd2, 2, &two), code(0xd4, 5, &[], &[0, 60, 0], &[]), HCOL, b"b"];
+    let document = read(Vec::new(), text);
+    let blocks = &document.sections[1].blocks;
+    assert_eq!(texts(blocks), ["", "[Column]b"]);
+    assert_eq!(paragraphs(blocks)[0].props.above, Some(wpu(60)));
+}
+
+#[test]
 fn notes_marks_and_links() {
     let note = text![group(0xda, 0x0e, &[0]), b"1", group(0xda, 0x0f, &[]), b"below"];
     let packets = vec![

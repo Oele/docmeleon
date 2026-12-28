@@ -7,16 +7,22 @@ use docmeleon_packing::wordperfect::{Version, text_of};
 pub(super) const FILE_NAME: u8 = 0x07;
 pub(super) const TEXT: u8 = 0x08;
 pub(super) const BOOKMARK: u8 = 0x09;
+pub(super) const COUNTER: u8 = 0x11;
 pub(super) const SUMMARY: u8 = 0x12;
 pub(super) const TARGET: u8 = 0x17;
 pub(super) const INITIAL_FONT: u8 = 0x25;
+pub(super) const STYLE: u8 = 0x30;
 pub(super) const CONTENT: u8 = 0x40;
 pub(super) const BOX_STYLE: u8 = 0x41;
 pub(super) const LINE: u8 = 0x42;
 pub(super) const FILL: u8 = 0x43;
 pub(super) const BORDER: u8 = 0x44;
 pub(super) const FONT: u8 = 0x55;
+pub(super) const TIME: u8 = 0x5e;
+pub(super) const TABLE_NAME: u8 = 0x61;
 pub(super) const NUMBER_FORMAT: u8 = 0x62;
+pub(super) const DATE_FORMAT: u8 = 0x65;
+pub(super) const TABLE_NUMBER: u8 = 0x66;
 pub(super) const GRAPHICS: u8 = 0x6f;
 
 /// The fields of the summary that a document has too.

@@ -537,7 +537,9 @@ impl Builder {
             return Ok(());
         }
         if story.kind == Kind::Main && story.frames.is_empty() && self.pages.next.columns.is_some() {
-            if story.has_line() || story.is_new_line || story.is_new_column {
+            // There is a line too if only room is above the new column.
+            let is_lower = story.blocks.is_empty() && story.open.above != 0;
+            if story.has_line() || story.is_new_line || story.is_new_column || is_lower {
                 self.close(story)?;
             }
             self.no_line(story);
