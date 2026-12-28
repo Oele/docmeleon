@@ -29,6 +29,9 @@ pub(super) enum Family {
 const FAMILIES: [&str; 8] =
     ["paragraph", "text", "section", "table", "table-column", "table-row", "table-cell", "graphic"];
 
+/// The style that programs have for text without another.
+pub(crate) const USUAL: &str = "Standard";
+
 /// One kind of styles: those for all to use, or those that belong to one part's text.
 #[derive(Default)]
 pub(super) struct Set<'a> {
@@ -52,6 +55,8 @@ pub(super) struct Sheet<'a> {
     looks: Vec<(Look, Stand)>,
     /// What a paragraph comes to by the name of its style.
     resolved: HashMap<String, Rc<Resolved>>,
+    /// The styles of paragraphs that name none: of the text, and of headings by their level.
+    usual: [Option<Rc<str>>; 11],
     /// The numbers of headings.
     pub(super) outline: Option<Rc<Node<'a, Of>>>,
     is_ready: bool,
@@ -80,6 +85,12 @@ impl<'a> Sheet<'a> {
     pub(super) fn style(&self, family: Family, name: &str) -> Option<&Rc<Node<'a, Of>>> {
         let at = family as usize;
         self.automatic.styles[at].get(name).or_else(|| self.common.styles[at].get(name))
+    }
+
+    /// The style of a paragraph that names none: that of headings of its level, if it is one, or else the one that all programs
+    /// have. An empty name if the file has neither.
+    pub(super) fn usual_style(&self, level: u8) -> Rc<str> {
+        self.usual[usize::from(level)].clone().or(self.usual[0].clone()).unwrap_or_default()
     }
 
     /// The style and those that it is based on, nearest first. A circle ends somewhere.
@@ -211,6 +222,14 @@ impl<'a> Reader<'a> {
         self.budget
             .memory(order.len().saturating_mul(size_of::<Style>() + size_of::<(Look, Stand)>() + 100))?;
         for (i, (family, name)) in order.iter().enumerate() {
+            if *family == Family::Paragraph {
+                let level =
+                    self.sheet.style(*family, name).and_then(|node| node.get("default-outline-level"));
+                let level = level.and_then(units::whole).filter(|level| (1..=10).contains(level));
+                if let Some(level) = level.or((name == USUAL).then_some(0)) {
+                    self.sheet.usual[level as usize].get_or_insert_with(|| name.as_str().into());
+                }
+            }
             self.sheet.ids[usize::from(*family == Family::Text)].insert(name.clone(), StyleId(i as u32));
         }
         // First those that others are based on. One in a circle is based on none.
@@ -425,6 +444,9 @@ impl<'a> Reader<'a> {
     pub(super) fn tell_more(&mut self, resolved: &Resolved) {
         if resolved.stand.has_more() {
             self.lose(What::ParagraphFormat, How::Dropped);
+        }
+        if resolved.stand.has_loose_room() {
+            self.lose(What::ParagraphFormat, How::Approximated);
         }
     }
 }

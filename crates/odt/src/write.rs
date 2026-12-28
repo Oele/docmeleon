@@ -53,6 +53,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File, Losses), Err
         plain_chars: document.default_chars.over(&props::plain()),
         plain_paras: document.default_paras.over(&props::plain_paras()),
         names: Vec::new(),
+        has_usual: [false; 11],
         list_names: Vec::new(),
         list_looks: HashMap::new(),
         fonts: Vec::new(),
@@ -112,6 +113,8 @@ struct Writer<'a> {
     plain_paras: ParaProps,
     /// The names of the styles in the file, and of the lists.
     names: Vec<String>,
+    /// Whether there are styles that programs give to paragraphs without one: to text, and to headings by their level.
+    has_usual: [bool; 11],
     list_names: Vec<String>,
     /// The names of the styles for characters that say how labels look, by the list and its level.
     list_looks: HashMap<(ListId, usize), String>,

@@ -97,6 +97,10 @@ impl Writer<'_> {
         if style != p.style {
             self.lose(What::Style, How::Dropped);
         }
+        if style.is_none() && self.has_usual[0] {
+            // Programs give it that one, whatever the file says.
+            self.lose(What::Style, How::Approximated);
+        }
         let item =
             p.label.as_ref().and_then(|label| label.item).filter(|item| self.list_name(*item).is_some());
         let typed = if item.is_none() { p.typed_label() } else { &[] };
@@ -189,7 +193,10 @@ impl Writer<'_> {
         look.position = (around.raise != raise_below).then(|| around.look.position.unwrap_or_default());
         self.tell_fonts(&look);
         chars(&mut own, &look, around.raise, props.hyphenation);
-        let own = if own.len() > empty {
+        let level = at.outline_level.unwrap_or(0).min(10);
+        // A heading without a style would get that of its level.
+        let is_bare = name.is_none() && level > 0 && self.has_usual[usize::from(level)];
+        let own = if own.len() > empty || is_bare {
             if let Some(name) = &name {
                 own.say_first("style:parent-style-name", name);
             }
@@ -198,7 +205,6 @@ impl Writer<'_> {
             None
         };
 
-        let level = at.outline_level.unwrap_or(0).min(10);
         out.start(if level > 0 { "text:h" } else { "text:p" });
         if let Some(name) = own.as_deref().or(name.as_deref()) {
             out.say("text:style-name", name);

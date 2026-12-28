@@ -300,7 +300,17 @@ impl<'a> Reader<'a> {
         out: &mut Vec<Block>,
         flow: &mut Flow,
     ) -> Result<(), Error> {
-        let resolved = self.resolve(element.get("style-name").unwrap_or_default())?;
+        let is_heading = element.name == "h";
+        let level = element.get("outline-level").and_then(units::whole).unwrap_or(1).clamp(1, 10) as u8;
+        let level = if is_heading { level } else { 0 };
+        let style = element.get("style-name").unwrap_or_default();
+        let resolved = match self.sheet.style(Family::Paragraph, style) {
+            Some(_) => self.resolve(style)?,
+            None => {
+                let usual = self.sheet.usual_style(level);
+                self.resolve(&usual)?
+            }
+        };
         self.tell_more(&resolved);
         let mut stand = resolved.stand.clone();
         let turned = flow.turn.take();
@@ -312,9 +322,6 @@ impl<'a> Reader<'a> {
                 stand.is_on_new_page(is_break);
             }
         }
-        let is_heading = element.name == "h";
-        let level = element.get("outline-level").and_then(units::whole).unwrap_or(1).clamp(1, 10) as u8;
-        let level = if is_heading { level } else { 0 };
         stand.paras.outline_level = match resolved.paras_below.outline_level {
             None if level == 0 => None,
             _ => Some(level),
@@ -324,12 +331,16 @@ impl<'a> Reader<'a> {
         let mut label = None;
         let fresh = flow.fresh.take();
         if let Some(at) = flow.at.clone() {
-            let name = if at.style.is_empty() {
-                resolved.list.clone().unwrap_or_default()
-            } else {
-                at.style.to_string()
+            let name = if at.style.is_empty() { resolved.list.clone() } else { Some(at.style.to_string()) };
+            let id = match name.as_deref() {
+                // The paragraph's style says that it is in none.
+                Some("") => None,
+                name => match self.list(name.unwrap_or_default())? {
+                    None => Some(self.usual_list()?),
+                    known => known,
+                },
             };
-            if let Some(id) = self.list(&name)? {
+            if let Some(id) = id {
                 if let Some(fresh) =
                     fresh.filter(|_| !element.get("is-list-header").is_some_and(units::is_true))
                 {

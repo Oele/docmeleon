@@ -137,6 +137,26 @@ impl<'a> Reader<'a> {
         self.list_of(&node).map(Some)
     }
 
+    /// That of lists that have no style, or one that is not there. The standard leaves it to the program what they look like; here
+    /// it is as in LibreOffice.
+    pub(super) fn usual_list(&mut self) -> Result<ListId, Error> {
+        if let Some(id) = self.usual_list {
+            return Ok(id);
+        }
+        let step = Length::points(18);
+        let level = |at: usize| {
+            let left = Some(step.scaled(at as i64 + 1, 1));
+            let paras = ParaProps { left, first_line: Some(-step), ..ParaProps::default() };
+            Level { label: vec![LabelPart::Text("•".to_owned())], paras, ..Level::default() }
+        };
+        self.budget.memory(size_of::<List>() + List::MOST_LEVELS * size_of::<Level>())?;
+        let id = ListId(self.document.lists.len() as u32);
+        let levels = (1..=List::MOST_LEVELS).map(level).collect();
+        self.document.lists.push(List { levels, ..List::default() });
+        self.usual_list = Some(id);
+        Ok(id)
+    }
+
     /// That of the numbers of headings, if those of this level show one. They have mostly none.
     pub(super) fn outline_list(&mut self, level: usize) -> Result<Option<ListId>, Error> {
         let Some(node) = self.sheet.outline.clone() else { return Ok(None) };

@@ -10,7 +10,7 @@ use docmeleon_text::{NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, Styl
 use super::props::{Said, chars, margins, paras};
 use super::tags::Tags;
 use super::{Of, Writer, raise_at};
-use crate::read::number_name;
+use crate::read::{USUAL, number_name};
 
 /// How the names of automatic styles start, before their number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -85,6 +85,13 @@ impl Writer<'_> {
                 name = format!("{base}_{n}_");
             }
             used.insert((style.kind, name.clone()));
+            if style.kind == StyleKind::Paragraph {
+                self.has_usual[0] |= name == USUAL && !(style.chars.is_empty() && style.paras.is_empty());
+                let level = style.paras.outline_level.map_or(0, usize::from);
+                if level > 0 && level < self.has_usual.len() {
+                    self.has_usual[level] = true;
+                }
+            }
             self.names.push(name);
         }
         Ok(())

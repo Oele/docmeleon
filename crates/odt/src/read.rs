@@ -23,6 +23,7 @@ mod story;
 mod table;
 
 pub(crate) use list::number_name;
+pub(crate) use sheet::USUAL;
 
 use chars::Look;
 use pages::Pages;
@@ -102,6 +103,8 @@ struct Reader<'a> {
     pages: Pages,
     /// The lists of the document by the places of what they were made of, which is kept so that no other gets that place.
     lists: HashMap<usize, (ListId, Rc<Node<'a, Of>>)>,
+    /// That for lists without a style, once there is one.
+    usual_list: Option<ListId>,
     known_pictures: HashMap<String, Option<PictureId>>,
     note_styles: [NoteStyles; 2],
     /// What the file says of the first number of notes, for which there are two ways to count.
@@ -129,6 +132,7 @@ impl<'a> Reader<'a> {
             sheet: Sheet::default(),
             pages: Pages::default(),
             lists: HashMap::new(),
+            usual_list: None,
             known_pictures: HashMap::new(),
             note_styles: Default::default(),
             note_starts: [None; 2],

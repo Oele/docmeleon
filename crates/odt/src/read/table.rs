@@ -21,6 +21,8 @@ const MOST_COLUMNS: usize = 5000;
 
 /// A table that is being read.
 struct Grid {
+    /// How wide it is as a whole, where it says that by the page.
+    width: Option<Length>,
     /// How wide the columns are.
     widths: Vec<Length>,
     alignment: Alignment,
@@ -63,13 +65,30 @@ impl<'a> Reader<'a> {
                 _ => Alignment::Left,
             })
         });
-        let margin = |said: &Node<Of>| {
-            said.get_in(Of::Fo, "margin-left").or(said.get_in(Of::Fo, "margin")).and_then(units::length)
+        let margin = |side: &'static str| {
+            let of = |said: &Node<Of>| {
+                said.get_in(Of::Fo, side).or(said.get_in(Of::Fo, "margin")).and_then(units::length)
+            };
+            self.sheet.find(Family::Table, name, of).unwrap_or_default()
         };
+        let left = margin("margin-left");
+        let has_room = margin("margin-top") > Length::ZERO || margin("margin-bottom") > Length::ZERO;
+        // It says how much it takes of the width that is there, or its alignment says that it takes all but its margins.
+        let is_all = |said: &Node<Of>| Some(said.get_in(Of::Table, "align")? == "margins");
+        let part = |said: &Node<Of>| said.get("rel-width").and_then(units::percent);
+        let whole = if flow.is_on_pages() { self.whole_width() } else { None };
+        let width = whole.and_then(|whole| match self.sheet.find(Family::Table, name, is_all) {
+            Some(true) => Some(whole - left - margin("margin-right")),
+            _ => self.sheet.find(Family::Table, name, part).map(|part| whole.scaled(part, HUNDRED)),
+        });
+        if has_room {
+            self.lose(What::Table, How::Approximated);
+        }
         let mut grid = Grid {
+            width,
             widths: Vec::new(),
             alignment: alignment.unwrap_or_default(),
-            left: self.sheet.find(Family::Table, name, margin).unwrap_or_default(),
+            left,
             rows: Vec::new(),
             above: Vec::new(),
             is_heading: false,
@@ -170,18 +189,25 @@ impl<'a> Reader<'a> {
     /// Gives columns whose width is a part of the table's their width.
     fn finish_columns(&mut self, table: Option<&str>, grid: &mut Grid) {
         let parts: i64 = grid.widths.iter().map(|width| -width.smallest().min(0)).sum();
+        let absolute = grid.widths.iter().filter(|width| **width > Length::ZERO);
+        let known = absolute.fold(Length::ZERO, |sum, width| sum + *width);
         if parts == 0 {
+            // The part of the page goes before the widths, but for what comes of rounding them.
+            if let Some(all) = grid
+                .width
+                .filter(|all| *all > Length::ZERO && (*all - known).max(known - *all).scaled(200, 1) > *all)
+                && known > Length::ZERO
+            {
+                for width in &mut grid.widths {
+                    *width = width.scaled(all.smallest(), known.smallest());
+                }
+            }
             return;
         }
-        let known = grid
-            .widths
-            .iter()
-            .filter(|width| **width > Length::ZERO)
-            .fold(Length::ZERO, |sum, width| sum + *width);
         let width = self.sheet.find(Family::Table, table, |said| said.get("width").and_then(units::length));
         let part =
             self.sheet.find(Family::Table, table, |said| said.get("rel-width").and_then(units::percent));
-        let all = width.unwrap_or_else(|| {
+        let all = grid.width.or(width).unwrap_or_else(|| {
             let page = self.text_width() - grid.left;
             part.map_or(page, |part| page.scaled(part, HUNDRED))
         });

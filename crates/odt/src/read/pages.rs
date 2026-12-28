@@ -323,6 +323,12 @@ impl<'a> Reader<'a> {
         page.width - page.margins.left - page.margins.right
     }
 
+    /// That width where the text has one column.
+    pub(super) fn whole_width(&self) -> Option<Length> {
+        let columns = self.columns_now(self.pages.master, self.page_now()).0;
+        (columns.count <= 1).then(|| self.text_width())
+    }
+
     /// The columns that the style of a stretch of text says, on a page that is so wide.
     fn section_columns(&self, name: Option<&str>, width: Length) -> (Columns, bool) {
         let columns = self

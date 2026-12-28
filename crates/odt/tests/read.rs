@@ -586,6 +586,54 @@ fn left_and_right_pages_take_turns() {
     assert_eq!(section.page.margins.top - section.page.header, Length::points(23 + 5 + 4));
 }
 
+/// Text, headings and lists that name no style, or one that is not there, have the usual ones.
+#[test]
+fn without_a_style() {
+    let common = "<style:style style:name=\"Standard\" style:family=\"paragraph\"/>\
+        <style:style style:name=\"Big\" style:family=\"paragraph\" style:default-outline-level=\"2\"/>";
+    let list = "<text:list><text:list-item><text:p>c</text:p><text:list text:style-name=\"Gone\"><text:list-item><text:p>d</text:p></text:list-item></text:list></text:list-item></text:list>";
+    let text = format!(
+        "<text:p>a</text:p><text:p text:style-name=\"Gone\">b</text:p><text:h text:outline-level=\"2\">h</text:h><text:h text:outline-level=\"3\">i</text:h>{list}"
+    );
+    let document = read(&styles(common, ""), &text);
+    let name = |p: &&Paragraph| p.style.map(|id| document.style(id).unwrap().name.clone()).unwrap();
+    let names: Vec<_> = paragraphs(&document).iter().map(name).collect();
+    assert_eq!(names, ["Standard", "Standard", "Big", "Standard", "Standard", "Standard"]);
+    assert_eq!(body(&document), "a¶b¶h¶i¶•→·c¶•→·d¶");
+    let last = &paragraphs(&document)[5].props;
+    assert_eq!((last.left, last.first_line), (Some(Length::points(54)), Some(Length::points(-18))));
+    // Nor has a file without styles any.
+    assert_eq!(paragraphs(&read("", "<text:h>a</text:h>"))[0].style, None);
+}
+
+/// The part of the page goes before a width, and a table that keeps to the margins of the page takes all between them.
+#[test]
+fn widths_of_tables() {
+    let table = |said: &str, column: &str| {
+        let automatic = format!(
+            "<style:style style:name=\"T\" style:family=\"table\"><style:table-properties style:width=\"80pt\" {said}/></style:style><style:style style:name=\"C\" style:family=\"table-column\"><style:table-column-properties {column}/></style:style>"
+        );
+        let row = "<table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell/></table:table-row>";
+        let body = format!(
+            "<table:table table:style-name=\"T\"><table:table-column table:style-name=\"C\" table:number-columns-repeated=\"2\"/>{row}</table:table>"
+        );
+        let document = read(&styles("", &automatic), &body);
+        let page = &document.sections[0].page;
+        let whole = page.width - page.margins.left - page.margins.right;
+        (self::table(&document).rows[0].cells[0].width, whole)
+    };
+    for column in ["style:column-width=\"40pt\"", "style:rel-column-width=\"7*\""] {
+        let part = |said: &str, part: i64| {
+            let (width, whole) = table(said, column);
+            let off = width - whole.scaled(part, 100);
+            assert!(off.max(Length::ZERO - off) < Length::points(1), "{said} {column}: {width:?}");
+        };
+        assert_eq!(table("table:align=\"left\"", column).0, Length::points(40));
+        part("table:align=\"left\" style:rel-width=\"50%\"", 25);
+        part("table:align=\"margins\" style:rel-width=\"50%\"", 50);
+    }
+}
+
 /// Some older files have the addresses of the standards that these words came from.
 #[test]
 fn older_addresses() {
