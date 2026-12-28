@@ -196,6 +196,10 @@ impl<'a> Writer<'a> {
             FieldKind::PageNumber => 0,
             FieldKind::Date => 1,
             FieldKind::Time => 2,
+            _ if field.kind.is_page_number() => {
+                self.lose(What::Field, How::Approximated);
+                0
+            }
             _ => {
                 self.lose(What::Field, if field.result.is_empty() { How::Dropped } else { How::Replaced });
                 return self.inlines(&field.result, paragraph, number, out);

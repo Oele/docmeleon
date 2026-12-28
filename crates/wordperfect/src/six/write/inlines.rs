@@ -255,9 +255,12 @@ impl<'a> Writer<'a> {
     ) -> Result<(), Error> {
         let number = dress.face.wide('1', dress.is_bold());
         let mut code = Vec::new();
+        if matches!(field.kind, FieldKind::Word(_)) && field.kind.is_page_number() {
+            self.lose(What::Field, How::Approximated);
+        }
         match &field.kind {
-            FieldKind::PageNumber | FieldKind::PageCount => {
-                let which = if field.kind == FieldKind::PageNumber { 0x04 } else { 0x14 };
+            kind if kind.is_page_number() || *kind == FieldKind::PageCount => {
+                let which = if *kind == FieldKind::PageCount { 0x14 } else { 0x04 };
                 self.number(which, 1, self.out.kind, &mut code);
                 self.add(&code, 2 * number, &dress, out)
             }

@@ -464,6 +464,10 @@ impl<'a> Writer<'a> {
             FieldKind::PageNumber => byte::PAGE_NUMBER,
             FieldKind::Date => byte::DATE,
             FieldKind::Time => byte::TIME,
+            kind if kind.is_page_number() => {
+                self.lose(What::Field, How::Approximated);
+                byte::PAGE_NUMBER
+            }
             _ => {
                 if let FieldKind::Word(instruction) = &field.kind
                     && let Some(piece) = self.counted(instruction, Look { is_special: true, ..look })

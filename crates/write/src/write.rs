@@ -438,7 +438,10 @@ impl<'a> Writer<'a> {
         out: &mut Vec<Piece>,
     ) -> Result<(), Error> {
         // Write puts the number of the page only in headers and footers.
-        if field.kind == FieldKind::PageNumber && self.band.is_some() {
+        if field.kind.is_page_number() && self.band.is_some() {
+            if field.kind != FieldKind::PageNumber {
+                self.lose(What::Field, How::Approximated);
+            }
             add(out, &[byte::PAGE_NUMBER], Look { is_page_number: true, ..look });
             return Ok(());
         }

@@ -1,7 +1,7 @@
 //! Documents with what only today's formats have, in every format.
 
 use docmeleon::core::What;
-use docmeleon::text::{Bands, Block, Document, Inline, InlineKind, Paragraph, Section};
+use docmeleon::text::{Bands, Block, Document, Field, FieldKind, Inline, InlineKind, Paragraph, Section};
 use docmeleon::{Format, Limits, open, save};
 use docmeleon_testing::{Has, Random, document};
 
@@ -57,5 +57,30 @@ fn numbers_of_lists_stay_in_every_format() {
             assert!(has_lists || saved.losses.count(What::List) > 0, "{format:?}, seed {seed}");
         }
         assert!(tried > 100, "{format:?}: {tried}");
+    }
+}
+
+/// The number of a page that says what kind of number it is stays a number that goes along with the pages.
+#[test]
+fn numbers_of_pages_stay_numbers() {
+    for kind in [FieldKind::PageNumber, FieldKind::Word("page \\* arabic".into())] {
+        let result = vec![Inline::new(InlineKind::Text("1".into()))];
+        let number = Inline::new(InlineKind::Field(Field { kind: kind.clone(), result }));
+        let paragraph =
+            |inline| vec![Block::Paragraph(Paragraph { inlines: vec![inline], ..Paragraph::default() })];
+        let section = Section {
+            headers: Bands { other: Some(paragraph(number)), ..Bands::default() },
+            blocks: paragraph(Inline::new(InlineKind::Text("a".into()))),
+            ..Section::default()
+        };
+        let document = Document { sections: vec![section], ..Document::default() };
+        for &format in Format::ALL.iter().filter(|format| format.can_save()) {
+            let saved = save(&document, format, &Limits::default()).unwrap();
+            let opened = open(&saved.data, &Limits::default()).unwrap();
+            let mut all = Vec::new();
+            paragraphs(opened.document.sections[0].headers.other.as_ref().unwrap(), &mut all);
+            let is_number = |inline: &Inline| matches!(&inline.kind, InlineKind::Field(field) if field.kind.is_page_number());
+            assert!(all.iter().any(|p| p.inlines.iter().any(is_number)), "{format:?}, {kind:?}");
+        }
     }
 }

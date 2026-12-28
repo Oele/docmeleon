@@ -556,7 +556,7 @@ impl<'a> Writer<'a> {
         out: &mut Vec<Piece>,
     ) -> Result<(), Error> {
         let icon = match field.kind {
-            FieldKind::PageNumber => Some(0),
+            _ if field.kind.is_page_number() => Some(0),
             FieldKind::Date => Some(1),
             FieldKind::Time => Some(2),
             _ => None,
@@ -567,6 +567,9 @@ impl<'a> Writer<'a> {
             let is_new = [page, date, time][icon].is_none()
                 && !out.iter().any(|piece| matches!(piece, Piece::Icon(other, _) if *other == icon));
             if is_new {
+                if matches!(field.kind, FieldKind::Word(_)) {
+                    self.lose(What::Field, How::Approximated);
+                }
                 out.push(Piece::Icon(icon, look));
             } else {
                 self.lose(What::Field, How::Dropped);

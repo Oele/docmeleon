@@ -37,6 +37,17 @@ impl FieldKind {
         FieldKind::Word(instruction.to_owned())
     }
 
+    /// Whether it is the number of the page, also if it says what kind of number, as `PAGE \\* ROMAN` does.
+    pub fn is_page_number(&self) -> bool {
+        match self {
+            FieldKind::PageNumber => true,
+            FieldKind::Word(instruction) => {
+                instruction.split_whitespace().next().is_some_and(|name| name.eq_ignore_ascii_case("PAGE"))
+            }
+            _ => false,
+        }
+    }
+
     /// The instruction for this field in Word.
     pub fn to_word(&self) -> String {
         match self {
@@ -122,6 +133,8 @@ mod tests {
             assert_eq!(FieldKind::of_word(instruction), kind, "{instruction}");
             assert_eq!(FieldKind::of_word(&kind.to_word()), kind, "{instruction}");
         }
+        assert!(FieldKind::of_word("page \\* arabic").is_page_number());
+        assert!(!FieldKind::of_word("PAGEREF a").is_page_number() && !FieldKind::PageCount.is_page_number());
     }
 
     #[test]

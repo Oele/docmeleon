@@ -193,7 +193,12 @@ impl<'a> Writer<'a> {
         let is_american = matches!(dress.language, None | Some([b'U', b'S']));
         let number = dress.face.wide('1', dress.is_bold());
         let date: &[u8] = match (&field.kind, is_american) {
-            (FieldKind::PageNumber, _) => return self.add(&[0x02], 2 * number, &dress, out),
+            (kind, _) if kind.is_page_number() => {
+                if *kind != FieldKind::PageNumber {
+                    self.lose(What::Field, How::Approximated);
+                }
+                return self.add(&[0x02], 2 * number, &dress, out);
+            }
             // The month as a word, the day and the year, or the hour and the minute.
             (FieldKind::Date, true) => b"3 1, 4",
             (FieldKind::Date, false) => b"1 3 4",

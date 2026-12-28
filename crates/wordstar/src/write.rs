@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as Where, Rgb, Unit, What};
 use docmeleon_text::{
-    Alignment, Block, Break, Capitals, CharProps, Document, Feature, Field, FieldKind, Inline, InlineKind,
+    Alignment, Block, Break, Capitals, CharProps, Document, Feature, FieldKind, Inline, InlineKind,
     LineSpacing, Lines, Note, NoteId, NoteKind, NoteNumbers, NumberKind, NumbersAgain, ParaProps, Paragraph,
     Position, Row, Section, SectionStart, Strike, StyleId, TabKind, TabLeader, TabStop, Table, Underline,
     tell_absent,
@@ -318,7 +318,10 @@ impl<'a> Writer<'a> {
                     None => {}
                 },
                 InlineKind::Picture(_) => self.lose(What::Picture, How::Dropped),
-                InlineKind::Field(Field { kind: FieldKind::PageNumber, .. }) if kind == Kind::Band => {
+                InlineKind::Field(field) if kind == Kind::Band && field.kind.is_page_number() => {
+                    if field.kind != FieldKind::PageNumber {
+                        self.lose(What::Field, How::Approximated);
+                    }
                     out.push(Piece::PageNumber(look));
                 }
                 InlineKind::Field(field) => {
