@@ -6,7 +6,7 @@ use docmeleon_core::{Budget, Error, Limits};
 use docmeleon_packing::ole::{Ole, Writer, is_ole};
 
 use crate::bytes::word;
-use crate::fib::{Fib, MARK};
+use crate::fib::{Fib, MARK, OLD_MARKS};
 use crate::records::Records;
 
 /// The stream with the text.
@@ -21,7 +21,7 @@ pub struct File<'a> {
 }
 
 impl<'a> File<'a> {
-    /// Takes the bytes of a file, if there is a document of Word 97 to 2003 in it.
+    /// Takes the bytes of a file, if there is a document of Word 6 to 2003 in it.
     pub fn parse(data: &'a [u8], limits: &Limits) -> Result<File<'a>, Error> {
         // Word 1 and 2 had no OLE file around the text.
         if matches!(word(data, 0), Some(0xa5db | 0xa59b | 0xa59c)) {
@@ -75,13 +75,13 @@ impl<'a> File<'a> {
     }
 }
 
-/// Whether bytes are a file with a document of Word in it: of Word 97 to 2003, or of 6 and 95, which [`File::parse`] knows but does
-/// not read.
+/// Whether bytes are a file with a document of Word in it: of Word 6 to 2003.
 pub fn is_doc(data: &[u8]) -> bool {
     is_ole(data) && {
         let mut budget = Budget::new(&Limits::default());
         let Ok(ole) = Ole::open(data, &mut budget) else { return false };
         let main = ole.stream(MAIN, &mut budget).ok().flatten();
-        main.is_some_and(|main| matches!(word(&main.data, 0), Some(MARK | 0xa5dc)))
+        let mark = main.and_then(|main| word(&main.data, 0));
+        mark.is_some_and(|mark| mark == MARK || OLD_MARKS.contains(&mark))
     }
 }

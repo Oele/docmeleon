@@ -13,7 +13,7 @@ use crate::fib::{Fib, table};
 use crate::file::MAIN;
 
 /// Pages with what is said of text are so long.
-const PAGE: usize = 512;
+pub(crate) const PAGE: usize = 512;
 /// Styles that name no other as their base have this.
 pub(crate) const NO_STYLE: u16 = 0xfff;
 
@@ -137,7 +137,8 @@ pub struct OverrideOf {
     pub levels: [Option<LevelOf>; LEVELS],
 }
 
-/// The streams of a file with its tables.
+/// The streams of a file with its tables. Those of a file of Word 6 or 95 are made into what Word 97 has: the changes and the text
+/// stand behind the stream itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Records<'a> {
     /// The stream with the text.
@@ -210,6 +211,10 @@ impl<'a> Records<'a> {
         };
         let main = stream(MAIN, budget)?.ok_or(Error::NotThisFormat)?;
         let fib = Fib::read(&main)?;
+        if fib.is_old() {
+            let summary = stream("\u{5}SummaryInformation", budget)?.unwrap_or_default();
+            return crate::old::records(main, summary, fib, is_damaged, budget);
+        }
         let names = if fib.is_in_first() { ["1Table", "0Table"] } else { ["0Table", "1Table"] };
         let own = stream(names[0], budget)?;
         let table = match own {
@@ -363,17 +368,7 @@ impl<'a> Records<'a> {
                 });
             }
         }
-        // They are in order, but for a file that is damaged.
-        if !runs.is_sorted_by_key(|run| run.bytes.start) {
-            runs.sort_by_key(|run| run.bytes.start);
-        }
-        let (before, mut last) = (runs.len(), 0);
-        runs.retain(|run| {
-            let is_next = run.bytes.start >= last;
-            last = if is_next { run.bytes.end } else { last };
-            is_next
-        });
-        self.is_damaged |= is_damaged || runs.len() < before;
+        self.is_damaged |= !in_order(&mut runs) || is_damaged;
         Ok(runs)
     }
 
@@ -517,6 +512,20 @@ impl<'a> Records<'a> {
         (self.lists, self.overrides) = (lists, overrides);
         Ok(())
     }
+}
+
+/// Puts runs in their order, as they are in a file that is not damaged. Whether there were none that say something else of the same text.
+pub(crate) fn in_order(runs: &mut Vec<Run>) -> bool {
+    if !runs.is_sorted_by_key(|run| run.bytes.start) {
+        runs.sort_by_key(|run| run.bytes.start);
+    }
+    let (before, mut last) = (runs.len(), 0);
+    runs.retain(|run| {
+        let is_next = run.bytes.start >= last;
+        last = if is_next { run.bytes.end } else { last };
+        is_next
+    });
+    runs.len() == before
 }
 
 /// Takes a style apart; `at` is where it starts in the table stream.

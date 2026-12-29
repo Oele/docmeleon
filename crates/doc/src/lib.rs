@@ -1,4 +1,5 @@
-//! Reads and writes .doc, the documents of Word 97 to 2003 ([MS-DOC], [MS-CFB], [MS-ODRAW], [MS-OLEPS]).
+//! Reads and writes .doc, the documents of Word 97 to 2003 ([MS-DOC], [MS-CFB], [MS-ODRAW], [MS-OLEPS]), and reads those of Word 6
+//! and 95.
 //!
 //! [`File`] is the first layer: the streams, and with [`Records`] the tables of the file taken apart. [`read`] makes a document
 //! of it and [`write()`] a file of a document; both say what was lost.
@@ -8,6 +9,7 @@ mod fib;
 mod file;
 mod layout;
 mod names;
+mod old;
 mod prl;
 mod read;
 mod records;

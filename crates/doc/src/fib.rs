@@ -22,6 +22,9 @@ pub(crate) mod table {
     pub(crate) const PLACE_ENDS: usize = 23;
     pub(crate) const SETTINGS: usize = 31;
     pub(crate) const PIECES: usize = 33;
+    /// Drawings of Word 6 and 95. Later files have nothing here.
+    pub(crate) const OLD_DRAWINGS: usize = 38;
+    pub(crate) const OLD_DRAWINGS_IN_BANDS: usize = 39;
     pub(crate) const SHAPES: usize = 40;
     pub(crate) const SHAPES_IN_BANDS: usize = 41;
     pub(crate) const ENDNOTES: usize = 46;
@@ -50,6 +53,12 @@ pub(crate) enum Part {
 
 /// The first two bytes of a file of Word 97 and later.
 pub(crate) const MARK: u16 = 0xa5ec;
+/// Those of Word 6 and 95, and of these in the Far East.
+pub(crate) const OLD_MARKS: [u16; 3] = [0xa5dc, 0xa697, 0xa699];
+/// The flag for text with two bytes for each character in these.
+pub(crate) const OLD_EAST: u16 = 0x1000;
+/// The versions of Word 6 and 95.
+const OLD: std::ops::RangeInclusive<u16> = 100..=105;
 /// The version that Word 97 has, and that later ones keep here.
 pub(crate) const WORD_97: u16 = 0xc1;
 /// Of this version on sections say themselves how notes are numbered, and rows have another word for being kept together.
@@ -61,35 +70,39 @@ pub(crate) const WORD_2007: u16 = 0x112;
 /// The head of the main stream.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fib {
-    /// The version: 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
+    /// The version: 101 for Word 6, 104 for Word 95, 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
     pub version: u16,
     /// Sixteen things that are so or not, such as whether the file was saved fast.
     pub flags: u16,
     /// How many characters the parts of the text have: the main text, footnotes, headers and footers, macros, comments, endnotes,
     /// text boxes, and text boxes in headers and footers.
     pub lengths: [u32; 8],
-    /// Where the tables are in the table stream, and how long they are.
+    /// Where the tables are in the table stream, and how long they are. Files of Word 6 and 95 have no such stream: there it is
+    /// the stream with the text, but see [`Records`](crate::Records).
     pub tables: Vec<(u32, u32)>,
 }
 
 impl Fib {
     /// Reads the head.
     pub fn read(main: &[u8]) -> Result<Fib, Error> {
-        match word(main, 0) {
-            Some(MARK) => {}
-            // Word 6 and 95 for Windows, 98 for the East, and older ones.
-            Some(0xa5dc | 0xa5db | 0xa59b | 0xa59c | 0xa697 | 0xa699) => {
-                return Err(Error::UnsupportedVersion);
-            }
-            _ => return Err(Error::NotThisFormat),
+        let mark = word(main, 0).unwrap_or(0);
+        let is_old = OLD_MARKS.contains(&mark);
+        // Word 1 and 2 have others.
+        if !is_old && !matches!(mark, MARK | 0xa5db | 0xa59b | 0xa59c) {
+            return Err(Error::NotThisFormat);
         }
         let first = word(main, 2).unwrap_or(0);
-        if first < 0xae {
+        if !(if is_old { OLD.contains(&first) } else { mark == MARK && first >= 0xae }) {
             return Err(Error::UnsupportedVersion);
         }
         let flags = word(main, 10).ok_or(Error::NotThisFormat)?;
         if flags & 0x0100 != 0 {
             return Err(Error::Protected);
+        }
+        if is_old {
+            let length = |k: usize| long(main, 0x34 + 4 * k).filter(|&n| n < 0x8000_0000).unwrap_or(0);
+            let lengths = [0, 1, 2, 3, 4, 5, 6, 7].map(length);
+            return Ok(Fib { version: first, flags, lengths, tables: crate::old::tables(main) });
         }
         // Three lists of numbers, each with its length before it.
         let words = usize::from(word(main, 32).unwrap_or(14));
@@ -108,6 +121,11 @@ impl Fib {
             lengths: [3, 4, 5, 6, 7, 8, 9, 10].map(length),
             tables,
         })
+    }
+
+    /// Whether it is a file of Word 6 or 95.
+    pub fn is_old(&self) -> bool {
+        OLD.contains(&self.version)
     }
 
     /// Whether the tables are in the stream "1Table" and not in "0Table".

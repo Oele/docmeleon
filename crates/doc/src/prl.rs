@@ -35,6 +35,9 @@ impl Prl<'_> {
     }
 }
 
+/// How a paragraph is numbered in files of Word 6 and 95. [MS-DOC] has this code, and later files do not use it.
+pub(crate) const OLD_NUMBER: u16 = 0xc63e;
+
 /// The table of a row's cells has a length of two bytes.
 const CELLS: u16 = 0xd608;
 /// Tab stops can say that their length is to be counted.
