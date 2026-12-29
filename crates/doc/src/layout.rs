@@ -2,7 +2,7 @@
 
 use docmeleon_word::layout::{Layout, OLDEST};
 
-use crate::fib::WORD_2007;
+use crate::fib::{WORD_97, WORD_2007};
 
 /// Where the settings have the oldest sixteen of them, these with sixteen more, and all.
 const PLACES: [(usize, usize); 3] = [(508, 9), (84, 4), (8, 2)];
@@ -85,13 +85,21 @@ const NEW: u128 = 0x1_fdfc << 48;
 /// The bit for `doNotUseHTMLParagraphAutoSpacing`. Word 97 has no other way, and does not know the bit.
 const BOTH: u128 = 1 << 34;
 
+/// The bits that Word 6 and 95 have; they leave the others among these at zero.
+const OLD: u128 = 0x2f_0fff;
+/// The bit for `usePrinterMetrics`. Before Word 97 there was no other way.
+const PRINTER: u128 = 1 << 31;
+
 /// What the settings of a file of this version ask for.
 pub(crate) fn layout_of(settings: &[u8], version: u16) -> Layout {
     let said = PLACES.iter().find_map(|&(at, size)| Some((settings.get(at..at + size)?, size)));
     let (bytes, size) = said.unwrap_or_default();
     let said = bytes.iter().rev().fold(0, |all, &byte| all << 8 | u128::from(byte));
     // A bit that the file is too old for is as in a new one, but for the room.
-    let (known, usual) = ((1 << (8 * size)) - 1, USUAL | NEW | BOTH);
+    let (mut known, mut usual) = ((1 << (8 * size)) - 1, USUAL | NEW | BOTH);
+    if version < WORD_97 {
+        (known, usual) = (known & OLD, usual | PRINTER);
+    }
     let mut bits = said & known | usual & !known;
     if version < WORD_2007 {
         let old = (1 << FIRST_NEW) - 1;
@@ -144,6 +152,13 @@ mod tests {
         let of_97 = layout_of(&settings[..88], 0xc1);
         assert!(of_97.asks(BOTH_ROOMS) && of_97.ways().filter(|way| *way != BOTH_ROOMS).eq(usual.ways()));
         assert_eq!(layout_of(&[], 0xc1), of_97);
+
+        // Word 95: what it does not know is as usual, but for the measures.
+        let mut old = vec![0; 88];
+        old[84] = 1;
+        let of_95 = layout_of(&old, 104);
+        assert!(of_95.asks("noTabHangInd") && of_95.asks("usePrinterMetrics"));
+        assert_eq!(of_95.ways().count(), of_97.ways().count() + 2);
 
         for name in BITS.iter().map(|bit| bit.0).filter(|name| !name.is_empty()) {
             let one = Layout::new(OLDEST, |way| way == name);
