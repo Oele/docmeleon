@@ -3,7 +3,7 @@
 Word 6 (1993) and Word 95 save files with the same ending as later versions, and with another format inside. This library reads them and does not write them. `open` makes a document of them as of any other .doc, and
 [doc.md](doc.md) says what becomes of each thing.
 
-There is no open description of this format. The one that Microsoft gave to makers of programs says that it is confidential, so nobody who worked on this library uses it. What stands below was found by looking at 262 files, with the open description of
+There is no open description of this format. The one that Microsoft gave to makers of programs says that it is confidential, so it was not used. What stands below was found by looking at 262 files, with the open description of
 the format of Word 97 beside it, and by changing one thing at a time in small files and seeing what LibreOffice makes of them. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 
 The library makes the tables of an old file into those of Word 97 (`crates/doc/src/old.rs`), so all that comes after reads one format.
@@ -124,3 +124,18 @@ where the number is in the style, shows numbers where a level has signs, and num
   4 an ellipse, 6 a line with corners, 7 a box with text and a pointer, 8 the end of a group. Only the texts are read; the rest is left out, and told.
 - **Fields of forms** have their data at the place of a picture, with code 0x47. Behind the head come, in two bytes, what it is (bits 0 and 1: 1 a box to check, 2 a list) and its state (bits 2 to 6, where 25 is that nothing was chosen); at 8 its name,
   with its length in a byte and a zero behind it; and then what it was made with. This is seen in lists; none of the files has a box to check.
+
+## On what this rests
+
+On the open description of the later format, and on 263 files from discs of the 1990s and public repositories, on 2026-12-29: 155 of Word 6, 100 of Word 95 and 8 of Word 6 on the Macintosh. Of these 36 were saved fast, and 5 are of versions
+for the Far East. 262 are read, 198 of them without a loss; the other one has a password. What is lost, and told: paragraphs that stand at a place of their own (30 files), drawings and objects without a picture (15), text of boxes and objects of which only
+the picture is kept (27), and fields such as those of forms (14).
+
+- **Words:** beside the text that LibreOffice 26.2 makes of them, 204 have the same words. The others were looked at: numbers of lists (see above), texts of boxes that LibreOffice leaves out of a text, letters in fonts of signs, dates of today, and
+  Japanese and Macintosh letters that LibreOffice has wrong.
+- **Pages:** as .docx in LibreOffice, beside the old file in LibreOffice, 47 have each word in the same place. In 115 the section says no margins; LibreOffice then takes its own, and this library those that the description says. Of the other 100 about
+  twenty-five were looked at: numbers of pages in a frame, drawings, numbers of lists, and places where LibreOffice gives an empty paragraph the size of the one before it, or the last item of a list another indent, though the file says the same as before.
+- **Written:** all 262 as .doc, .docx, OpenDocument text and RTF, and read again with all their words. The .docx files are as the schemas of the standard want them.
+- **Damage:** 5,280 damaged copies did no harm.
+
+Not tested: Word itself. No file has a picture of a Macintosh, a box to check in a form, or numbers in a table, so these rest on the description alone.
