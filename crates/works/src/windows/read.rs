@@ -513,6 +513,10 @@ impl Reader {
                 return Ok(());
             }
         };
+        if look.get(35).is_some() {
+            // How a date is written.
+            self.lose(What::Field, How::Approximated);
+        }
         self.inline(InlineKind::Field(Field { kind, result: Vec::new() }), to)
     }
 

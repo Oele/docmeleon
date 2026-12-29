@@ -67,6 +67,8 @@ pub struct Parts {
     pub notes: Vec<Vec<Paragraph>>,
     /// The pictures and the objects of other programs.
     pub objects: Vec<Object>,
+    /// How many bookmarks there are.
+    pub bookmarks: usize,
     /// How many parts were not whole, or not known.
     pub damaged: usize,
 }
@@ -259,6 +261,8 @@ fn parts(data: &[u8], version: Version, ole: Option<&Ole<'_>>, budget: &mut Budg
     out.damaged = bad_looks + bad_stands + usize::from(end > len);
     let end = end.min(len).max(TEXT);
 
+    // Places, one more for the end, and 16 bytes with the name of each.
+    out.bookmarks = table(0x58, Version::Dos1).len().saturating_sub(4) / 20;
     let marks = table(0x4c, Version::Dos2);
     let texts = table(0x52, Version::Dos2);
     let notes = (marks.len().saturating_sub(4) / 16).min((texts.len() / 4).saturating_sub(1));

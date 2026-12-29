@@ -24,6 +24,8 @@ pub(crate) struct Extra<'a> {
     pub notes: &'a [[u32; 2]],
     /// Where pictures and objects are; the first word of each and its size; and its data.
     pub things: &'a [(u32, u16, [u16; 2], &'a [u8])],
+    /// How many bookmarks there are.
+    pub bookmarks: usize,
     /// Other words of the head, by their places.
     pub head: &'a [(usize, u16)],
 }
@@ -36,6 +38,7 @@ pub(crate) const PLAIN: Extra<'_> = Extra {
     bands: None,
     notes: &[],
     things: &[],
+    bookmarks: 0,
     head: &[],
 };
 
@@ -113,6 +116,9 @@ pub(crate) fn file(paragraphs: &[Para<'_>], extra: Extra<'_>) -> Vec<u8> {
         let marks = [longs(&list(0)), vec![0; 12 * extra.notes.len()]].concat();
         table(&mut out, 0x4c, &marks);
         table(&mut out, 0x52, &longs(&list(1)));
+    }
+    if extra.bookmarks > 0 {
+        table(&mut out, 0x58, &vec![0; 4 + 20 * extra.bookmarks]);
     }
     let fonts: Vec<Vec<u8>> = extra
         .fonts

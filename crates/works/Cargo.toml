@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-works"
-description = "Reads the text documents of Microsoft Works 1 to 4 for the Macintosh"
+description = "Reads the text documents of Microsoft Works for the Macintosh, for DOS and for Windows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

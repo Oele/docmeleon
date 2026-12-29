@@ -291,6 +291,8 @@ fn characters_and_fields() {
     assert_eq!(field(-1), ("[PageNumber]".to_owned(), vec![]));
     assert_eq!(field(-4), ("[Date]".to_owned(), vec![]));
     assert_eq!(field(-5), (format!("[{:?}]", FieldKind::Time), vec![]));
+    let with_form = piece("*", &[(0, Byte(5)), (34, Long(-4)), (35, Byte(0x87))]);
+    assert_eq!(with_form, ("[Date]".to_owned(), vec![(What::Field, How::Approximated, 1)]));
     assert_eq!(field(-9), (String::new(), vec![(What::Field, How::Dropped, 1)]));
 }
 

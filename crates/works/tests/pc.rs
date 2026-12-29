@@ -307,4 +307,9 @@ fn notes_and_pictures() {
     let (document, _) = read(&file(all, Extra { notes: &[[4, 8]], ..PLAIN }));
     assert_eq!(texts(&document.sections[0].blocks), ["text[note 0]"]);
     assert_eq!(document.notes[0].mark.as_deref(), Some("**"));
+
+    // Bookmarks are only counted.
+    let one: &[Para<'_>] = &[(b"", &[(b"x", b"")])];
+    let (_, losses) = read(&file(one, Extra { bookmarks: 2, ..PLAIN }));
+    assert_eq!(told(&losses), [(What::Bookmark, How::Dropped, 2)]);
 }

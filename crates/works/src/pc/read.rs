@@ -29,6 +29,9 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
     for _ in 0..parts.damaged {
         losses.add(What::Damage, How::Dropped, Place::Document);
     }
+    for _ in 0..parts.bookmarks {
+        losses.add(What::Bookmark, How::Dropped, Place::Document);
+    }
     let mut reader = Reader {
         version: file.version(),
         page: parts.page,
