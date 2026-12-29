@@ -307,6 +307,8 @@ impl<'a> Writer<'a> {
         let is_said = font.is_some();
         let font = font.unwrap_or(usual);
         let own = self.fonts.of_letters(text, &font, &mut self.lost);
+        // What is said of it may be known already, and then nothing is told there.
+        self.tell();
         let units = self.letters(text);
         let said = if own == font && (is_said || !is_signs) {
             self.said(looks, is_rtl)?

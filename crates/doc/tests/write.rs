@@ -1,6 +1,6 @@
 //! What a .doc has no place for, or has in another way.
 
-use docmeleon_core::{Error, How, Length, Limits, Losses, What};
+use docmeleon_core::{Error, How, Length, Limits, Loss, Losses, Place, What};
 use docmeleon_doc::{File, open, save};
 use docmeleon_text::*;
 
@@ -76,6 +76,20 @@ fn letters_in_a_font_of_signs() {
     let now = again(&document);
     let fonts: Vec<_> = paragraphs(&now)[0].inlines.iter().map(|inline| inline.props.font.clone()).collect();
     assert_eq!(fonts, [Some("Times New Roman".into()), Some("Symbol".into()), Some("Mine".into())]);
+}
+
+/// Also where the text comes to look as the text before it does.
+#[test]
+fn a_font_that_is_replaced_is_told_where_it_is() {
+    let paragraph = |font: &str| {
+        let looks = |font: &str| CharProps { font: Some(font.into()), ..CharProps::default() };
+        let inlines = vec![Inline { props: looks(font), ..Inline::text("a") }];
+        Block::Paragraph(Paragraph { inlines, mark: looks("Times New Roman"), ..Paragraph::default() })
+    };
+    let document = with(["Times New Roman", "Symbol", "Times New Roman", "Arial"].map(paragraph).into());
+    let losses: Vec<_> = bytes(&document).1.iter().copied().collect();
+    let font = Loss { what: What::Font, how: How::Replaced, count: 1, first: Place::Paragraph(1) };
+    assert_eq!(losses, [font]);
 }
 
 #[test]
