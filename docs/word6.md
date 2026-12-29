@@ -87,3 +87,5 @@ The settings know the switches for the layout that are up to 0x000800, and 0x010
   these texts: first those of the first drawing, and in a drawing in the order in which the boxes are there. One text more ends the table.
 - **A drawing itself** has a head of ten bytes, of which the second word is its length. Its parts follow each other, each with its kind and its length first: 0 a group, with parts of its own, 1 a line, 2 a box with text, 3 a rectangle,
   4 an ellipse, 6 a line with corners, 7 a box with text and a pointer, 8 the end of a group. Only the texts are read; the rest is left out, and told.
+- **Fields of forms** have their data at the place of a picture, with code 0x47. Behind the head come, in two bytes, what it is (bits 0 and 1: 1 a box to check, 2 a list) and its state (bits 2 to 6, where 25 is that nothing was chosen); at 8 its name,
+  with its length in a byte and a zero behind it; and then what it was made with. This is seen in lists; none of the files has a box to check.

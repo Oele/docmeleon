@@ -659,9 +659,16 @@ impl Reader<'_> {
     /// Whether the box of a form is checked, by what stands in the stream with the data; none if it is no box.
     fn is_checked(&self, at: usize) -> Option<bool> {
         const CHECKBOX: u16 = 1;
-        let data = &self.records.data;
+        let is_old = self.records.fib.is_old();
+        let data = if is_old { &self.records.main } else { &self.records.data };
         let own = part(data, at, long(data, at)? as usize);
         let form = own.get(usize::from(word(own, 4)?)..)?;
+        if is_old {
+            // Without the mark at the start, and with a name of one byte for each letter.
+            let bits = word(form, 0).filter(|bits| bits & 3 == CHECKBOX)?;
+            let usual = || Some(word(form, 10 + usize::from(*form.get(8)?))? != 0);
+            return if bits >> 2 & 31 == 25 { usual() } else { Some(bits >> 2 & 31 != 0) };
+        }
         let bits = word(form, 4)?;
         if long(form, 0)? != u32::MAX || bits & 3 != CHECKBOX {
             return None;

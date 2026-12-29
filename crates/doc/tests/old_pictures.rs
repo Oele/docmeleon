@@ -203,6 +203,31 @@ fn what_is_no_picture() {
     assert!(made.open().0.pictures.is_empty());
 }
 
+#[test]
+fn boxes_to_check() {
+    // What the box is, what is said of it, and what it was made as, behind a name.
+    for (state, usual, sign) in [(0, 1, "☐"), (1, 0, "☒"), (25, 0, "☐"), (25, 1, "☒")] {
+        let own = [&[1 | state << 2, 0x80, 0, 0, 0, 0, 0, 0, 2][..], b"Ab\0", &[usual, 0]].concat();
+        let mut data = vec![("\u{1}", named(BEHIND as u32, false))];
+        data[0].1.extend([0x47, 1]);
+        let mark = |mark| (mark, SPECIAL.to_vec());
+        let text =
+            [vec![mark("\u{13}"), (" FORMCHECKBOX ", vec![])], data, vec![mark("\u{15}"), ("\r", vec![])]];
+        let fields = [longs([0, 16, 17]), vec![0x13, 71, 0x15, 0]].concat();
+        let made = Made {
+            text: text.concat(),
+            behind: picture(8, [0; 7], [1000; 2], [0; 2], &own),
+            tables: vec![(16, fields)],
+            ..Made::default()
+        };
+        let document = made.open().0;
+        let Block::Paragraph(paragraph) = &document.sections[0].blocks[0] else { panic!("a paragraph") };
+        let InlineKind::Field(field) = &paragraph.inlines[0].kind else { panic!("a field") };
+        let shown = field.result.iter().map(|inline| &inline.kind).collect::<Vec<_>>();
+        assert_eq!(shown, [&InlineKind::Text(sign.into())], "{state} {usual}");
+    }
+}
+
 /// Makes storages of streams: `of` says in which one each is, and what is no stream any more.
 fn with_storages(file: &[u8], of: &[(&str, &str)]) -> Vec<u8> {
     let mut file = file.to_vec();
