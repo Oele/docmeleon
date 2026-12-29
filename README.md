@@ -11,6 +11,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Format | Reads | Writes | |
 |---|---|---|---|
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
+| MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
@@ -23,6 +24,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | WordPerfect 5.0 and 5.1 | yes | version 5.1 | [about it](docs/wordperfect.md) |
 | WordPerfect 6 and later (.wpd) | yes | yes | [about it](docs/wordperfect6.md) |
 | WordStar 3 to 7 | yes | version 5.5 | [about it](docs/wordstar.md) |
+| Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
 
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.

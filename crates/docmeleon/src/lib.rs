@@ -29,6 +29,8 @@ pub use docmeleon_docx as docx;
 pub use docmeleon_dosword as dosword;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
+#[cfg(feature = "macwrite2")]
+pub use docmeleon_macwrite2 as macwrite2;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 #[cfg(feature = "rtf")]
@@ -39,6 +41,8 @@ pub use docmeleon_text::Document;
 pub use docmeleon_wordperfect as wordperfect;
 #[cfg(feature = "wordstar")]
 pub use docmeleon_wordstar as wordstar;
+#[cfg(feature = "works")]
+pub use docmeleon_works as works;
 #[cfg(feature = "write")]
 pub use docmeleon_write as write;
 #[cfg(feature = "writenow")]
@@ -66,12 +70,18 @@ pub enum Format {
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
+    /// MacWrite II, which can be read only.
+    #[cfg(feature = "macwrite2")]
+    MacWrite2,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// Microsoft Works, versions 1 to 4 for the Macintosh, whose documents can be read only.
+    #[cfg(feature = "works")]
+    Works,
     /// WordPerfect, versions 4.0 to 4.2, which can be read only.
     #[cfg(feature = "wordperfect")]
     WordPerfect4,
@@ -121,10 +131,14 @@ impl Format {
         Format::DosWord,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
+        #[cfg(feature = "macwrite2")]
+        Format::MacWrite2,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
         Format::Rtf,
+        #[cfg(feature = "works")]
+        Format::Works,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4,
         #[cfg(feature = "wordperfect")]
@@ -156,10 +170,14 @@ impl Format {
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
+            #[cfg(feature = "macwrite2")]
+            Format::MacWrite2 => "MacWrite II",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
+            #[cfg(feature = "works")]
+            Format::Works => "Works for the Macintosh",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "WordPerfect 4",
             #[cfg(feature = "wordperfect")]
@@ -188,10 +206,14 @@ impl Format {
             Format::DosWord => "wd5",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
+            #[cfg(feature = "macwrite2")]
+            Format::MacWrite2 => "mw2",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
+            #[cfg(feature = "works")]
+            Format::Works => "wps",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "wp4",
             #[cfg(feature = "wordperfect")]
@@ -216,6 +238,10 @@ impl Format {
             Format::Word6 | Format::MacWord => false,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => false,
+            #[cfg(feature = "macwrite2")]
+            Format::MacWrite2 => false,
+            #[cfg(feature = "works")]
+            Format::Works => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -246,6 +272,10 @@ impl Format {
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
             Format::MacWrite => Match::No,
+            #[cfg(feature = "macwrite2")]
+            Format::MacWrite2 if docmeleon_macwrite2::is_macwrite2(data) => Match::Sure,
+            #[cfg(feature = "macwrite2")]
+            Format::MacWrite2 => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -254,6 +284,10 @@ impl Format {
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
+            #[cfg(feature = "works")]
+            Format::Works if docmeleon_works::is_works(data) => Match::Sure,
+            #[cfg(feature = "works")]
+            Format::Works => Match::No,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 if wordperfect::four::is_wordperfect(data) => Match::Maybe,
             #[cfg(feature = "wordperfect")]
@@ -360,6 +394,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_macwrite::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "macwrite2")]
+        Format::MacWrite2 => {
+            let (document, losses) = docmeleon_macwrite2::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (document, losses) = docmeleon_odt::open(data, limits)?;
@@ -368,6 +407,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "works")]
+        Format::Works => {
+            let (document, losses) = docmeleon_works::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordperfect")]
@@ -432,6 +476,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_macwrite::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "macwrite2")]
+        Format::MacWrite2 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;
@@ -442,6 +488,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "works")]
+        Format::Works => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
