@@ -442,6 +442,15 @@ fn what_is_damaged() {
 }
 
 #[test]
+fn a_last_paragraph_without_an_end() {
+    let (document, losses) = Made::new(3, vec![para(b"a\r", 0, &[]), para(b"b", 0, &[0x05, 1])]).open();
+    assert!(losses.is_empty(), "{losses:?}");
+    let all = paragraphs(&document);
+    assert_eq!(all_text(&document), "a|b");
+    assert_eq!([0, 1].map(|at| all[at].props.alignment), [None, Some(Alignment::Center)]);
+}
+
+#[test]
 fn signs_in_the_text() {
     let (document, losses) = Made::new(5, vec![part(b"one\ntwo\x0bthree \x06f(1,2)\r", &[])]).open();
     assert_eq!(all_text(&document), "one<other>two<other>three f(1,2)");

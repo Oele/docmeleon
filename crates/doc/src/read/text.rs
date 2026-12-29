@@ -6,7 +6,7 @@ use std::ops::Range;
 use docmeleon_core::{Budget, Error};
 
 use crate::prl::{Prl, prls, short_code};
-use crate::records::{Piece, Records, Run};
+use crate::records::{Piece, Records};
 
 /// Characters that come after each other in the file and look the same.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -158,26 +158,31 @@ impl Text {
         chars: Range<u32>,
         budget: &mut Budget,
     ) -> Result<Vec<ParaAt>, Error> {
+        let run_at = |byte: usize| {
+            let run = records.paras.partition_point(|run| run.bytes.end <= byte);
+            records.paras.get(run).filter(|run| run.bytes.contains(&byte)).map(|_| run)
+        };
         let first = self.marks.partition_point(|mark| mark.at < chars.start);
         let mut paragraphs = Vec::new();
         let mut start = chars.start;
         for mark in self.marks[first..].iter().take_while(|mark| mark.at < chars.end) {
             budget.memory(size_of::<ParaAt>())?;
             budget.work(8)?;
-            let run = records.paras.partition_point(|run| run.bytes.end <= mark.byte);
-            let has = |run: &Run| run.bytes.contains(&mark.byte);
             paragraphs.push(ParaAt {
                 chars: start..mark.at,
                 mark: mark.unit,
-                run: records.paras.get(run).filter(|run| has(run)).map(|_| run),
+                run: run_at(mark.byte),
                 of_piece: mark.of_piece,
             });
             start = mark.at + 1;
         }
-        // Text without a mark behind it, but for characters that are not in the file.
+        // Text without a mark behind it, but for characters that are not in the file. Its last character says what a mark would.
         let have = self.stretches.last().map_or(0, |last| last.chars.end).min(chars.end);
-        if start < have {
-            paragraphs.push(ParaAt { chars: start..have, mark: 0, run: None, of_piece: 0 });
+        if start < have
+            && let Some(last) = self.stretch(self.stretch_at(have - 1))
+        {
+            let (run, of_piece) = (run_at(last.byte(have - 1)), last.of_piece);
+            paragraphs.push(ParaAt { chars: start..have, mark: 0, run, of_piece });
         }
         Ok(paragraphs)
     }
@@ -193,10 +198,15 @@ impl Text {
 }
 
 impl Stretch {
+    /// Where in the main stream the character at a place in the text is.
+    fn byte(&self, at: u32) -> usize {
+        let width = if self.is_wide { 2 } else { 1 };
+        self.at + (at - self.chars.start) as usize * width
+    }
+
     /// The character at a place in the text.
     pub(super) fn unit(&self, records: &Records, at: u32) -> u16 {
-        let width = if self.is_wide { 2 } else { 1 };
-        let unit = unit(records, self.at + (at - self.chars.start) as usize * width, self.is_wide);
+        let unit = unit(records, self.byte(at), self.is_wide);
         // One byte has the letters of Windows in the West.
         if self.is_wide || !(0x80..0xa0).contains(&unit) { unit } else { west(unit as u8) }
     }
