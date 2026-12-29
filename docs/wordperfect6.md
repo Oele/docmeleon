@@ -27,7 +27,7 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | Newspaper columns; parallel columns | Columns; a table without lines |
 | Tables | Tables, with joined cells, lines, shades, heights and headings |
 | Footnotes and endnotes | The same, with their first number and kind of numbers |
-| Boxes | A picture stands in the line, as WPG. A box with text becomes paragraphs after the one that it is in, and so does a caption |
+| Boxes | A picture stands in the line, as WPG, with room around it where it keeps its own form in a box of another; larger, smaller or moved as the box says. One that is turned, turned over or in other colours stands there without that, and is told. A box with text becomes paragraphs after the one that it is in, and so does a caption |
 | Lines that are drawn | One from left to right that is alone in its line of text: the line below a paragraph without text. One as wide as the text, in a paragraph with text: the line below that. Both are told as nearly the same |
 | A formula | The text that was typed for it |
 | Bookmarks and links | The same |

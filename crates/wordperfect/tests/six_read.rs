@@ -455,6 +455,47 @@ fn pictures_and_boxes() {
 }
 
 #[test]
+fn a_picture_lies_in_its_box() {
+    let one = 1_i32 << 16;
+    let longs = |all: &[i32]| all.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>();
+    // What a code says of a box of 600 by 300 and the picture in it, after flags.
+    let of = |inside: Vec<u8>, sides: &[u8]| {
+        let packets = vec![
+            packet(0x6f, b"\xffWPC\x10\0\0\0\x01\x16\x02\0\0\0\0\0rest".to_vec()),
+            parent(0x40, &[1], &[]),
+        ];
+        let mut data = vec![0; 18];
+        data.extend(words(&[0x6000]));
+        data.extend(words(&[8, 0x0c00]));
+        data.extend([0, 0x58, 2, 0, 0x2c, 1]);
+        let content = [&words(&[0x7000])[..], &[3], &words(&[inside.len() as u16]), &inside, sides].concat();
+        data.extend(words(&[content.len() as u16]));
+        data.extend(content);
+        let (document, losses) = read_file(&file(packets, code(0xdf, 0, &[0, 2], &data, &[])));
+        let InlineKind::Picture(placed) = &paragraphs(&document.sections[0].blocks)[0].inlines[0].kind else {
+            panic!()
+        };
+        assert_eq!([placed.width, placed.height], [Some(wpu(600)), Some(wpu(300))]);
+        let Sides { left, right, top, bottom } = placed.crop;
+        ([left, right, top, bottom], kinds(&losses))
+    };
+    let own = words(&[100, 100]);
+    let cut = |sides: [i64; 4]| (sides.map(wpu), Vec::new());
+    let plain = [&words(&[0x4000])[..], &own].concat();
+    // In the middle, at the left, and as large as the box.
+    assert_eq!(of(plain.clone(), &[0, 0]), cut([-150, -150, 0, 0]));
+    assert_eq!(of(plain.clone(), &[3, 0]), cut([0, -300, 0, 0]));
+    assert_eq!(of(plain, &[0x10, 0x10]), cut([0; 4]));
+    // Twice as large, and a tenth of its height up.
+    let larger = [&words(&[0x5800])[..], &own, &longs(&[2 * one, 2 * one, 0, one / 10])].concat();
+    assert_eq!(of(larger, &[0, 0]), cut([0, 0, 180, 120]));
+    // Turned over, or turned.
+    let other = vec![(What::Picture, How::Approximated, 1)];
+    assert_eq!(of([&words(&[0x6000])[..], &own, &[0x40, 0x40]].concat(), &[0, 0]).1, other);
+    assert_eq!(of([&words(&[0x4400])[..], &own, &longs(&[90 * one])].concat(), &[0, 0]).1, other);
+}
+
+#[test]
 fn drawn_lines() {
     // Across: 0x0d is from margin to margin, 0x09 in the middle, 0 at a place. Down: 2 is on the line of the text.
     let rule = |flags: u8, across: u8, down: u8, last: &[u8]| {

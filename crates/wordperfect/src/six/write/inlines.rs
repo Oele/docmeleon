@@ -4,6 +4,7 @@ use docmeleon_packing::wordperfect::{self, first, text_of};
 
 use super::shapes::Dress;
 use super::*;
+use crate::build::lies::Lies;
 use crate::looks::{self, SUBSCRIPT, SUPERSCRIPT};
 use crate::six::packets::{
     BOOKMARK, BORDER, BOX_STYLE, CONTENT, COUNTER, DATE_FORMAT, FILE_NAME, GRAPHICS, TARGET,
@@ -406,13 +407,20 @@ impl<'a> Writer<'a> {
                 packet
             }
         };
-        if placed.crop != Sides::default() {
-            self.lose(What::Picture, How::Approximated);
-        }
         let size = [placed.width, placed.height].map(|side| side.map_or(0, |side| units(side).max(1)));
+        // Where one side is as the other makes it the picture has its own form.
+        let lies = if size.contains(&0) {
+            if placed.crop != Sides::default() {
+                self.lose(What::Picture, How::Approximated);
+            }
+            let own = picture.natural_size().map_or(size, |own| own.map(units));
+            Lies { own, ..Lies::default() }
+        } else {
+            Lies::of_crop(size, placed.crop.map(units))
+        };
         let style = self.box_style(Inside::Picture);
         let mut code = Vec::new();
-        put(0xdf, 0, &[style, packet, 0], &box_data(Inside::Picture, size), &[], &mut code);
+        put(0xdf, 0, &[style, packet, 0], &box_data(Some(lies), size), &[], &mut code);
         self.add(&code, i64::from(size[0]) * 1000, dress, out)
     }
 
@@ -465,28 +473,33 @@ pub(super) enum Inside {
     Picture,
 }
 
-/// The data of a code for a box of this size, that stands in the line like a letter.
-pub(super) fn box_data(inside: Inside, size: [i32; 2]) -> Vec<u8> {
+/// The data of a code for a box of this size, that stands in the line like a letter: with a picture that lies in it so, or a text.
+pub(super) fn box_data(picture: Option<Lies>, size: [i32; 2]) -> Vec<u8> {
     // As it is asked for, or as large as what is in it.
     let [width, height] = size.map(|side| {
         let [low, high] = held::word(side).to_le_bytes();
         [u8::from(side == 0), low, high]
     });
     let mut data = vec![0; 14];
-    let len = if inside == Inside::Picture { 54 } else { 50 };
+    let inside = match picture {
+        // What is in it: the packet with the text comes with the code.
+        None => vec![9, 0, 0, 0x60, 1, 4, 0, 0, 0x80, 1, 1],
+        // Its own size, how much larger it is and how far it is moved, and whether it keeps its form.
+        Some(lies) => {
+            let [across, down] = lies.own.map(|side| held::word(side).to_le_bytes());
+            let mut data = vec![31, 0, 0, 0x70, 3, 24, 0, 0, 0xd8, 1, 1];
+            data.extend([across, down].concat());
+            data.extend([lies.scale, lies.moved].concat().into_iter().flat_map(i32::to_le_bytes));
+            data.extend([0x10, if lies.is_stretched { 0x10 } else { 0 }]);
+            data
+        }
+    };
+    let len = 39 + inside.len() as u8;
     data.extend([len + 4, 0, len, 0, 0, 0x7a]);
     // Where it stands: like a letter, on the line, so wide and so high.
     data.extend([13, 0, 0, 0x5c, 7, 2, 13, 0, 0]);
     data.extend([width, height].concat());
-    match inside {
-        // What is in it: the packet with the text comes with the code.
-        Inside::Text => data.extend([9, 0, 0, 0x60, 1, 4, 0, 0, 0x80, 1, 1]),
-        // A picture of its own size.
-        Inside::Picture => {
-            data.extend([13, 0, 0, 0x60, 3, 8, 0, 0, 0xc0, 1, 1]);
-            data.extend([&width[1..], &height[1..]].concat());
-        }
-    }
+    data.extend(inside);
     data.extend([4, 0, 0, 0x80, 1, 1]);
     data.extend([8, 0, 0, 0x40, 4, 0, 0, 0x40, 2, 2]);
     data.extend([4, 0, 0, 0x40, 15, 1, 0, 0]);

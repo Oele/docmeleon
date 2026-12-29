@@ -943,6 +943,28 @@ fn pictures() {
 }
 
 #[test]
+fn a_part_of_a_picture() {
+    let sides = |[top, right, bottom, left]: [i64; 4]| Sides { top, right, bottom, left }.map(wpu);
+    let graphic = b"\xffWPC\x10\0\0\0\x01\x16\x02\0\0\0\0\0rest";
+    for crop in [[0; 4], [10, 20, 30, 45], [-7, 0, 100, -33]].map(sides) {
+        let placed = PlacedPicture {
+            width: Some(wpu(601)),
+            height: Some(wpu(333)),
+            crop,
+            ..PlacedPicture::new(PictureId(0))
+        };
+        let mut whole = document(vec![paragraph(paras(), vec![inline(InlineKind::Picture(placed.clone()))])]);
+        whole.pictures = vec![Picture { kind: PictureKind::Wpg, data: graphic[..].into() }];
+        let written = save(&whole);
+        assert_eq!(written.lost(), []);
+        let (again, losses) = docmeleon_wordperfect::six::open(&written.bytes, &Limits::default()).unwrap();
+        assert!(losses.is_empty(), "{losses:?}");
+        let Block::Paragraph(p) = &again.sections[0].blocks[0] else { panic!() };
+        assert_eq!(p.inlines[0].kind, InlineKind::Picture(placed));
+    }
+}
+
+#[test]
 fn headers_that_have_no_place() {
     // A code in the only paragraph of the section would be on its first page.
     let headers = Bands { other: one("other"), first: one("first"), ..Default::default() };

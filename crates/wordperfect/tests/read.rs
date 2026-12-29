@@ -1260,6 +1260,34 @@ fn pictures() {
 }
 
 #[test]
+fn a_picture_lies_in_its_box() {
+    let boxed = Boxed { kind: 128, place: 2, size: [1300, 700], ..Boxed::default() };
+    let of = |numbers: &[(usize, u16)]| {
+        let mut code = a_box(0, boxed);
+        for (at, number) in numbers {
+            // After the code and its length.
+            code[4 + at..][..2].copy_from_slice(&number.to_le_bytes());
+        }
+        let (document, losses) = read_file(&file(Vec::new(), &[b"picture"], code, Version::V51));
+        let InlineKind::Picture(placed) = &paragraphs(&document.sections[0].blocks)[0].inlines[0].kind else {
+            panic!()
+        };
+        assert_eq!([placed.width, placed.height], [Some(wpu(1300)), Some(wpu(700))]);
+        let Sides { left, right, top, bottom } = placed.crop;
+        ([left, right, top, bottom], kinds(&losses))
+    };
+    let cut = |sides: [i64; 4]| (sides.map(wpu), Vec::new());
+    // A square in a box that is wider, with some room at its left.
+    let own = [(20, 100), (34, 500), (36, 500)];
+    assert_eq!(of(&own), cut([-350, -250, 0, 0]));
+    // Twice as wide, and ten lower.
+    let more = [(40, 200), (42, 100), (46, 65526)];
+    assert_eq!(of(&[&own[..], &more].concat()), cut([0, 100, -10, 10]));
+    let turned = of(&[&own[..], &[(38, 90)]].concat());
+    assert_eq!(turned.1, [(What::Picture, How::Approximated, 1)]);
+}
+
+#[test]
 fn boxes() {
     let of = |what: Boxed<'_>| {
         let (document, losses) = read(text!["a", a_box(2, what), "b", HRT, "c"]);

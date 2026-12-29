@@ -3,6 +3,7 @@
 use docmeleon_text::{Alignment, Border};
 
 use super::table::{ink, line, single};
+use crate::build::lies::Lies;
 use crate::build::state::length;
 use crate::build::story::{Along, Rule};
 use crate::six::codes::Group;
@@ -58,6 +59,8 @@ pub(super) struct NewBox {
     pub(super) size: [i32; 2],
     /// It stands in a line like a letter.
     pub(super) is_letter: bool,
+    /// How a picture lies in it.
+    pub(super) lies: Lies,
 }
 
 fn content(kind: u8) -> Content {
@@ -90,6 +93,16 @@ impl<'a> Fields<'a> {
         word(self.take(2), 0).unwrap_or(0)
     }
 
+    fn long(&mut self) -> i32 {
+        let bytes = self.take(4);
+        i32::from(word(bytes, 0).unwrap_or(0)) | i32::from(word(bytes, 2).unwrap_or(0)) << 16
+    }
+
+    /// Two numbers that are there, or none.
+    fn two(&mut self, of: impl Fn(&mut Self) -> i32) -> [i32; 2] {
+        [of(self), of(self)]
+    }
+
     /// Data that start with their length.
     fn part(&mut self) -> Fields<'a> {
         let len = self.word();
@@ -116,6 +129,15 @@ impl NewBox {
                         part.word();
                     }
                     new.content = content(part.byte());
+                    if flags & 0x2000 != 0 {
+                        let mut inside = part.part();
+                        if new.content == Content::Image {
+                            change(&mut new.lies, &mut inside);
+                        }
+                    }
+                    if flags & 0x1000 != 0 {
+                        align(&mut new.lies, part.byte(), part.byte());
+                    }
                 }
                 _ => {}
             }
@@ -199,5 +221,62 @@ impl NewBox {
         }
         let inside = data.part().data;
         self.content = content(inside.get(1).copied().unwrap_or(0));
+        if self.content == Content::Image {
+            self.lies = lies(&mut Fields { data: inside.get(2..).unwrap_or_default() });
+        }
+    }
+}
+
+/// The bits of a picture that is without what is painted, in other colours, or turned over.
+const OTHER: u8 = 0xcf;
+
+/// How a picture lies in its box, as the style of the box says it.
+fn lies(data: &mut Fields<'_>) -> Lies {
+    let mut lies = Lies::default();
+    align(&mut lies, 0xff, data.byte());
+    let mut data = data.part();
+    if data.data.len() < 26 {
+        return lies;
+    }
+    data.byte();
+    lies.own = data.two(|data| data.word().into());
+    let is_changed = data.byte() & OTHER != 0;
+    (lies.scale, lies.moved) = (data.two(Fields::long), data.two(Fields::long));
+    let is_turned = data.long() != 0;
+    // From what light on something is white counts only if there is black and white.
+    data.byte();
+    lies.is_other = is_changed || is_turned || data.two(Fields::long) != [0; 2];
+    lies
+}
+
+/// What a code says that is not as in the style: the parts that flags name.
+fn change(lies: &mut Lies, data: &mut Fields<'_>) {
+    let flags = data.word();
+    for bit in (7..16).rev().filter(|bit| flags & 1 << bit != 0) {
+        match bit {
+            15 => {
+                data.word();
+            }
+            14 => lies.own = data.two(|data| data.word().into()),
+            13 => lies.is_other |= data.byte() & data.byte() & OTHER != 0,
+            12 => lies.scale = data.two(Fields::long),
+            11 => lies.moved = data.two(Fields::long),
+            9 => {
+                data.byte();
+            }
+            _ => lies.is_other |= data.long() != 0,
+        }
+    }
+}
+
+/// Where it lies if there is room beside it, and whether it keeps its form, as far as `mask` says.
+fn align(lies: &mut Lies, mask: u8, value: u8) {
+    for (i, side) in lies.sides.iter_mut().enumerate() {
+        if mask >> (2 * i) & 3 != 0 {
+            *side = value >> (2 * i) & 3;
+        }
+    }
+    if mask & 0x10 != 0 {
+        lies.is_stretched = value & 0x10 != 0;
     }
 }

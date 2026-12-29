@@ -11,6 +11,7 @@ use docmeleon_core::{Color, Error, How, Limits, Losses, Place as Where, Rgb, Wha
 use docmeleon_packing::wordperfect::{Version, combining, text_of};
 use docmeleon_text::*;
 
+use crate::build::lies::{Lies, ONE};
 use crate::build::pages::{self, Band, MarginCounts};
 use crate::build::state::{HALF_INCH, REDLINE, Ruler, State, length};
 use crate::build::story::{Along, Columns as Defined, Edges, Jump, Kind, Rule, Story};
@@ -564,13 +565,19 @@ impl Reader<'_> {
             // Pictures that are in the file, whatever they were before WordPerfect took them in.
             128.. | 2 => match self.picture(number(head, 109))? {
                 Some(picture) => {
-                    if head[2] & 3 != 2 {
+                    let two = |at: usize| [number(head, at), number(head, at + 2)];
+                    let lies = Lies {
+                        own: two(34),
+                        scale: two(40).map(|percent| if percent == 0 { ONE } else { percent * ONE / 100 }),
+                        shift: two(44).map(|n| i32::from(n as i16)),
+                        is_other: number(head, 38) != 0,
+                        ..Lies::default()
+                    };
+                    if head[2] & 3 != 2 || lies.is_other {
                         self.out.lose(What::Picture, How::Approximated);
                     }
-                    let size = |n: i32| (n > 0).then(|| length(n));
-                    let (width, height) = (size(width), size(height));
-                    let placed =
-                        PlacedPicture { picture, width, height, crop: Sides::default(), description: None };
+                    let ([left, right], [top, bottom]) = (two(20), two(24));
+                    let placed = lies.place(picture, [width, height], Sides { top, right, bottom, left });
                     story.open.has_text = true;
                     self.out.put(story, InlineKind::Picture(placed))?;
                 }

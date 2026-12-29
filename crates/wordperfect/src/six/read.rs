@@ -954,18 +954,16 @@ impl<'p> Reader<'p> {
     /// A box with a picture, a text or a formula.
     fn a_box(&mut self, group: &Group<'_>, story: &mut Story, depth: usize) -> Result<(), Error> {
         let new = NewBox::new(self.parts, group);
-        let [width, height] = new.size;
+        let width = new.size[0];
         // Places in it are counted from its own edge.
         let edges = [0, if width > 0 { width } else { 6 * HALF_INCH }];
         match new.content {
             Content::Image => match self.picture(new.packet)? {
                 Some(picture) => {
-                    if !new.is_letter {
+                    if !new.is_letter || new.lies.is_other {
                         self.out.lose(What::Picture, How::Approximated);
                     }
-                    let size = |n: i32| (n > 0).then(|| length(n));
-                    let (width, height) = (size(width), size(height));
-                    let placed = PlacedPicture { width, height, ..PlacedPicture::new(picture) };
+                    let placed = new.lies.place(picture, new.size, Sides::default());
                     story.open.has_text = true;
                     self.out.put(story, InlineKind::Picture(placed))?;
                 }

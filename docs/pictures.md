@@ -74,7 +74,7 @@ Some things were settled by real pictures, not by the description:
 
 - The first row of a bitmap is where the second corner of its place is. Many bitmaps are turned over twice, by their corners and by their scale.
 - Fills are black until a brush is told.
-- The frame is the first of the two rectangles in the first record, the "viewport". Where the two differ much, documents seem to show now the one and now the other.
+- The frame is the first of the two rectangles in the first record, the "viewport". The native size that a document of WordPerfect 6 has of its picture is that of the viewport in all of the 42 real cases where the two rectangles differ enough to tell.
 
 ## Limits
 

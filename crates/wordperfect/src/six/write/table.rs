@@ -205,7 +205,7 @@ impl<'a> Writer<'a> {
         let stand = Held { indents: [0; 2], first_line: 0, alignment: 0, ..self.out.now.clone() };
         self.out.stand(Held { spacing: ONE, height: [0; 2], below: (ONE, 0), ..stand });
         self.budget.memory(256)?;
-        let data = box_data(Inside::Text, [width.max(1), 0]);
+        let data = box_data(None, [width.max(1), 0]);
         put(0xdf, 0, &[style, text, 0], &data, &[], &mut self.out.text);
         (self.out.shows, self.out.end) = (true, Some(End::Line));
         Ok(())

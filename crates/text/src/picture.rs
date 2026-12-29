@@ -25,6 +25,8 @@ impl Picture {
                 let side = |from: usize| Some(big_word(data, from + 4)? - big_word(data, from)?);
                 [side(4)?, side(2)?].map(Length::points)
             }
+            PictureKind::Wpg => wpg(data)?,
+            PictureKind::Svg => svg(data)?,
             PictureKind::Dib => {
                 let head = little(data, 0)?;
                 let (width, height) = match head {
@@ -58,6 +60,69 @@ fn little_word(data: &[u8], at: usize) -> Option<i64> {
 
 fn big_word(data: &[u8], at: usize) -> Option<i64> {
     data.get(at..at.checked_add(2)?).map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]]).into())
+}
+
+/// WordPerfect's graphics: their first record says it, in parts of an inch.
+fn wpg(data: &[u8]) -> Option<[Length; 2]> {
+    const PER_INCH: i64 = 1200;
+    let start = usize::try_from(little(data, 4)?).ok()?;
+    let record = data.get(start..).filter(|_| data.starts_with(b"\xffWPC"))?;
+    let of = |n: i64, per: i64| {
+        let per = if per == 0 { PER_INCH } else { per };
+        Length::from_smallest(Length::PER_INCH).scaled(n.abs(), per)
+    };
+    if data.get(10) == Some(&1) {
+        // After the version and flags.
+        let sides = [little_word(record, 4)?, little_word(record, 6)?];
+        return (record[0] == 15).then_some(sides.map(|n| of(n, PER_INCH)));
+    }
+    // After the length, which may need two bytes more, the units, how long its numbers are, and the corners.
+    let at = if record.get(3)? == &0xff { 6 } else { 4 };
+    let is_deep = record.get(at + 4)? != &0;
+    let place = |n: usize| {
+        if is_deep {
+            little(record, at + 5 + 4 * n)
+        } else {
+            little_word(record, at + 5 + 2 * n).map(|n| i64::from(n as i16))
+        }
+    };
+    let one = if is_deep { 1 << 16 } else { 1 };
+    let side = |n: usize, per: i64| {
+        let per = if per == 0 { PER_INCH } else { per };
+        Some(of(place(n + 2)? - place(n)?, per * one))
+    };
+    let sides = [side(0, little_word(record, at)?)?, side(1, little_word(record, at + 2)?)?];
+    (data.get(10) == Some(&2) && record[1] == 1).then_some(sides)
+}
+
+/// What an SVG says in its first element.
+fn svg(data: &[u8]) -> Option<[Length; 2]> {
+    let start = data.windows(4).position(|four| four == b"<svg")?;
+    let end = data[start..].iter().position(|&byte| byte == b'>')?;
+    let element = std::str::from_utf8(&data[start..start + end]).ok()?;
+    let side = |name: &str| {
+        // The name of another attribute may end the same.
+        let (_, rest) = element.match_indices(name).find_map(|(at, _)| {
+            let rest = element[at + name.len()..].trim_start().strip_prefix('=')?.trim_start();
+            element[..at].ends_with(|c: char| c.is_ascii_whitespace()).then_some((at, rest))
+        })?;
+        let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let value = rest[1..].split(quote).next()?.trim();
+        let digits = value.len() - value.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.').len();
+        let (number, unit) = value.split_at(digits);
+        let per_inch = match unit {
+            "" | "px" => 96.0,
+            "pt" => 72.0,
+            "pc" => 6.0,
+            "in" => 1.0,
+            "cm" => 2.54,
+            "mm" => 25.4,
+            _ => return None,
+        };
+        let inches = number.parse::<f64>().ok()? / per_inch;
+        Some(Length::from_smallest((inches * Length::PER_INCH as f64).round() as i64))
+    };
+    Some([side("width")?, side("height")?])
 }
 
 fn png(data: &[u8]) -> Option<[Length; 2]> {
@@ -133,8 +198,23 @@ mod tests {
         assert_eq!(size(PictureKind::Pict, &[0, 0, 0, 0, 0, 0, 0, 36, 0, 72]), points(72, 36));
         let words = [40, 96, -48, 0, 0, 0, 0, 0].map(i32::to_le_bytes).concat();
         assert_eq!(size(PictureKind::Dib, &words), points(72, 36));
+        // WordPerfect's: 2400 by 1200 parts of 1/1200 inch, and in version 2 of 1/100 inch from -50 to 150.
+        let head = |version: u8| [&b"\xffWPC\x10\0\0\0\x01\x16"[..], &[version, 0, 0, 0, 0, 0]].concat();
+        let first = [&head(1)[..], &[15, 6, 1, 0, 0x60, 9, 0xb0, 4]].concat();
+        assert_eq!(size(PictureKind::Wpg, &first), points(144, 72));
+        let words = |words: &[i16]| words.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>();
+        let place = [&words(&[100, 100])[..], &[0], &words(&[-50, 0, 150, 100])].concat();
+        for length in [&[23][..], &[0xff, 23, 0]] {
+            let second = [&head(2)[..], &[4, 1, 0], length, &place].concat();
+            assert_eq!(size(PictureKind::Wpg, &second), points(144, 72));
+        }
+        let svg =
+            |inside: &str| size(PictureKind::Svg, format!("<?xml?>\n<svg {inside}><g/></svg>").as_bytes());
+        assert_eq!(svg("stroke-width='3' width='72pt' height = \"96\""), points(72, 72));
+        assert_eq!(svg("width='2.54cm' height='.5in'"), points(72, 36));
+        assert_eq!([svg("width='100%' height='1em'"), svg("viewBox='0 0 1 1'")], [None; 2]);
         use PictureKind::*;
-        for kind in [Png, Jpeg, Gif, Emf, Dib, Pict, Tiff] {
+        for kind in [Png, Jpeg, Gif, Emf, Dib, Pict, Tiff, Wpg, Svg] {
             for end in 0..40 {
                 size(kind, &[0xff; 40][..end]);
                 size(kind, &jpeg[..end.min(jpeg.len())]);

@@ -30,7 +30,7 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | Newspaper columns; parallel columns | Columns; a table without lines |
 | Tables | Tables, with joined cells, lines and shades |
 | Footnotes and endnotes | The same. A note that WordPerfect numbered anew only says so in a loss |
-| Boxes | A picture stands in the line, as WPG with the head of a file of its own. A box with text becomes paragraphs after the one that it is in, and so does a caption |
+| Boxes | A picture stands in the line, as WPG with the head of a file of its own, and lies in its box as in WordPerfect: in its own form, larger or moved as was asked. One that is turned is told. A box with text becomes paragraphs after the one that it is in, and so does a caption |
 | Lines that are drawn | One from left to right that is alone in its line of text: the line below a paragraph without text. One as wide as the text, in a paragraph with text: the line below that. Both are told as nearly the same |
 | A formula | The text that was typed for it |
 | The number or the sign of a paragraph in an outline | An item of a list, with the label as the file shows it. See [below](#styles-and-lists) |

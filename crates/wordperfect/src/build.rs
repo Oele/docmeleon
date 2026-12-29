@@ -1,5 +1,6 @@
 //! What makes a document out of what the codes of a text say, for all versions of the format.
 
+pub(crate) mod lies;
 pub(crate) mod numbers;
 pub(crate) mod pages;
 pub(crate) mod state;
