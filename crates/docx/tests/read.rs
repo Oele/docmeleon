@@ -207,6 +207,29 @@ fn tables() {
 }
 
 #[test]
+fn no_line_is_thinner_than_a_quarter_of_a_point() {
+    for (said, eighths) in
+        [(" w:sz=\"0\"", 2), (" w:sz=\"1\"", 2), ("", 2), (" w:sz=\"3\"", 3), (" w:sz=\"4\"", 4)]
+    {
+        let line = format!("w:val=\"single\"{said} w:space=\"0\" w:color=\"auto\"/>");
+        let (document, losses) = read(
+            &format!(
+                "<w:p><w:pPr><w:pBdr><w:bottom {line}</w:pBdr></w:pPr></w:p><w:tbl><w:tr><w:tc><w:tcPr><w:tcBorders>\
+                 <w:bottom {line}</w:tcBorders></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"
+            ),
+            &[],
+        );
+        assert!(losses.is_empty(), "{losses:?}");
+        let [Block::Paragraph(p), Block::Table(table), ..] = &document.sections[0].blocks[..] else {
+            panic!()
+        };
+        let lines = [p.props.borders.unwrap().sides.bottom, table.rows[0].cells[0].borders.bottom];
+        let width = Length::new(eighths, Unit::per_inch(8 * 72));
+        assert_eq!(lines.map(|line| line.unwrap().width), [width; 2], "{said}");
+    }
+}
+
+#[test]
 fn styles_in_a_circle() {
     let style = |id: &str, base: &str, look: &str| {
         format!(

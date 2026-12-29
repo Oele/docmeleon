@@ -302,7 +302,8 @@ pub(super) fn border(node: &Element, lost: &mut Lost) -> Option<Border> {
             }
         }
     };
-    let width = node.get("sz").and_then(|n| n.trim().parse::<i64>().ok()).unwrap_or(4).clamp(0, 1000);
+    // None is thinner than a quarter of a point (ECMA-376 part 1, 17.3.4), and Word takes 0 where nothing is said.
+    let width = node.get("sz").and_then(|n| n.trim().parse::<i64>().ok()).unwrap_or(0).clamp(2, 1000);
     Some(Border {
         kind,
         width: Length::new(width, Unit::per_inch(8 * 72)),
