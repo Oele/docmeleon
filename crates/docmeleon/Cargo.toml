@@ -20,6 +20,7 @@ default = [
     "macwrite2",
     "macwritepro",
     "odt",
+    "pfswrite",
     "pictures",
     "rtf",
     "simpletext",
@@ -45,6 +46,8 @@ appleworks = ["dep:docmeleon-appleworks"]
 starwriter = ["dep:docmeleon-starwriter"]
 # Text602 for DOS, to read
 text602 = ["dep:docmeleon-text602"]
+# PFS:Write and its family for DOS, to read.
+pfswrite = ["dep:docmeleon-pfswrite"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -91,6 +94,7 @@ docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
+docmeleon-pfswrite = { workspace = true, optional = true }
 docmeleon-pictures = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-simpletext = { workspace = true, optional = true }

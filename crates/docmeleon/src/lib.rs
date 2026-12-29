@@ -54,6 +54,8 @@ pub use docmeleon_macwritepro as macwritepro;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
+#[cfg(feature = "pfswrite")]
+pub use docmeleon_pfswrite as pfswrite;
 #[cfg(feature = "pictures")]
 pub use docmeleon_pictures as pictures;
 #[cfg(feature = "rtf")]
@@ -113,6 +115,9 @@ pub enum Format {
     /// Text602 for DOS, from Czechoslovakia; it is read only.
     #[cfg(feature = "text602")]
     Text602,
+    /// PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS.
+    #[cfg(feature = "pfswrite")]
+    PfsWrite,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -212,6 +217,8 @@ impl Format {
         Format::StarWriter,
         #[cfg(feature = "text602")]
         Format::Text602,
+        #[cfg(feature = "pfswrite")]
+        Format::PfsWrite,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -279,6 +286,8 @@ impl Format {
             Format::StarWriter => "StarWriter",
             #[cfg(feature = "text602")]
             Format::Text602 => "Text602",
+            #[cfg(feature = "pfswrite")]
+            Format::PfsWrite => "PFS:Write",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -341,6 +350,8 @@ impl Format {
             Format::StarWriter => "sdw",
             #[cfg(feature = "text602")]
             Format::Text602 => "602",
+            #[cfg(feature = "pfswrite")]
+            Format::PfsWrite => "pfs",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -415,6 +426,8 @@ impl Format {
             Format::AppleWorks => false,
             #[cfg(feature = "abiword")]
             Format::AbiWord => false,
+            #[cfg(feature = "pfswrite")]
+            Format::PfsWrite => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -489,6 +502,10 @@ impl Format {
             Format::Text602 if docmeleon_text602::is_text602(data) => Match::Sure,
             #[cfg(feature = "text602")]
             Format::Text602 => Match::No,
+            #[cfg(feature = "pfswrite")]
+            Format::PfsWrite if docmeleon_pfswrite::is_pfswrite(data) => Match::Sure,
+            #[cfg(feature = "pfswrite")]
+            Format::PfsWrite => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -735,6 +752,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_text602::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "pfswrite")]
+        Format::PfsWrite => {
+            let (document, losses) = docmeleon_pfswrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -867,6 +889,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::StarWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "text602")]
         Format::Text602 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "pfswrite")]
+        Format::PfsWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

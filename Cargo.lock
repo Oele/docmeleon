@@ -38,6 +38,7 @@ dependencies = [
  "docmeleon-macwritepro",
  "docmeleon-odt",
  "docmeleon-packing",
+ "docmeleon-pfswrite",
  "docmeleon-pictures",
  "docmeleon-rtf",
  "docmeleon-simpletext",
@@ -193,6 +194,16 @@ dependencies = [
  "encoding_rs",
  "miniz_oxide",
  "oem_cp",
+]
+
+[[package]]
+name = "docmeleon-pfswrite"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

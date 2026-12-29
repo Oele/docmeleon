@@ -94,6 +94,7 @@ fn says_what_is_wrong() {
         "awp   AppleWorks for the Apple II, to read only",
         "sdw   StarWriter, to read only",
         "602   Text602, to read only",
+        "pfs   PFS:Write, to read only",
         "wd5   Word for DOS",
         "doc   Word 1 for the Macintosh, to read only",
         "mw    MacWrite 1 to 5",

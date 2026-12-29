@@ -1,0 +1,19 @@
+[package]
+name = "docmeleon-pfswrite"
+description = "Reads the documents of the PFS family for DOS: PFS:Write, IBM Writing Assistant, Professional Write and First Choice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-packing.workspace = true
+docmeleon-text.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true
