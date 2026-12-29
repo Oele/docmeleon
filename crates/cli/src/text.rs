@@ -1,6 +1,6 @@
 //! The text of a document, without any looks.
 
-use docmeleon::text::{Block, Break, Document, Inline, InlineKind};
+use docmeleon::text::{Block, Break, Document, Inline, InlineKind, Note};
 
 /// How many paragraphs it has, those in tables, headers and notes too.
 pub(crate) fn paragraphs(document: &Document) -> usize {
@@ -24,22 +24,37 @@ pub(crate) fn paragraphs(document: &Document) -> usize {
 /// stay out.
 pub(crate) fn of(document: &Document) -> String {
     let mut out = String::new();
+    let marks = marks(document);
     for section in &document.sections {
-        blocks(&section.blocks, &mut out);
+        blocks(&section.blocks, &marks, &mut out);
     }
-    for (i, note) in document.notes.iter().enumerate() {
-        out.push_str(&format!("[{}] ", i + 1));
-        blocks(&note.blocks, &mut out);
+    for (mark, note) in marks.iter().zip(&document.notes) {
+        out.push_str(mark);
+        out.push(' ');
+        blocks(&note.blocks, &marks, &mut out);
     }
     out
 }
 
-fn blocks(all: &[Block], out: &mut String) {
+/// What stands for each note: its own mark, or its number among those without one.
+fn marks(document: &Document) -> Vec<String> {
+    let mut count = 0;
+    let mark = |note: &Note| match &note.mark {
+        Some(mark) => format!("[{mark}]"),
+        None => {
+            count += 1;
+            format!("[{count}]")
+        }
+    };
+    document.notes.iter().map(mark).collect()
+}
+
+fn blocks(all: &[Block], marks: &[String], out: &mut String) {
     for block in all {
         match block {
             Block::Paragraph(p) => {
-                inlines(p.typed_label(), out);
-                inlines(&p.inlines, out);
+                inlines(p.typed_label(), marks, out);
+                inlines(&p.inlines, marks, out);
                 out.push('\n');
             }
             Block::Table(table) => {
@@ -49,7 +64,7 @@ fn blocks(all: &[Block], out: &mut String) {
                             out.push('\t');
                         }
                         let mut text = String::new();
-                        blocks(&cell.blocks, &mut text);
+                        blocks(&cell.blocks, marks, &mut text);
                         out.push_str(&text.trim_end_matches('\n').replace('\n', " "));
                     }
                     out.push('\n');
@@ -59,15 +74,15 @@ fn blocks(all: &[Block], out: &mut String) {
     }
 }
 
-fn inlines(all: &[Inline], out: &mut String) {
+fn inlines(all: &[Inline], marks: &[String], out: &mut String) {
     for inline in all {
         match &inline.kind {
             InlineKind::Text(text) => out.push_str(text),
             InlineKind::Tab => out.push('\t'),
             InlineKind::LineBreak => out.push('\n'),
             InlineKind::Break(Break::Page) => out.push('\u{c}'),
-            InlineKind::Note(id) => out.push_str(&format!("[{}]", id.0 + 1)),
-            InlineKind::Field(field) => inlines(&field.result, out),
+            InlineKind::Note(id) => out.push_str(marks.get(id.0 as usize).map_or("", String::as_str)),
+            InlineKind::Field(field) => inlines(&field.result, marks, out),
             _ => {}
         }
     }

@@ -15,6 +15,20 @@ fn folder(name: &str) -> PathBuf {
 }
 
 #[test]
+fn notes_with_a_mark_of_their_own() {
+    let folder = folder("notes");
+    let path = folder.join("a.rtf").to_str().unwrap().to_owned();
+    let counted = |text: &str| format!(r"{{\super\chftn}}{{\footnote\pard\plain {{\super\chftn}} {text}}}");
+    let marked = r"{\super *}{\footnote\pard\plain {\super *} own}";
+    std::fs::write(&path, format!(r"{{\rtf1 a{} b{marked} c{}\par}}", counted("one"), counted("two")))
+        .unwrap();
+    let text = String::from_utf8(run(&["--text", &path]).stdout).unwrap();
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    assert_eq!(lines[0], "a[1] b[*] c[2]");
+    assert_eq!(lines.iter().map(|line| &line[..3]).collect::<Vec<_>>()[1..], ["[1]", "[*]", "[2]"]);
+}
+
+#[test]
 fn converts_and_never_over_a_file() {
     let folder = folder("converts");
     let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
