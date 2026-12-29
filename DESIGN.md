@@ -21,7 +21,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 
 So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works (for the Macintosh, DOS and Windows), ClarisWorks, Ami Pro, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS with Word 1 for the Macintosh, the pictures, the front door, the program and the tests.
 
-As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 1.1 MB on 2026-12-29, and 1.2 MB with the conversion of pictures. One format alone is 129 KB (MacWrite II) to 348 KB (.doc with all its versions), of which about 120 KB is shared: 91 KB
+As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 1.2 MB on 2026-12-29, and 1.3 MB with the conversion of pictures. One format alone is 129 KB (MacWrite II) to 348 KB (.doc with all its versions), of which about 120 KB is shared: 91 KB
 of that are tables of character sets, mostly of Chinese, Japanese and Korean.
 
 A spreadsheet would get a model of its own beside `docmeleon-text`. It would share the core, the packing, the pictures and the front door. None is built now.
