@@ -48,6 +48,10 @@ pub fn count(
         (None, None) => of.level.start,
         (None, Some(n)) => n.saturating_add(1),
     };
+    // A level that has had no item yet has its first number now, as if it had one.
+    for (count, around) in so_far[..at].iter_mut().zip(levels) {
+        count.get_or_insert(around.map_or(1, |around| around.level.start));
+    }
     so_far[at] = Some(n);
     for k in (0..LEVELS).filter(|&k| restarts(k)) {
         so_far[k] = None;

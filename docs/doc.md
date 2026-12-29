@@ -82,6 +82,8 @@ Files differ from the description, or say more than one would think:
 - The settings have two bytes for how endnotes are counted, and older bits for the same thing which are to be left alone.
 - That a row stays on one page is said twice too. Later versions of Word write the old one for rows with joined cells, and do not look at it.
 - Styles for headings do name their level, though the description says that this is not looked at.
+- After "1.a" the next item of the first level is 2, also if no item was 1. By the way of counting that is described only items of its own level count, and it would be 1. Two files by Word have the numbers in their text too, one after
+  each label and one in its table of contents, and there it is so. LibreOffice does the same.
 - There are files with sections that have nothing in them.
 - A paragraph can be an item of list 0. That takes away the list that its style has.
 - Word 97 says in two places what is cut off from a picture. If it says it in the older one, the scale is of what is left; else it is of the whole picture.

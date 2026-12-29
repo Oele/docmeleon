@@ -168,8 +168,6 @@ fn lists_are_counted_as_word_does() {
     };
     let body =
         [item(7, 0), item(7, 1), item(7, 1), item(7, 0), item(7, 1), item(8, 0), "<w:p/>".into()].concat();
-    let (document, losses) = read(&body, &[("numbering", numbering)]);
-    assert!(losses.is_empty(), "{losses:?}");
     let label = |p: &&Paragraph| {
         let inlines = p.label.iter().flat_map(|label| &label.inlines);
         let one = |inline: &Inline| match &inline.kind {
@@ -178,8 +176,15 @@ fn lists_are_counted_as_word_does() {
         };
         inlines.map(one).collect::<String>()
     };
-    let labels: Vec<String> = paragraphs(&document).iter().map(label).collect();
-    assert_eq!(labels, ["1.\t", "1a) ", "1b) ", "2.\t", "2a) ", "5.\t", ""]);
+    let labels = |body: &str| -> Vec<String> {
+        let (document, losses) = read(body, &[("numbering", numbering)]);
+        assert!(losses.is_empty(), "{losses:?}");
+        paragraphs(&document).iter().map(label).collect()
+    };
+    assert_eq!(labels(&body), ["1.\t", "1a) ", "1b) ", "2.\t", "2a) ", "5.\t", ""]);
+    // A level without an item has its first number after one of a level in it.
+    let body = [item(7, 1), item(7, 1), item(7, 0), item(7, 1)].concat();
+    assert_eq!(labels(&body), ["1a) ", "1b) ", "2.\t", "2a) "]);
 }
 
 #[test]

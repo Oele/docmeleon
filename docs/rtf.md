@@ -56,7 +56,7 @@ An item names a use of a list by `\ls`, the use names the list by `\listid`, and
 programs that do not know lists. That is what the document gets as its label. If there is none, it gets what the list shows.
 
 The numbers are counted as Word does: per text (the main text, a header, a note) and per list, so that all uses of a list count together. After the items of a level
-those of deeper ones begin again. A use may give a level a number to begin with, but that holds only for the first item that names this use, and only for the level of that item. In the files by Word below this
+those of deeper ones begin again. A level that has had no item has its first number after an item of a deeper one, so that after `1.a` comes `2`. A use may give a level a number to begin with, but that holds only for the first item that names this use, and only for the level of that item. In the files by Word below this
 gives 11,236 of 11,376 labels. The other 140, in 12 files, are mostly numbers that Word had not renewed, dots of another font, and labels that show nothing. Those keep the label that the file has.
 
 The writer:
@@ -123,7 +123,7 @@ The writer does the reverse, and gives all text everything that it comes to.
   specification. LibreOffice reads and writes it so too. The document has one room for all cells of a row; if they differ, that is told. By the specification `\trleft` is the edge of the row all the same.
   LibreOffice moves such a row to the left by that room; ours stays where the file says.
 - **Labels of lists.** Word and LibreOffice show what the list says, and not `\listtext`. LibreOffice 26.2 shows nothing for the kinds of numbers 9 (`*`, `†`), 57 (`- 1 -`), and
-  255. After a list that begins with a deeper level (`1.a`), it gives the first item of the level above it the number 2, and we 1. No file by Word that we have shows which is right.
+  255.
 - **Two styles of one level.** If two styles name the same list and the same level by `\ilvl`, LibreOffice 26.2 shows no labels in the paragraphs of the second. So the writer leaves out
   `\ilvl0`, as Word mostly does, unless the style of the paragraph has a deeper level: LibreOffice takes that where the paragraph says none. For deeper levels there is no such way: 20 of 388 files with lists have two such styles, but in none that we could compare is a label missing for it.
 - **A sign with a number in it** (`\levelnfc23` with a level in its `\leveltext`) is made by some program that is not Word. LibreOffice shows `%`. Such a paragraph is not read as an item.

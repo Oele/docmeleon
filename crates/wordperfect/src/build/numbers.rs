@@ -235,6 +235,7 @@ impl Builder {
             };
             let next = counts[level].map_or(1, |n: u32| n.saturating_add(1));
             let number = numbers[level].unwrap_or(next);
+            counts[..level].iter_mut().for_each(|count| *count = count.or(Some(1)));
             counts[level] = Some(number);
             counts[level + 1..].fill(None);
             let Some(label) = &mut p.label else { return Ok(()) };

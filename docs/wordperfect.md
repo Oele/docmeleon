@@ -93,7 +93,7 @@ On 2026-12-27:
   at the end of a line, in how often a header is repeated, and in fonts. One with 767 ends of columns in its 66 pages has 79 there, and the original 773.
 - 146 documents, those 70 among them, for styles and lists on 2026-12-28. 8 have 67 styles, and 64 have 10,255 items of lists, of which 47 say their number. For every item the list shows the same label with the same look as the file. 32 numbers in
   three files stay text, and 24 styles that hold from one place on are only their look. Resolved, every paragraph and letter looks as it does without styles and lists.
-- The 70 of them with styles or lists, saved as .docx and OpenDocument and laid out by LibreOffice: the same words and labels as when they are saved without, but for one thing. A list that begins with an item of its third level goes on with 2 at the
-  first level there, and with 1 in the file.
+- The 70 of them with styles or lists, saved as .docx and OpenDocument and laid out by LibreOffice: the same words and labels as when they are saved without. A list that begins with an item of its third level goes on with 1 at
+  the first level in the file, where Word and LibreOffice count 2, so that item says its number.
 
 Not tested: any of it in WordPerfect itself.

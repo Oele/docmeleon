@@ -289,6 +289,9 @@ impl<'a> Reader<'a> {
             return None;
         }
         lists.last.insert(at.chain, number);
+        for (count, around) in counts[..at.level].iter_mut().zip(&list.levels) {
+            count.get_or_insert(around.start);
+        }
         counts[at.level] = Some(number);
         counts[at.level + 1..].fill(None);
         let is_next = lists.counter.next(list, id, at.level as u8) == number;

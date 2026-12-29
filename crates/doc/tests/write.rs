@@ -220,6 +220,34 @@ fn a_number_that_word_would_not_count_to() {
 }
 
 #[test]
+fn a_list_that_begins_with_a_deeper_level() {
+    let level = |label| Level { label, kind: NumberKind::Decimal, start: 1, ..Level::default() };
+    let (own, dot) = (LabelPart::Number, LabelPart::Text(".".into()));
+    let levels = vec![
+        level(vec![own(0), dot.clone()]),
+        level(vec![own(0), dot.clone(), own(1)]),
+        level(vec![own(0), dot.clone(), own(1), dot, own(2)]),
+    ];
+    let shown = [(1, "1.1"), (0, "2."), (2, "2.1.1"), (1, "2.2"), (0, "3.")];
+    let item = |(level, shows): (u8, &str)| {
+        let item = Item { list: ListId(0), level, start: None };
+        let label =
+            Label { item: Some(item), inlines: vec![Inline::text(shows), Inline::new(InlineKind::Tab)] };
+        Block::Paragraph(Paragraph { label: Some(label), ..Paragraph::default() })
+    };
+    let mut document = with(shown.map(item).into());
+    document.lists.push(List { levels, ..List::default() });
+    let losses = bytes(&document).1;
+    assert!(losses.is_empty(), "{losses:?}");
+    let now = again(&document);
+    for (p, (level, shows)) in paragraphs(&now).iter().zip(shown) {
+        let label = p.label.as_ref().unwrap();
+        assert_eq!(text(&label.inlines), format!("{shows}\t"));
+        assert_eq!(label.item.map(|item| (item.level, item.start)), Some((level, None)));
+    }
+}
+
+#[test]
 fn a_note_in_a_note_and_one_in_a_header() {
     let note = |n| Inline::new(InlineKind::Note(NoteId(n)));
     let mut document = with(vec![paragraph(vec![Inline::text("a"), note(0)])]);

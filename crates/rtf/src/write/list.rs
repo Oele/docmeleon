@@ -232,6 +232,9 @@ impl Writer<'_> {
                 Progress { copy, was: [None; MOST_LEVELS], now: [None; MOST_LEVELS] }
             }
         };
+        for (was, level) in progress.was[..at].iter_mut().zip(&list.levels) {
+            was.get_or_insert(level.start);
+        }
         progress.was[at] = Some(n);
         progress.was[at + 1..].fill(None);
         all.insert(id, progress);
@@ -268,6 +271,9 @@ impl Writer<'_> {
             starts[at] = n;
             let Some(copy) = lists.add(id, starts) else { return Ok(None) };
             (progress.copy, progress.now) = (copy, [None; MOST_LEVELS]);
+        }
+        for (now, start) in progress.now[..at].iter_mut().zip(lists.copies[progress.copy].starts) {
+            now.get_or_insert(start);
         }
         progress.now[at] = Some(n);
         progress.now[at + 1..].fill(None);

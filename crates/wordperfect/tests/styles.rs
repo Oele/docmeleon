@@ -160,6 +160,20 @@ fn numbers_as_the_file_defines_them() {
     let labels: Vec<_> = document.lists[0].levels.iter().map(|level| level.label.clone()).collect();
     let (text, own) = (|text: &str| LabelPart::Text(text.to_owned()), LabelPart::Number);
     assert_eq!(labels[..2], [vec![text("PART "), own(0)], vec![own(0), text("."), own(1)]]);
+    // The first number of the level around it can come after one of a level in it. The document would have 2 there.
+    let odd = text![
+        define(b" 1 .1  A. 1. a. 1) a) i.", 2),
+        line(0x81, [1, 0, 0, 0, 0, 0, 0, 0], "1.1", "one"),
+        line(0x80, [0; 8], "1", "two"),
+        line(0x80, [1, 0, 0, 0, 0, 0, 0, 0], "2", "three"),
+    ];
+    let expected = [
+        item("1.1^", 1, None, "one"),
+        item("1^", 0, Some(1), "two"),
+        item("2^", 0, None, "three"),
+        (String::new(), None, String::new()),
+    ];
+    assert_eq!(items(&read(Vec::new(), odd).0), expected);
     // A level without items has what the file says of it.
     assert_eq!((&labels[3], &labels[5]), (&vec![own(3), text(".")], &vec![own(5), text(")")]));
     assert_eq!(document.lists[0].levels[7].kind, NumberKind::LowerRoman);

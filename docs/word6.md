@@ -99,6 +99,8 @@ When a count goes on, and how that is known:
 - Headings, which are the styles for them and those made of these, are counted through the whole text: 53 references and a contents page
   with 36 lines that Word filled in itself have the same numbers as this library gives. A section can say that they start again; that is in the
   description, and no file at hand does it.
+- A level that has had no item has its first number after an item of a deeper one: after 1.1.1 comes 1.2. That is so in later versions of Word, and no
+  file of these at hand has it.
 - Other paragraphs with levels end at one without a number, as simple ones do. That is a guess from five lists in one file.
 - In a table numbers go down the columns, as the description of RTF says, and no file at hand has them there. With numbers in more than one
   column Word would go on from the one into the next; here each column starts at its own first number, and that is told.

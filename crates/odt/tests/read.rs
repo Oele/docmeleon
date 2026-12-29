@@ -365,6 +365,11 @@ fn lists() {
             list("", &a.replace("</text:p>", &format!("</text:p><text:list>{a}{b}</text:list>"))),
             "1.→·a¶1.a)→·a¶1.b)→·b¶",
         ),
+        // An item with only a list in it counts as well, though it shows no number.
+        (
+            list("", &format!("<text:list-item><text:list>{a}</text:list></text:list-item>{b}")),
+            "1.a)→·a¶2.→·b¶",
+        ),
     ] {
         assert_eq!(body(&read(&styles("", NUMBERS), &xml)), expected, "{xml}");
     }
@@ -697,6 +702,8 @@ fn headings_with_numbers() {
         .collect();
     assert_eq!(labels, [Some(0), Some(1), Some(1), Some(0), Some(1), None]);
     assert_eq!(body(&document), "1. ·a¶1.1. ·a¶1.2. ·a¶2. ·a¶2.1. ·a¶a¶");
+    let document = read(&styles(&common, ""), &[2, 1, 2].map(heading).concat());
+    assert_eq!(body(&document), "1.1. ·a¶2. ·a¶2.1. ·a¶");
 }
 
 #[test]

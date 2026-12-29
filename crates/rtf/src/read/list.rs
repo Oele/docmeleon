@@ -194,6 +194,10 @@ impl Lists {
         let counts = counts.entry(list).or_default();
         let next = counts[level].map_or(start, |n| n.saturating_add(1));
         let n = again.unwrap_or(next);
+        // A level that has had no item yet has its first number now, as if it had one.
+        for (count, around) in counts[..level].iter_mut().zip(&self.lists[list].levels) {
+            count.get_or_insert(around.level.start);
+        }
         counts[level] = Some(n);
         for (at, count) in counts.iter_mut().enumerate().skip(level + 1) {
             if !self.lists[list].levels.get(at).is_some_and(|level| level.goes_on) {

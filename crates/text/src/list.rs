@@ -13,9 +13,9 @@ pub struct ListId(pub u32);
 
 /// A list, with numbers or with signs: what its items have in common.
 ///
-/// An item of a level gets the next number of that level. Those of the levels in it begin again after it. The text of all sections
-/// is counted through; every header, footer and note is counted by itself. What a file counts otherwise its items say
-/// ([`Item::start`]).
+/// An item of a level gets the next number of that level. Those of the levels in it begin again after it. A level around it that has
+/// had no item has its first number from then on, as if it had one: after "1.a" comes "2". The text of all sections is counted
+/// through; every header, footer and note is counted by itself. What a file counts otherwise its items say ([`Item::start`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     /// Its levels, the outermost first; no more than [`List::MOST_LEVELS`].
@@ -321,6 +321,9 @@ impl Counter {
         }
         let n = item.start.unwrap_or_else(|| self.next(list, item.list, item.level));
         let counts = self.counts.entry(item.list).or_default();
+        for (count, around) in counts[..at].iter_mut().zip(&list.levels) {
+            count.get_or_insert(around.start);
+        }
         counts[at] = Some(n);
         counts[at + 1..].fill(None);
         Some(n)
@@ -436,7 +439,13 @@ mod tests {
                 counter.label(&list, id, level, None)
             })
             .collect();
-        assert_eq!(said, ["I.1", "I.", "II.", "II.1", "II.7", "275", "II.8", "III.", "III.1"]);
+        assert_eq!(said, ["I.1", "II.", "III.", "III.1", "III.7", "375", "III.8", "IV.", "IV.1"]);
+        // One in between that has no item has its first number as well.
+        let mut after = |level| {
+            counter.count(&list, Item { list: id, level, start: None }).unwrap();
+            counter.label(&list, id, level, None)
+        };
+        assert_eq!([0, 2, 1].map(&mut after), ["V.", "515", "V.2"]);
         assert_eq!(counter.count(&list, Item { list: id, level: 3, start: None }), None);
         assert_eq!(counter.label(&list, id, 200, None), "");
     }

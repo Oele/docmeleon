@@ -167,12 +167,12 @@ fn text_of_label(p: &Paragraph) -> String {
     text(p.typed_label())
 }
 
-/// The numbers around an item may be of a level that no item has had.
+/// The numbers around an item may be of a level that no item has had. That has its first number then.
 #[test]
 fn a_list_that_begins_with_a_deeper_level() {
     let text = r"\pard\plain\ls1\ilvl1 a\par\pard\plain\ls1 b\par\pard\plain\ls1\ilvl1 c\par";
     let (document, _) = again(&file(&list(7), &one_use(7, 1), text));
-    assert_eq!(items(&document), ["0.1 1.a)→|a", "0.0 1.→|b", "0.1 1.a)→|c"]);
+    assert_eq!(items(&document), ["0.1 1.a)→|a", "0.0 2.→|b", "0.1 2.a)→|c"]);
 }
 
 #[test]

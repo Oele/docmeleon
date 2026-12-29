@@ -226,7 +226,7 @@ fn headings_are_counted_through() {
     let own = |level: u8| ("a\r", 0, list.at(level));
     let paras =
         [of(1), of(3), of(0), of(2), own(1), own(2), of(4), of(3), of(5), of(0), own(2), own(1), of(2)];
-    let expected = ["1.", "1.1.1", "", "1.1", "1.", "1.1.", "", "1.1.1", "2.", "", "1.1.", "1.", "2.1"];
+    let expected = ["1.", "1.1.1", "", "1.2", "1.", "1.1.", "", "1.2.1", "2.", "", "1.1.", "2.", "2.1"];
     let (document, losses) = made(&paras, &styles, &[(0, vec![])]);
     assert_eq!(labels(&document), expected);
     assert!(losses.is_empty(), "{losses:?}");
@@ -243,7 +243,7 @@ fn headings_are_counted_through() {
         says[2 + at] = 1;
         says
     };
-    for (section, expected) in [(restarts(145), ["1.2", "2.", "2.1"]), (restarts(144), ["1.1", "1.", "1.1"])]
+    for (section, expected) in [(restarts(145), ["1.2", "2.", "2.1"]), (restarts(144), ["1.1", "2.", "2.1"])]
     {
         let (document, _) = made(&paras, &styles, &[(0, vec![]), (2, section)]);
         assert_eq!(labels(&document)[2..], expected);
