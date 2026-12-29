@@ -16,6 +16,7 @@ docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
 docmeleon-doc = { path = "crates/doc" }
 docmeleon-docx = { path = "crates/docx" }
+docmeleon-firstword = { path = "crates/firstword" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }

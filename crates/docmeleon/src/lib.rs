@@ -39,6 +39,8 @@ pub use docmeleon_doc as doc;
 pub use docmeleon_docx as docx;
 #[cfg(feature = "dosword")]
 pub use docmeleon_dosword as dosword;
+#[cfg(feature = "firstword")]
+pub use docmeleon_firstword as firstword;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "macwrite2")]
@@ -106,6 +108,9 @@ pub enum Format {
     /// MacWrite Pro 1.0 and 1.5, which can be read only.
     #[cfg(feature = "macwritepro")]
     MacWritePro,
+    /// 1st Word and 1st Word Plus, for the Atari ST and others; they are read only.
+    #[cfg(feature = "firstword")]
+    FirstWord,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
@@ -182,6 +187,8 @@ impl Format {
         Format::MacWrite2,
         #[cfg(feature = "macwritepro")]
         Format::MacWritePro,
+        #[cfg(feature = "firstword")]
+        Format::FirstWord,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
@@ -235,6 +242,8 @@ impl Format {
             Format::MacWrite2 => "MacWrite II",
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => "MacWrite Pro",
+            #[cfg(feature = "firstword")]
+            Format::FirstWord => "1st Word",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
@@ -283,6 +292,8 @@ impl Format {
             Format::MacWrite2 => "mw2",
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => "mwp",
+            #[cfg(feature = "firstword")]
+            Format::FirstWord => "doc",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
@@ -325,6 +336,8 @@ impl Format {
             Format::MacWritePro => false,
             #[cfg(feature = "amipro")]
             Format::AmiPro => false,
+            #[cfg(feature = "firstword")]
+            Format::FirstWord => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -405,6 +418,10 @@ impl Format {
             Format::MacWritePro if docmeleon_macwritepro::is_macwritepro(data) => Match::Sure,
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => Match::No,
+            #[cfg(feature = "firstword")]
+            Format::FirstWord if docmeleon_firstword::is_first_word(data) => Match::Sure,
+            #[cfg(feature = "firstword")]
+            Format::FirstWord => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -613,6 +630,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_macwritepro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "firstword")]
+        Format::FirstWord => {
+            let (document, losses) = docmeleon_firstword::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (document, losses) = docmeleon_odt::open(data, limits)?;
@@ -710,6 +732,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::MacWrite2 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "macwritepro")]
         Format::MacWritePro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "firstword")]
+        Format::FirstWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;

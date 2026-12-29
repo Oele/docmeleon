@@ -86,6 +86,6 @@ fn says_what_is_wrong() {
     assert_eq!(
         run(&["--formats"]).stdout,
         b"doc   Word 97 to 2003\ndoc   Word 6 and 95, to read only\ndoc   Word 1 and 2 for Windows, to read only\ndoc   Word 3 to 5 for the Macintosh, to read only\ndocx  Word 2007 and later\ncwk   ClarisWorks and AppleWorks, to read only\nsam   Ami Pro, to read only\nwd5   Word for DOS\ndoc   Word 1 for the Macintosh, to read only\n\
-          mw    MacWrite 1 to 5\nmw2   MacWrite II, to read only\nmwp   MacWrite Pro, to read only\nodt   OpenDocument text\nrtf   Rich Text Format\nwps   Works for the Macintosh, to read only\nwps   Works for DOS, and 2 to 4 for Windows, to read only\nwps   Works 5 and later for Windows, to read only\nwp4   WordPerfect 4, to read only\nwp5   WordPerfect 5.0 and 5.1\nwpd   WordPerfect 6 and later\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+          mw    MacWrite 1 to 5\nmw2   MacWrite II, to read only\nmwp   MacWrite Pro, to read only\ndoc   1st Word, to read only\nodt   OpenDocument text\nrtf   Rich Text Format\nwps   Works for the Macintosh, to read only\nwps   Works for DOS, and 2 to 4 for Windows, to read only\nwps   Works 5 and later for Windows, to read only\nwp4   WordPerfect 4, to read only\nwp5   WordPerfect 5.0 and 5.1\nwpd   WordPerfect 6 and later\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
     );
 }
