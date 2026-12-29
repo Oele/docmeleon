@@ -223,7 +223,7 @@ impl<'a> Reader<'a> {
             }
             (Of::Text, "numbered-paragraph") => {
                 let around = flow.at.take();
-                let mut at = flow.lists.start(element, None);
+                let mut at = flow.lists.lone(element);
                 let level = element.get("level").and_then(units::whole).unwrap_or(1);
                 at.set_level(level);
                 (flow.at, flow.fresh) = (Some(at), Some(Fresh::start(element)));

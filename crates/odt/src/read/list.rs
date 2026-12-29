@@ -79,6 +79,21 @@ impl Lists {
         At { style, chain, level: around.map_or(0, |around| around.level + 1) }
     }
 
+    /// A paragraph that is an item without a list around it. It says which list it is of, and all that say the same are counted together.
+    pub(super) fn lone(&mut self, item: &Element<Of>) -> At {
+        let list = item.get("list-id").filter(|id| !id.is_empty());
+        let Some(chain) = list.and_then(|id| self.by_id.get(id)).copied() else {
+            let at = self.start(item, None);
+            if let Some(id) = list {
+                self.by_id.insert(id.to_owned(), at.chain);
+            }
+            return at;
+        };
+        let style: Rc<str> = item.get("style-name").unwrap_or_default().into();
+        self.by_style.insert(style.to_string(), chain);
+        At { style, chain, level: 0 }
+    }
+
     /// The place of a heading in the list of all headings.
     fn heading(&mut self, level: usize) -> At {
         let chain = *self.headings.get_or_insert_with(|| {

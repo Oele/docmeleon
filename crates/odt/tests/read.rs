@@ -373,6 +373,20 @@ fn lists() {
     ] {
         assert_eq!(body(&read(&styles("", NUMBERS), &xml)), expected, "{xml}");
     }
+    // Paragraphs that are items by themselves are counted with those that name the same list.
+    let lone = |list: &str, level: u8, text: &str| {
+        format!(
+            "<text:numbered-paragraph text:list-id=\"{list}\" text:level=\"{level}\" text:style-name=\"L\"><text:p>{text}</text:p></text:numbered-paragraph>"
+        )
+    };
+    let xml = [
+        lone("x", 1, "a"),
+        lone("x", 2, "b"),
+        lone("y", 1, "c"),
+        "<text:p>d</text:p>".into(),
+        lone("x", 1, "e"),
+    ];
+    assert_eq!(body(&read(&styles("", NUMBERS), &xml.concat())), "1.→·a¶1.a)→·b¶1.→·c¶d¶2.→·e¶");
     // LibreOffice does not show what else is said of a sign.
     let affix = NUMBERS.replace("text:bullet-char", "style:num-suffix=\".\" text:bullet-char");
     let deep = list(
