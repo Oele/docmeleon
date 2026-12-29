@@ -3,7 +3,7 @@
 use docmeleon_text::{FieldKind, NumberKind};
 
 /// OpenDocument's fields that show something of the document, and Word's names for them.
-const SIMPLE: [(&str, &str); 14] = [
+const SIMPLE: [(&str, &str); 13] = [
     ("text:title", "TITLE"),
     ("text:subject", "SUBJECT"),
     ("text:keywords", "KEYWORDS"),
@@ -12,7 +12,6 @@ const SIMPLE: [(&str, &str); 14] = [
     ("text:creator", "LASTSAVEDBY"),
     ("text:author-name", "USERNAME"),
     ("text:author-initials", "USERINITIALS"),
-    ("text:file-name", "FILENAME"),
     ("text:template-name", "TEMPLATE"),
     ("text:word-count", "NUMWORDS"),
     ("text:character-count", "NUMCHARS"),
@@ -34,6 +33,8 @@ const PAGES: [(NumberKind, &str); 5] = [
 pub(crate) enum Known<'a> {
     /// An element of this name, with its prefix, that says nothing more.
     Simple(&'static str),
+    /// The name of the file, with its folder or without.
+    File { is_whole: bool },
     /// The number of the page, of this kind.
     Page(NumberKind),
     /// What there is at a place with this name: the number of its page, or its text.
@@ -53,6 +54,10 @@ pub(crate) fn page_number(kind: NumberKind) -> FieldKind {
 pub(crate) fn word<'e>(element: &str, get: impl Fn(&str) -> Option<&'e str>) -> Option<String> {
     if let Some((_, word)) = SIMPLE.iter().find(|(name, _)| name.strip_prefix("text:") == Some(element)) {
         return Some((*word).to_owned());
+    }
+    if element == "file-name" {
+        let is_whole = get("display").is_none_or(|display| display == "full");
+        return Some(if is_whole { "FILENAME \\p" } else { "FILENAME" }.to_owned());
     }
     // A name with a space in it cannot be said without marks, and one with a mark not at all.
     let name = get("ref-name").filter(|name| !name.is_empty() && !name.contains(['"', '\\']))?;
@@ -75,6 +80,7 @@ pub(crate) fn known(instruction: &str) -> Option<Known<'_>> {
         return Some(Known::Simple(name));
     }
     match &word[..] {
+        "FILENAME" if is_plain || rest == "\\p" => Some(Known::File { is_whole: !is_plain }),
         "PAGE" => {
             let kind = rest.strip_prefix("\\*")?.trim().trim_end_matches("\\* MERGEFORMAT").trim();
             // Only the first letter says something, by its size, where numbers can be of two sizes.
@@ -107,6 +113,10 @@ mod tests {
         };
         assert_eq!(word("title", |_| None).as_deref(), Some("TITLE"));
         assert_eq!(known("title \\* MERGEFORMAT"), Some(Known::Simple("text:title")));
+        for (display, instruction) in [(None, "FILENAME \\p"), (Some("name-and-extension"), "FILENAME")] {
+            assert_eq!(word("file-name", |_| display).as_deref(), Some(instruction));
+            assert_eq!(known(instruction), Some(Known::File { is_whole: display.is_none() }));
+        }
         assert_eq!(word("bookmark-ref", of("page", "a b")).as_deref(), Some("PAGEREF \"a b\" \\h"));
         assert_eq!(known("PAGEREF \"a b\" \\h"), Some(Known::Reference { name: "a b", is_page: true }));
         assert_eq!(known("REF x"), Some(Known::Reference { name: "x", is_page: false }));

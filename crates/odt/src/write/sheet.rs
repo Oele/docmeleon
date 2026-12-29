@@ -86,11 +86,7 @@ impl Writer<'_> {
             }
             used.insert((style.kind, name.clone()));
             if style.kind == StyleKind::Paragraph {
-                self.has_usual[0] |= name == USUAL && !(style.chars.is_empty() && style.paras.is_empty());
-                let level = style.paras.outline_level.map_or(0, usize::from);
-                if level > 0 && level < self.has_usual.len() {
-                    self.has_usual[level] = true;
-                }
+                self.has_usual |= name == USUAL && !(style.chars.is_empty() && style.paras.is_empty());
             }
             self.names.push(name);
         }

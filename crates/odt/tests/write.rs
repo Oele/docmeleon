@@ -658,3 +658,11 @@ fn text_beside_the_main_one_names_the_usual_style() {
     document.styles.push(style);
     assert_eq!(written(&document).styles.matches("style:name=\"Standard\" style:family").count(), 1);
 }
+
+#[test]
+fn a_heading_without_a_style_says_that_it_has_none_of_a_program() {
+    let heading = ParaProps { outline_level: Some(2), ..ParaProps::default() };
+    let written = written(&document(vec![paragraph(heading, vec![Inline::text("a")])]));
+    assert_eq!(written.text, "<text:h text:style-name=\"P1\" text:outline-level=\"2\">a</text:h>");
+    assert!(written.looks.contains("<style:style style:name=\"P1\" style:family=\"paragraph\"/>"));
+}

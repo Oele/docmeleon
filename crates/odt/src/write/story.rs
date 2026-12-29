@@ -108,7 +108,7 @@ impl Writer<'_> {
         if style != p.style {
             self.lose(What::Style, How::Dropped);
         }
-        if style.is_none() && self.has_usual[0] {
+        if style.is_none() && self.has_usual {
             // Programs give it that one, whatever the file says.
             self.lose(What::Style, How::Approximated);
         }
@@ -229,8 +229,8 @@ impl Writer<'_> {
         self.tell_fonts(&look);
         chars(&mut own, &look, around.raise, props.hyphenation);
         let level = at.outline_level.unwrap_or(0).min(10);
-        // A heading without a style would get that of its level.
-        let is_bare = name.is_none() && level > 0 && self.has_usual[usize::from(level)];
+        // A heading without a style would get that of its level: one of the document, or one that the program has by itself.
+        let is_bare = name.is_none() && level > 0;
         let own = if own.len() > empty || is_bare {
             if let Some(name) = &name {
                 own.say_first("style:parent-style-name", name);
@@ -626,6 +626,10 @@ impl Writer<'_> {
                 if is_letter(name) {
                     out.say("style:num-letter-sync", "true");
                 }
+            }
+            (_, Some(Known::File { is_whole })) => {
+                let display = if is_whole { "full" } else { "name-and-extension" };
+                out.start("text:file-name").say("text:display", display);
             }
             (_, Some(Known::Simple(name))) => {
                 out.start(name);
