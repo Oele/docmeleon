@@ -137,6 +137,9 @@ fn wide_text_has_a_wide_page() {
     assert_eq!(page.width - page.margins.left - page.margins.right, Length::points(288));
     assert_eq!(document.default_paras.right, letters(20));
     assert_eq!(page.margins.left, Length::points(234));
+    let (document, _) = read(&[&long, "Text"]);
+    let right: Vec<_> = paragraphs(&document.sections[0].blocks).iter().map(|p| p.props.right).collect();
+    assert_eq!(right, [Some(Length::ZERO), None]);
 }
 
 #[test]

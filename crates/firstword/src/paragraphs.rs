@@ -97,7 +97,7 @@ impl Maker {
             CharProps { font: Some(maker.font.clone()), size: Some(size), spacing, ..CharProps::default() };
         maker.paras = ParaProps {
             alignment: is_justified.then_some(Alignment::Justify),
-            right: Some(maker.right(main)).filter(|&right| right != Length::ZERO),
+            right: Some(maker.right(main, main.width)).filter(|&right| right != Length::ZERO),
             line_spacing: Some(LineSpacing::Exactly(Length::points(LINE))),
             tabs: Some(stops(main, main.tabs.iter().copied())),
             ..ParaProps::default()
@@ -105,8 +105,9 @@ impl Maker {
         maker
     }
 
-    fn right(&self, ruler: &Ruler) -> Length {
-        (self.width - ruler.pitch.letters(ruler.width)).max(Length::ZERO)
+    /// The right indent of lines of so many letters.
+    fn right(&self, ruler: &Ruler, count: u32) -> Length {
+        (self.width - ruler.pitch.letters(count)).max(Length::ZERO)
     }
 
     /// What a look comes to beyond what holds for most.
@@ -236,7 +237,8 @@ impl Maker {
         let all = ParaProps {
             alignment: place.alignment.or(self.paras.alignment),
             left: Some(letters(place.left)),
-            right: Some(self.right(ruler)),
+            // A line that is longer than its ruler says is so on paper as well.
+            right: Some(self.right(ruler, lines.iter().map(TextLine::end).fold(ruler.width, u32::max))),
             first_line: Some(letters(place.start) - letters(place.left)),
             line_spacing: Some(spacing),
             tabs: Some(tabs(ruler, place.left, &went)),

@@ -58,7 +58,7 @@ Nothing else marks a paragraph: it ends where a line ends without a space `1e`. 
 | Footnotes | Footnotes, with numbers from 1 |
 
 The font is Courier, of 12, 10 and 7 points for 10, 12 and 17 letters to an inch, and of 12 points with room between the letters for 5. All lines are 12 points high, as in the program. A file does not say how wide its paper is: it is 8.5 inches, that of A4 if it is 70 lines high, and wider
-if a ruler needs it. The text is in the middle of it, since the left margin was chosen when printing.
+if a ruler needs it. The text is in the middle of it, since the left margin was chosen when printing. Lines that are longer than their ruler says keep their length, as far as the page goes.
 
 **Where a paragraph ends.** A line that ends with a space goes on in the next one if the first word of that had no room on it, give or take three letters, or if the lines were filled. Otherwise somebody typed a space at the end of a line. A line that ends with a hyphen goes on as well, unless there
 are long lines around it that do not. The hyphen stays: nobody can tell one that belongs to the word from one that somebody typed to part it.
