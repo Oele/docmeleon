@@ -19,6 +19,8 @@
 //!
 //! Each format is a feature of this package, and all are on unless that is changed.
 
+#[cfg(feature = "clarisworks")]
+pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
 pub use docmeleon_core::{Error, Limits, Losses};
 #[cfg(feature = "doc")]
@@ -64,6 +66,9 @@ pub enum Format {
     /// Word's .docx, which Word 2007 and later have. What is saved is as Word 2013 and later have it.
     #[cfg(feature = "docx")]
     Docx,
+    /// ClarisWorks, and AppleWorks 5 and 6, whose documents with text can be read only.
+    #[cfg(feature = "clarisworks")]
+    ClarisWorks,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -127,6 +132,8 @@ impl Format {
         Format::MacWord,
         #[cfg(feature = "docx")]
         Format::Docx,
+        #[cfg(feature = "clarisworks")]
+        Format::ClarisWorks,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "macwrite")]
@@ -166,6 +173,8 @@ impl Format {
             Format::MacWord => "Word 3 to 5 for the Macintosh",
             #[cfg(feature = "docx")]
             Format::Docx => "Word 2007 and later",
+            #[cfg(feature = "clarisworks")]
+            Format::ClarisWorks => "ClarisWorks and AppleWorks",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "macwrite")]
@@ -202,6 +211,8 @@ impl Format {
             Format::Doc | Format::Word6 | Format::MacWord => "doc",
             #[cfg(feature = "docx")]
             Format::Docx => "docx",
+            #[cfg(feature = "clarisworks")]
+            Format::ClarisWorks => "cwk",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "macwrite")]
@@ -242,6 +253,8 @@ impl Format {
             Format::MacWrite2 => false,
             #[cfg(feature = "works")]
             Format::Works => false,
+            #[cfg(feature = "clarisworks")]
+            Format::ClarisWorks => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -264,6 +277,10 @@ impl Format {
             Format::Docx if docmeleon_docx::is_docx(data) => Match::Sure,
             #[cfg(feature = "docx")]
             Format::Docx => Match::No,
+            #[cfg(feature = "clarisworks")]
+            Format::ClarisWorks if docmeleon_clarisworks::is_clarisworks(data) => Match::Sure,
+            #[cfg(feature = "clarisworks")]
+            Format::ClarisWorks => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -384,6 +401,11 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
             let (document, losses) = docmeleon_docx::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "clarisworks")]
+        Format::ClarisWorks => {
+            let (document, losses) = docmeleon_clarisworks::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (document, losses) = docmeleon_dosword::open(data, limits)?;
@@ -466,6 +488,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_docx::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "clarisworks")]
+        Format::ClarisWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

@@ -7,11 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["doc", "docx", "dosword", "macwrite", "macwrite2", "odt", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
+default = ["clarisworks", "doc", "docx", "dosword", "macwrite", "macwrite2", "odt", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
 # Word's .doc, of 97 to 2003, and to read only that of Word 6 and 95.
 doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
 docx = ["dep:docmeleon-docx"]
+# ClarisWorks 1 to 5 and AppleWorks 5 and 6, to read only.
+clarisworks = ["dep:docmeleon-clarisworks"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -34,6 +36,7 @@ write = ["dep:docmeleon-write"]
 writenow = ["dep:docmeleon-writenow"]
 
 [dependencies]
+docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }

@@ -19,7 +19,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, Works for the Macintosh, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, Works for the Macintosh, ClarisWorks, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS, the front door, the program and the tests.
 
 As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 986 KB on 2026-12-28. One format alone is 158 KB (MacWrite) to 315 KB (.doc), of which about 150 KB is shared: 91 KB
 of that are tables of character sets, mostly of Chinese, Japanese and Korean.
