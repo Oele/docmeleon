@@ -1,6 +1,6 @@
 # MacWrite 1 to 5
 
-What this library makes of the documents of MacWrite, Apple's word processor of 1984 to 1989, and where it had to choose. MacWrite II and Pro have formats of
+What this library makes of the documents of MacWrite, Apple's word processor of 1984 to 1989, and where it had to choose. [MacWrite II](macwrite2.md) and Pro have formats of
 their own. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 
 ## The file
