@@ -1,6 +1,11 @@
 //! Files made by hand, byte by byte, after what is known of the format.
 #![allow(dead_code, reason = "each test uses what it needs")]
 
+pub(crate) mod later;
+pub(crate) mod little;
+pub(crate) mod pc;
+pub(crate) mod storage;
+
 use docmeleon_packing::ole::Writer;
 
 pub(crate) fn words(words: &[i32]) -> Vec<u8> {

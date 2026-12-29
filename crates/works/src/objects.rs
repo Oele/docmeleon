@@ -23,6 +23,8 @@ pub(crate) struct Image {
     pub data: Arc<[u8]>,
     /// How wide and how high it is, if that is said.
     pub size: [Option<Length>; 2],
+    /// It is what another program shows of its own document, and no picture by itself.
+    pub is_shown: bool,
 }
 
 fn image(
@@ -33,7 +35,7 @@ fn image(
 ) -> Result<Option<Image>, Error> {
     budget.memory(data.len())?;
     budget.work(data.len() / 16)?;
-    Ok(Some(Image { kind, data: data.into(), size }))
+    Ok(Some(Image { kind, data: data.into(), size, is_shown: false }))
 }
 
 fn sides(size: [i64; 2]) -> [Option<Length>; 2] {
@@ -44,9 +46,18 @@ fn sides(size: [i64; 2]) -> [Option<Length>; 2] {
 pub(crate) fn metafile(data: &[u8], budget: &mut Budget) -> Result<Option<Image>, Error> {
     let side = |at: usize| word(data, at).map_or(0, |n| i64::from(n as i16));
     // The kinds 7 and 8 say how large it is; the first of the metafile says that it is one.
-    match data.get(8..).filter(|data| word(data, 0) == Some(1) && word(data, 2) == Some(9)) {
-        Some(data) => image(PictureKind::Wmf, data, sides([side(2), side(4)]), budget),
-        None => Ok(None),
+    plain_metafile(data.get(8..).unwrap_or_default(), sides([side(2), side(4)]), budget)
+}
+
+/// A metafile without anything before it, or none if it is not one.
+pub(crate) fn plain_metafile(
+    data: &[u8],
+    size: [Option<Length>; 2],
+    budget: &mut Budget,
+) -> Result<Option<Image>, Error> {
+    match word(data, 0) == Some(1) && word(data, 2) == Some(9) {
+        true => image(PictureKind::Wmf, data, size, budget),
+        false => Ok(None),
     }
 }
 
@@ -92,6 +103,8 @@ fn own(data: &[u8], budget: &mut Budget) -> Result<Option<Image>, Error> {
 
 /// What an object in the storage with this name shows.
 pub(crate) fn object(ole: &Ole<'_>, storage: &str, budget: &mut Budget) -> Result<Option<Image>, Error> {
+    // To look for a stream by its name takes longer the more there are.
+    budget.work(100 * ole.names().count())?;
     let mut best: Option<Image> = None;
     for number in 0..MOST_SHOWN {
         let Some(stream) = ole.stream(&format!("{storage}/\u{2}OlePres{number:03}"), budget)? else { break };
@@ -99,15 +112,37 @@ pub(crate) fn object(ole: &Ole<'_>, storage: &str, budget: &mut Budget) -> Resul
         if let Some(image) = presentation(&stream.data, budget)?
             && best.as_ref().is_none_or(|best| best.data.len() < image.data.len())
         {
-            best = Some(image);
+            best = Some(Image { is_shown: true, ..image });
         }
     }
     if best.is_none()
         && let Some(stream) = ole.stream(&format!("{storage}/\u{1}Ole10Native"), budget)?
     {
-        return own(stream.data.get(4..).unwrap_or_default(), budget);
+        best = own(stream.data.get(4..).unwrap_or_default(), budget)?;
+    }
+    if best.is_none()
+        && let Some(stream) = ole.stream(&format!("{storage}/CONTENTS"), budget)?
+    {
+        best = contents(&stream.data, budget)?;
     }
     Ok(best)
+}
+
+/// The picture that an object is, in Works 5 and later: a metafile with the 22 bytes before it that programs exchange them with,
+/// or a JPEG or a newer metafile with 36 bytes before it. Both say a size, but the one of metafiles is not to be trusted.
+fn contents(data: &[u8], budget: &mut Budget) -> Result<Option<Image>, Error> {
+    if data.starts_with(&[0xd7, 0xcd, 0xc6, 0x9a]) {
+        return plain_metafile(data.get(22..).unwrap_or_default(), [None; 2], budget);
+    }
+    match data.get(36..) {
+        Some(data) if data.starts_with(&[0xff, 0xd8, 0xff]) => {
+            image(PictureKind::Jpeg, data, [None; 2], budget)
+        }
+        Some(data) if long(data, 0) == Some(1) && data.get(40..44) == Some(b" EMF") => {
+            image(PictureKind::Emf, data, [None; 2], budget)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The picture in a stream that says what an object looks like.

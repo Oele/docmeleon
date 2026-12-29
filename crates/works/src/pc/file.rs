@@ -146,7 +146,8 @@ pub fn kind(data: &[u8]) -> Option<(Version, Kind)> {
         let main = ole.has(MAIN).then(|| ole.stream(MAIN, &mut budget).ok().flatten()).flatten()?;
         return kind_of(&main.data);
     }
-    kind_of(data).filter(|(version, _)| *version < Version::Windows3)
+    // Texts of later versions are always in such a file, but sheets are not.
+    kind_of(data).filter(|(version, kind)| *kind != Kind::Text || *version < Version::Windows3)
 }
 
 fn kind_of(main: &[u8]) -> Option<(Version, Kind)> {

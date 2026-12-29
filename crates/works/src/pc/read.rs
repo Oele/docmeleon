@@ -116,12 +116,16 @@ impl Reader {
         self.document.default_tab = Some(parts.default_tab).filter(|&tab| tab > Length::ZERO);
 
         self.objects = parts.objects.into_iter().map(Some).collect();
-        for note in parts.notes {
+        self.budget.memory(parts.notes.len() * size_of::<Note>())?;
+        // All of them first: the mark of one can stand in another.
+        let none = || Note { kind: NoteKind::Footnote, mark: None, blocks: Vec::new() };
+        self.document.notes.extend(parts.notes.iter().map(|_| none()));
+        for (number, note) in parts.notes.iter().enumerate() {
             let mut blocks = Vec::new();
-            for paragraph in &note {
+            for paragraph in note {
                 self.push(paragraph, &mut blocks)?;
             }
-            self.document.notes.push(Note { kind: NoteKind::Footnote, mark: None, blocks });
+            self.document.notes[number].blocks = blocks;
         }
         self.paragraph = 0;
         let mut section = Section { page: self.page, ..Section::default() };
@@ -226,7 +230,9 @@ impl Reader {
                 Content::Text(text) => {
                     // Before anything else it is the paragraph that starts on a new page.
                     let rest = text.strip_prefix(b"\x0c").filter(|_| number == 0);
-                    paragraph.props.page_break_before = rest.map(|_| true);
+                    if rest.is_some() {
+                        paragraph.props.page_break_before = Some(true);
+                    }
                     self.text(rest.unwrap_or(text), &mut paragraph)?;
                 }
                 Content::Note(note, mark) => {
