@@ -63,6 +63,6 @@ On 2026-12-29:
 
 - 214 documents of others, 123 of the Macintosh and 91 of the Atari, are read; 165 of them without any loss. In the others it is mostly a font whose number says nothing (30), or damage (15): somebody changed the ends of lines, so that all pages moved. Their text is read.
 - LibreOffice 26.2 opens 203 of them. Of 134 it has the same words. In the others it shows a picture as text, or takes the letters of the Atari for those of the Macintosh.
-- Saved in the other formats they keep their words.
+- Saved in twelve other formats they keep their words; Word for DOS and WordStar have "TM" for the sign of a trade mark. 12,840 damaged copies did no harm.
 
 Not tested: the two programs themselves.
