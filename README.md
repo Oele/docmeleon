@@ -19,6 +19,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
 | Word 1 and 2 for Windows (.doc) | yes | no | [about it](docs/winword.md) |
+| Word 1 for the Macintosh, Write for the Atari ST | yes | no | [about it](docs/macword1.md) |
 | Word 3 to 5 for the Macintosh | yes | no | [about it](docs/macword.md) |
 | Word 6 and 95 (.doc) | yes | no | [about it](docs/word6.md) |
 | Word 97 to 2003 (.doc) | yes | yes | [about it](docs/doc.md) |

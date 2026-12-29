@@ -12,7 +12,7 @@ No OLE file: the head, the text, the pages with looks, the pictures and the tabl
 
 | At in Word 4 and 5 | At in Word 3 | What |
 |---|---|---|
-| 0x00 | 0x00 | `FE 37`; in Word 3 `FE 34`. `FE 32` is Word 1, which is not read |
+| 0x00 | 0x00 | `FE 37`; in Word 3 `FE 34`. `FE 32` is [Word 1](macword1.md), which has another format |
 | 0x02 | | The version: 0x1C for Word 4, 0x23 for Word 5 |
 | 0x0A | | Flags: 0x2000 saved fast |
 | 0x14, 0x18 | 0x78, 0x0E | Where the text starts and ends: it starts at 0x100 |

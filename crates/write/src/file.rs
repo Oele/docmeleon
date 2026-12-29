@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Error, Limits, What};
-use docmeleon_packing::said_pages::{self as pages, PAGE, fill, lengthen, long, shorten, word};
+use docmeleon_packing::said_pages::{self as pages, Order, PAGE, fill, lengthen, long, shorten, word};
 
 /// How a file starts: without objects of other programs, and with them.
 const PLAIN: u16 = 0xbe31;
@@ -229,7 +229,8 @@ impl<'a> File<'a> {
         let end = long(data, 14).unwrap_or(0).max(PAGE);
         let mut damaged = u32::from(end > data.len());
         let text = &data[PAGE..end.min(data.len())];
-        let mut pages = |from: usize, to: usize| pages::read(data, from..to, &mut damaged, &mut budget);
+        let mut pages =
+            |from: usize, to: usize| pages::read(data, from..to, Order::Lowest, &mut damaged, &mut budget);
         let looks = pages(end.div_ceil(PAGE), rulers)?.into_iter();
         let looks = looks.map(|(end, said)| (end, Look::of(said))).collect();
         let rulers = pages(rulers, notes)?.into_iter();

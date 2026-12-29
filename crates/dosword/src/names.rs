@@ -1,7 +1,10 @@
 //! What the numbers in a file stand for: styles, fonts, colours and signs.
 
 use docmeleon_core::Rgb;
+use docmeleon_packing::mac_font;
 use docmeleon_text::{CharProps, ParaProps, Position};
+
+use crate::file::System;
 
 /// The style of characters and of paragraphs that is no style.
 pub(crate) const PLAIN_CHARS: u8 = 0;
@@ -74,7 +77,7 @@ pub(crate) fn looks(number: u8) -> (CharProps, ParaProps) {
 }
 
 /// The font whose letters are signs.
-pub(crate) const SYMBOL: &str = "Symbol";
+const SYMBOL: &str = "Symbol";
 
 /// The fonts that stand for others, by the first of the numbers that they stand for.
 const FONTS: [(u8, &str); 7] = [
@@ -87,19 +90,45 @@ const FONTS: [(u8, &str); 7] = [
     (56, SYMBOL),
 ];
 
+/// The font with a number, and whether that is known.
+pub(crate) fn font(system: System, number: u16) -> (&'static str, bool) {
+    match system {
+        System::Dos => dos_font(number as u8),
+        System::Macintosh => mac_font::name(number).map_or(("New York", false), |name| (name, true)),
+        // Atari's own were called Swiss, Dutch and Typewriter, which no computer has today. They are drawn after these. The first number is
+        // that of the letters of the screen, which are all as wide.
+        System::AtariSt => match number {
+            1 => ("Courier", false),
+            2 => ("Helvetica", true),
+            14 => ("Times", true),
+            15 => ("Courier", true),
+            _ => ("Helvetica", false),
+        },
+    }
+}
+
+/// Whether the letters of a font are signs.
+pub(crate) fn has_signs(system: System, number: u16) -> bool {
+    match system {
+        System::Dos => dos_font(number as u8).0 == SYMBOL,
+        System::Macintosh => mac_font::has_signs(number),
+        System::AtariSt => false,
+    }
+}
+
 /// A font of the kind that a number says, and whether it is the first number with that font. Which font it was, only the printer driver of
 /// Word knows, but drivers agree that the first eight are as wide as those of a typewriter, those after it have no serifs, and those
 /// after that have.
-pub(crate) fn font(number: u8) -> (&'static str, bool) {
+fn dos_font(number: u8) -> (&'static str, bool) {
     let (_, name) = FONTS.iter().rev().find(|font| font.0 <= number).unwrap_or(&FONTS[0]);
     (name, FONTS.contains(&(number, name)) && !matches!(number, 40 | 48))
 }
 
-/// The number for a font with this name, and whether it is the one that [`font`] gives for it.
-pub(crate) fn font_number(name: &str) -> (u8, bool) {
+/// The number for a font with this name, and whether it is the one that [`dos_font`] gives for it.
+pub(crate) fn font_number(name: &str) -> (u16, bool) {
     let known = FONTS.iter().find(|font| font.1.eq_ignore_ascii_case(name));
     if let Some((number, _)) = known {
-        return (*number, true);
+        return ((*number).into(), true);
     }
     let name = name.to_ascii_lowercase();
     let has = |parts: &[&str]| parts.iter().any(|part| name.contains(part));
@@ -186,8 +215,8 @@ mod tests {
         assert_eq!([style(18), style(86), style(90)], ["Character 17", "Paragraph 55", "Heading Level 3"]);
         assert_eq!(["Paragraph 56", "Heading Level 8", "Paragraph 0", "Body"].map(style_number), [None; 4]);
         for number in 0..64 {
-            let (name, is_first) = font(number);
-            assert_eq!(font_number(name), (FONTS.iter().find(|font| font.1 == name).unwrap().0, true));
+            let (name, is_first) = dos_font(number);
+            assert_eq!(font_number(name), (FONTS.iter().find(|font| font.1 == name).unwrap().0.into(), true));
             assert_eq!(is_first, [0, 8, 16, 32, 56].contains(&number), "{number}");
         }
         assert_eq!([font_number("Helvetica"), font_number("Garamond")], [(8, false), (16, false)]);

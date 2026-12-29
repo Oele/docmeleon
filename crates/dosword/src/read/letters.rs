@@ -14,12 +14,16 @@ use crate::file;
 pub(super) struct Letters([Option<char>; 256]);
 
 impl Letters {
-    pub(super) fn new(code_page: u16) -> Letters {
+    pub(super) fn new(system: System, code_page: u16) -> Letters {
         let mut all = [None; 256];
         for (byte, letter) in (0..=255u8).zip(&mut all) {
-            *letter = match byte {
-                0..=0x1f | 0x7f => names::sign(byte),
-                _ => charset::decode(code_page, &[byte]).chars().next(),
+            *letter = match (system, byte) {
+                (System::Dos, 0..=0x1f | 0x7f) => names::sign(byte),
+                (System::Dos, _) => charset::decode(code_page, &[byte]).chars().next(),
+                (System::Macintosh, _) => Some(charset::old_mac_roman(byte)),
+                // The line above a letter is the last one, and Write has it for a space where no line ends.
+                (System::AtariSt, 0xff) => Some('\u{a0}'),
+                (System::AtariSt, _) => Some(charset::atari_st(byte)),
             };
             *letter = letter.filter(|&c| c != charset::UNKNOWN && !c.is_control());
         }
@@ -71,7 +75,7 @@ impl<'a> Reader<'a> {
         while looks.get(self.look).is_some_and(|look| look.0 <= at) {
             self.look += 1;
         }
-        looks.get(self.look).map_or((Look::default(), usize::MAX), |&(end, look)| (look, end))
+        looks.get(self.look).map_or((self.parts.system.look(), usize::MAX), |&(end, look)| (look, end))
     }
 
     pub(super) fn chars_at(&mut self, at: usize) -> (CharProps, Option<StyleId>) {
@@ -91,14 +95,14 @@ impl<'a> Reader<'a> {
             style = (look.style != names::PLAIN_CHARS && look.style < names::PLAIN_PARAS)
                 .then(|| self.style(look.style));
         } else {
-            let usual = Look::default();
-            let (font, is_known) = names::font(look.font);
-            if !is_known && self.fonts_told >> look.font & 1 == 0 {
-                self.fonts_told |= 1 << look.font;
-                self.lose(What::Font, How::Approximated);
+            let system = self.parts.system;
+            let usual = system.look();
+            let (font, is_known) = names::font(system, look.font);
+            if !is_known && self.fonts_told.insert(look.font) {
+                self.lose(What::Font, if system == System::Dos { How::Approximated } else { How::Replaced });
             }
             props = CharProps {
-                font: (font != names::font(usual.font).0).then(|| font.into()),
+                font: (font != names::font(system, usual.font).0).then(|| font.into()),
                 size: (look.size != usual.size && look.size > 0)
                     .then(|| Length::new(look.size.into(), Unit::HALF_POINT)),
                 bold: look.bold.then_some(true),
@@ -114,6 +118,8 @@ impl<'a> Reader<'a> {
                     file::Capitals::All => Some(Capitals::All),
                     file::Capitals::Small => Some(Capitals::Small),
                 },
+                outline: look.outline.then_some(true),
+                shadow: look.shadow.then_some(true),
                 hidden: look.hidden.then_some(true),
                 color: (look.color != 0).then(|| Color::Rgb(names::color(look.color))),
                 position: match look.raised {
@@ -145,7 +151,7 @@ impl<'a> Reader<'a> {
             }
             // The end of a page is as high as nothing.
             if self.parts.text[at..end].iter().any(|&byte| byte != byte::PAGE_BREAK) {
-                biggest = biggest.max(if look.is_styled { Look::default().size } else { look.size });
+                biggest = biggest.max(if look.is_styled { self.parts.system.look().size } else { look.size });
             }
             self.budget.work(end - at)?;
             self.budget.memory(3 * (end - at) + size_of::<Inline>())?;
@@ -196,10 +202,15 @@ impl<'a> Reader<'a> {
 
     /// The letter of a byte.
     fn text_letter(&self, at: usize, byte: u8, look: Look, range: &Range<usize>) -> Option<char> {
-        let is_symbol = !look.is_styled && names::font(look.font).0 == names::SYMBOL;
+        let system = self.parts.system;
+        let is_symbol = !look.is_styled && names::has_signs(system, look.font);
         match byte {
             _ if is_symbol && (b'!'..=0xfe).contains(&byte) => char::from_u32(0xf000 + u32::from(byte)),
             byte::SOFT_HYPHEN => Some('\u{ad}'),
+            0x11..=0x14 if system == System::Macintosh && look.font == mac_font::CHICAGO => {
+                Some(mac_font::CHICAGO_SIGNS[usize::from(byte - 0x11)])
+            }
+            _ if system != System::Dos => self.letters.letter(byte),
             byte::DASH => Some('—'),
             byte::HARD_HYPHEN if !self.letters.is_line(&self.parts.text[range.clone()], at - range.start) => {
                 Some('\u{2011}')

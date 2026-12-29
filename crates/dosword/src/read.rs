@@ -1,19 +1,23 @@
-//! From a file of Word for DOS to a document.
+//! From a file of Word for DOS, or one of its two relatives, to a document.
 
 mod divisions;
 mod letters;
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place as Where, Rgb, Unit, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, mac_font};
 use docmeleon_text::{
-    Alignment as Along, Border, BorderKind, Borders, CharProps, Document, Info, Inline, LineSpacing, Note,
-    NoteId, NoteKind, NumbersAgain, Page, ParaProps, Paragraph, Sides, Style, StyleId, StyleKind, TabKind,
-    TabLeader, TabStop,
+    Alignment as Along, Border, BorderKind, Borders, CharProps, Document, Info, Inline, InlineKind,
+    LineSpacing, Note, NoteId, NoteKind, NumbersAgain, Page, ParaProps, Paragraph, Picture, PictureId,
+    PictureKind, PlacedPicture, Sides, Style, StyleId, StyleKind, TabKind, TabLeader, TabStop,
 };
 
-use crate::file::{Alignment, Band, Count, Division, File, FrameSides, Look, Parts, Reference, Ruler, Stop};
+use crate::file::{
+    Alignment, Band, Count, Division, File, FrameSides, Look, PICTURE_HEAD, Parts, Reference, Ruler, Stop,
+    System,
+};
 use crate::{byte, names};
 
 /// How high a line is that a paragraph says nothing of, in twips.
@@ -31,13 +35,13 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         if parts.code_page != 0 && charset::is_dos(parts.code_page) { parts.code_page } else { 437 };
     let mut reader = Reader {
         parts: &parts,
-        letters: letters::Letters::new(code_page),
+        letters: letters::Letters::new(parts.system, code_page),
         page: Page::default(),
         last: None,
         look: 0,
         ruler: 0,
         styles: HashMap::new(),
-        fonts_told: 0,
+        fonts_told: BTreeSet::new(),
         notes: parts.notes.iter().map(|note| note.at).zip((0..).map(NoteId)).collect(),
         counts: parts.counts.iter().map(|count| (count.at, count)).collect(),
         references: parts.references.iter().map(|reference| (reference.at, reference)).collect(),
@@ -64,8 +68,8 @@ struct Reader<'a> {
     look: usize,
     ruler: usize,
     styles: HashMap<u8, StyleId>,
-    /// A bit for each font of which it is told that another stands for it.
-    fonts_told: u64,
+    /// The fonts of which it is told that another stands for them.
+    fonts_told: BTreeSet<u16>,
     notes: HashMap<usize, NoteId>,
     counts: HashMap<usize, &'a Count<'a>>,
     references: HashMap<usize, &'a Reference<'a>>,
@@ -102,15 +106,15 @@ impl<'a> Reader<'a> {
 
     fn document(&mut self) -> Result<(), Error> {
         let parts = self.parts;
-        let usual = Look::default();
+        let usual = parts.system.look();
         self.document.default_chars = CharProps {
-            font: Some(names::font(usual.font).0.into()),
+            font: Some(names::font(parts.system, usual.font).0.into()),
             size: Some(Length::new(usual.size.into(), Unit::HALF_POINT)),
             ..CharProps::default()
         };
         self.document.default_paras = ParaProps {
-            line_spacing: Some(LineSpacing::Exactly(twips(LINE))),
-            widow_control: Some(parts.widow_control),
+            line_spacing: (parts.system == System::Dos).then_some(LineSpacing::Exactly(twips(LINE))),
+            widow_control: (parts.system == System::Dos).then_some(parts.widow_control),
             ..ParaProps::default()
         };
         let default_tab = if parts.default_tab == 0 { 720 } else { parts.default_tab };
@@ -196,7 +200,8 @@ impl<'a> Reader<'a> {
     fn paragraphs(&mut self, range: std::ops::Range<usize>) -> Result<Vec<Placed>, Error> {
         let parts = self.parts;
         let text = &parts.text[..];
-        let usual = Ruler::default();
+        let usual = parts.system.ruler();
+        let return_ends = parts.system == System::Macintosh;
         let mut out = Vec::<Placed>::new();
         let mut at = range.start;
         self.top = at;
@@ -213,11 +218,19 @@ impl<'a> Reader<'a> {
             let (stands_to, ruler) =
                 parts.rulers.get(self.ruler).map_or((usize::MAX, &usual), |ruler| (ruler.0, &ruler.1));
             let division_to = parts.divisions.get(division).map_or(usize::MAX, |division| division.0);
-            // A line feed ends a paragraph, and the carriage return before it goes with it. So does the mark at the end of a
-            // division, and a page break that has nothing after it in its paragraph.
+            // A line feed ends a paragraph, and the carriage return before it goes with it; on the Macintosh a carriage return does.
+            // So does the mark at the end of a division, and a page break that has nothing after it in its paragraph.
             let rest = &text[at..range.end];
+            if ruler.is_picture {
+                let next = rest.len().min(stands_to - at);
+                let paragraph = self.picture(&rest[..next], ruler, std::mem::take(&mut new_page))?;
+                self.push(ruler, paragraph, &mut out)?;
+                at += next;
+                continue;
+            }
             let end = (0..rest.len()).find(|&n| match rest[n] {
-                b'\n' => true,
+                b'\n' => !return_ends,
+                b'\r' => return_ends,
                 byte::PAGE_BREAK => [division_to, stands_to].contains(&(at + n + 1)),
                 _ => at + n + 1 == division_to,
             });
@@ -227,7 +240,7 @@ impl<'a> Reader<'a> {
             let is_page = end.is_some_and(|end| rest[end] == byte::PAGE_BREAK);
             let len = match rest[..next] {
                 [.., b'\r', b'\n'] => next - 2,
-                [.., b'\n' | byte::PAGE_BREAK] => next - 1,
+                [.., b'\n' | b'\r' | byte::PAGE_BREAK] if end.is_some() => next - 1,
                 _ => next,
             };
             // A mark by itself is no paragraph, but for a new page before all text, which leaves an empty one.
@@ -251,7 +264,7 @@ impl<'a> Reader<'a> {
         let is_marked = parts.divisions.last().is_some_and(|last| last.0 == range.end);
         let last = parts.rulers.last().filter(|_| is_all && !is_marked && start >= text.len());
         if last.is_some() || new_page || out.is_empty() {
-            let ruler = last.map(|last| Ruler { band: None, ..last.1.clone() }).unwrap_or_default();
+            let ruler = last.map(|last| Ruler { band: None, ..last.1.clone() }).unwrap_or(usual);
             let mut paragraph = self.start(&ruler, new_page);
             paragraph.mark = self.chars_at(range.end.saturating_sub(1)).0;
             self.spacing(&ruler, 0, &mut paragraph);
@@ -308,8 +321,8 @@ impl<'a> Reader<'a> {
 
     /// What a paragraph says itself.
     fn said(&mut self, ruler: &Ruler, props: &mut ParaProps) {
-        // The edges of a header are those of the paper, but for the room where pages are bound. Its tab stops are where those of the text
-        // are.
+        // The edges of a header are those of the paper, but for the room where pages are bound. In DOS its tab stops are where those of
+        // the text are.
         let [before, after] = if ruler.band.is_some() && !ruler.from_margin {
             [self.page.margins.left, self.page.margins.right]
         } else {
@@ -326,7 +339,10 @@ impl<'a> Reader<'a> {
         (props.above, props.below) = (some(twips(ruler.above.max(0))), some(twips(ruler.below.max(0))));
         props.keep_together = ruler.keep_together.then_some(true);
         props.keep_with_next = ruler.keep_with_next.then_some(true);
-        let stops: Vec<TabStop> = ruler.stops.iter().map(stop).collect();
+        let before = if self.parts.system == System::Dos { Length::ZERO } else { before };
+        let stops = ruler.stops.iter().map(stop);
+        let stops = stops.map(|stop| TabStop { position: stop.position - before, ..stop });
+        let stops: Vec<TabStop> = stops.filter(|stop| stop.position > Length::ZERO).collect();
         props.tabs = (!stops.is_empty()).then_some(stops);
         props.borders = self.borders(ruler);
         props.background = (ruler.shade > 0).then(|| Color::Rgb(shade(ruler.shade, ruler.shade_color)));
@@ -355,7 +371,38 @@ impl<'a> Reader<'a> {
     }
 
     fn spacing(&mut self, ruler: &Ruler, biggest: u8, paragraph: &mut Paragraph) {
-        paragraph.props.line_spacing = spacing(if ruler.is_styled { LINE } else { ruler.spacing }, biggest);
+        paragraph.props.line_spacing = match (self.parts.system, ruler.spacing) {
+            (System::Dos, line) => spacing(if ruler.is_styled { LINE } else { line }, biggest),
+            (_, 1..) => Some(LineSpacing::Exactly(twips(ruler.spacing))),
+            _ => None,
+        };
+    }
+
+    /// A paragraph that is a picture.
+    fn picture(&mut self, bytes: &[u8], ruler: &Ruler, new_page: bool) -> Result<Paragraph, Error> {
+        let mut paragraph = self.start(ruler, new_page);
+        let (head, data) = bytes.split_at(bytes.len().min(PICTURE_HEAD));
+        let picture = Picture { kind: PictureKind::Pict, data: Arc::from(data) };
+        self.budget.memory(data.len() + size_of::<Picture>() + size_of::<Inline>())?;
+        let Some([width, height]) = picture.natural_size() else {
+            self.lose(What::Picture, How::Dropped);
+            return Ok(paragraph);
+        };
+        let shift = head.first_chunk().map_or(0, |&two| i16::from_be_bytes(two));
+        if ruler.alignment == Alignment::Left {
+            let left = paragraph.props.left.unwrap_or_default() + Length::points(shift.into());
+            paragraph.props.left = some(left);
+        }
+        let id = PictureId(self.document.pictures.len() as u32);
+        self.document.pictures.push(picture);
+        paragraph.inlines.push(Inline::new(InlineKind::Picture(PlacedPicture {
+            picture: id,
+            width: Some(width),
+            height: Some(height),
+            crop: Sides::default(),
+            description: None,
+        })));
+        Ok(paragraph)
     }
 
     /// The paper and the margins of a division.

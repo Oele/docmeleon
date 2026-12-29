@@ -2,14 +2,18 @@
 //!
 //! A file is a row of pages of 128 bytes. The first says where the parts are; then come the text, how its characters look, how
 //! its paragraphs stand, and what else there is: the places of footnotes, names of places in the text, the divisions with their paper,
-//! and what the document says of itself.
+//! and what the document says of itself. The first Word for the Macintosh has the same, but with the highest byte of a number first, and
+//! with the bits of a byte the other way round.
+
+mod mac;
 
 use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Error, Limits, What};
-use docmeleon_packing::said_pages::{self as pages, PAGE, fill, lengthen, long, shorten, word};
+use docmeleon_packing::said_pages::{self as pages, Order, PAGE, fill, lengthen, long, shorten, word};
 
 const START: u16 = 0xbe31;
+const MAC_START: u16 = 0xfe32;
 const TOOL: u16 = 0xab00;
 /// The file was saved bit by bit, and its text is not in the order of reading.
 const IN_PIECES: u16 = 0x200;
@@ -28,11 +32,42 @@ pub struct File<'a> {
     data: Cow<'a, [u8]>,
 }
 
+/// The computers that Word had this format on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum System {
+    /// Those with DOS.
+    #[default]
+    Dos,
+    /// The Macintosh, with Word 1.
+    Macintosh,
+    /// The Atari ST, whose Microsoft Write was made of that.
+    AtariSt,
+}
+
+impl System {
+    /// How letters look of which a file says nothing.
+    pub(crate) fn look(self) -> Look {
+        if self == System::Dos { Look::default() } else { mac::look(&[]) }
+    }
+
+    /// How such a paragraph stands.
+    pub(crate) fn ruler(self) -> Ruler {
+        if self == System::Dos { Ruler::default() } else { mac::ruler(&[]) }
+    }
+
+    /// Such a division.
+    pub(crate) fn division(self) -> Division {
+        if self == System::Dos { Division::default() } else { mac::division(&[]) }
+    }
+}
+
 /// What is in a file. Places are bytes in the text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Parts<'a> {
-    /// The text, in the letters of DOS, with a carriage return and a line feed after each paragraph. That of footnotes comes after
-    /// all of the other.
+    /// What it was written on, which says how to read its text and its numbers of fonts.
+    pub system: System,
+    /// The text, in the letters of the system, with a carriage return and a line feed after each paragraph, or on the Macintosh a
+    /// carriage return. That of footnotes comes after all of the other.
     pub text: Cow<'a, [u8]>,
     /// How its characters look, and up to where each look goes.
     pub looks: Vec<(usize, Look)>,
@@ -74,8 +109,9 @@ pub struct Look {
     pub bold: bool,
     /// Italic.
     pub italic: bool,
-    /// The number of the font: 0 to 15 "modern", from 16 "roman", from 32 "script", from 40 "foreign", from 48 "decor", from 56 "symbol".
-    pub font: u8,
+    /// The number of the font. For DOS: 0 to 15 "modern", from 16 "roman", from 32 "script", from 40 "foreign", from 48 "decor", from 56
+    /// "symbol". On the Macintosh it is Apple's, below 512.
+    pub font: u16,
     /// The size, in half points.
     pub size: u8,
     /// Underlined.
@@ -84,6 +120,10 @@ pub struct Look {
     pub double_underline: bool,
     /// With a line through it.
     pub strike: bool,
+    /// Only the outline of the letters. DOS has no such letters.
+    pub outline: bool,
+    /// With a shadow. Nor has it these.
+    pub shadow: bool,
     /// Typed while changes were tracked.
     pub is_new: bool,
     /// Small letters are shown as capitals.
@@ -152,6 +192,8 @@ pub struct Ruler {
     pub below: i16,
     /// On which pages it is in the header or the footer, if it is not in the text.
     pub band: Option<Band>,
+    /// It is not text but a picture: on the Macintosh. Its bytes are [`PICTURE_HEAD`] bytes and a picture of QuickDraw.
+    pub is_picture: bool,
     /// The lines around it.
     pub frame: Frame,
     /// How dark it is behind it, in percents.
@@ -177,6 +219,9 @@ impl Default for Ruler {
         Ruler::of(&[])
     }
 }
+
+/// How many bytes are before a picture. The first two say how many points it is to the right of where its paragraph starts.
+pub const PICTURE_HEAD: usize = 6;
 
 /// Along which edges lines are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -386,10 +431,21 @@ pub fn is_dos_word(data: &[u8]) -> bool {
         && [0, 2, 4, 96].map(|at| word(data, at)) == [Some(START), Some(0), Some(TOOL), Some(0)]
 }
 
+/// Whether a file is a document of Word 1 for the Macintosh, or of Microsoft Write for the Atari ST. Glossaries and descriptions of
+/// printers start the same, but say what they are.
+pub fn is_mac_word(data: &[u8]) -> bool {
+    let start = [MAC_START, 0, TOOL, 0, 0, 0, 0].into_iter().flat_map(u16::to_be_bytes);
+    data.len() >= PAGE && data.iter().copied().zip(start).all(|(there, wanted)| there == wanted)
+}
+
 impl<'a> File<'a> {
-    /// Takes a file, if it is a document of Word for DOS.
+    /// Takes a file, if it is a document of Word for DOS, of Word 1 for the Macintosh or of Write for the Atari ST.
     pub fn parse(data: &'a [u8]) -> Result<File<'a>, Error> {
-        if is_dos_word(data) { Ok(File { data: Cow::Borrowed(data) }) } else { Err(Error::NotThisFormat) }
+        if is_dos_word(data) || is_mac_word(data) {
+            Ok(File { data: Cow::Borrowed(data) })
+        } else {
+            Err(Error::NotThisFormat)
+        }
     }
 
     /// The bytes of the file.
@@ -401,6 +457,9 @@ impl<'a> File<'a> {
     /// bit by bit, without putting their text in order, are not known.
     pub fn parts(&self, limits: &Limits) -> Result<Parts<'_>, Error> {
         let (data, mut budget) = (&self.data[..], Budget::new(limits));
+        if is_mac_word(data) {
+            return mac::parts(data, budget);
+        }
         let head = |at: usize| word(data, at).unwrap_or(0);
         let page = |at: usize| usize::from(head(at));
         if head(116) & IN_PIECES != 0 {
@@ -411,7 +470,8 @@ impl<'a> File<'a> {
         let text = &data[PAGE..end.min(data.len())];
         // In pages: the paragraphs, the footnotes, the names, the divisions, what follows them, and what the document says of itself.
         let [rulers, notes, names, divisions, after, summary] = [18, 20, 22, 24, 26, 28].map(page);
-        let mut said = |from: usize, to: usize| pages::read(data, from..to, &mut damaged, &mut budget);
+        let mut said =
+            |from: usize, to: usize| pages::read(data, from..to, Order::Lowest, &mut damaged, &mut budget);
         let looks = said(end.div_ceil(PAGE), rulers)?.into_iter();
         let looks = looks.map(|(end, said)| (end, Look::of(said))).collect();
         let rulers = said(rulers, notes)?.into_iter();
@@ -426,7 +486,7 @@ impl<'a> File<'a> {
             style_sheet: Cow::Borrowed(until_zero(&data[30..96])),
             ..Parts::default()
         };
-        let mut tables = Tables { data, text: text.len(), damaged, budget };
+        let mut tables = Tables { data, order: Order::Lowest, text: text.len(), damaged, budget };
         if notes != names {
             parts.notes = tables.notes(notes * PAGE)?;
         }
@@ -434,7 +494,7 @@ impl<'a> File<'a> {
             tables.names(names * PAGE, &mut parts)?;
         }
         if divisions != after {
-            parts.divisions = tables.divisions(divisions * PAGE)?;
+            parts.divisions = tables.divisions(divisions * PAGE, Division::of)?;
         }
         if summary != page(106) || page(106) == 0 {
             parts.summary = Summary::of(data.get(summary * PAGE..).unwrap_or_default());
@@ -443,7 +503,7 @@ impl<'a> File<'a> {
         Ok(parts)
     }
 
-    /// A file with these parts.
+    /// A file of Word for DOS with these parts.
     pub fn from_parts(parts: &Parts<'_>) -> Result<File<'static>, Error> {
         let too_big = || Error::DoesNotFit(What::Character);
         let mut data = vec![0; PAGE];
@@ -522,6 +582,7 @@ fn put_count(data: &mut Vec<u8>, count: usize) -> Result<(), Error> {
 /// Tables with places in the text.
 struct Tables<'a> {
     data: &'a [u8],
+    order: Order,
     /// How long the text is.
     text: usize,
     damaged: u32,
@@ -531,7 +592,7 @@ struct Tables<'a> {
 impl<'a> Tables<'a> {
     /// The entries of a table that starts here with their number; the last one only says where the text ends.
     fn entries(&mut self, at: usize, size: usize) -> Result<&'a [u8], Error> {
-        let count = usize::from(word(self.data, at).unwrap_or(0)).saturating_sub(1);
+        let count = usize::from(self.order.word(self.data, at).unwrap_or(0)).saturating_sub(1);
         let there = self.data.get(at + 4..).unwrap_or_default();
         let len = count * size;
         self.damaged += u32::from(len > there.len());
@@ -551,7 +612,7 @@ impl<'a> Tables<'a> {
     fn notes(&mut self, at: usize) -> Result<Vec<Note>, Error> {
         let mut notes: Vec<Note> = Vec::new();
         for entry in self.entries(at, 8)?.as_chunks::<8>().0 {
-            let place = |at: usize| long(entry, at).unwrap_or(usize::MAX);
+            let place = |at: usize| self.order.long(entry, at).unwrap_or(usize::MAX);
             let note = Note { at: place(0), text: place(4) };
             let last = notes.last().map_or(Note::default(), |last| Note { at: last.at + 1, ..*last });
             if self.is_next(note.at, last.at) && self.is_next(note.text, last.text) {
@@ -566,15 +627,15 @@ impl<'a> Tables<'a> {
         Ok(notes)
     }
 
-    fn divisions(&mut self, at: usize) -> Result<Vec<(usize, Division)>, Error> {
+    fn divisions(&mut self, at: usize, of: fn(&[u8]) -> Division) -> Result<Vec<(usize, Division)>, Error> {
         let mut divisions: Vec<(usize, Division)> = Vec::new();
         for entry in self.entries(at, 10)?.as_chunks::<10>().0 {
-            let end = long(entry, 0).unwrap_or(usize::MAX);
+            let end = self.order.long(entry, 0).unwrap_or(usize::MAX);
             let last = divisions.last().map_or(0, |last| last.0);
             if end <= last || !self.is_next(end, last) {
                 continue;
             }
-            let said = match long(entry, 6) {
+            let said = match self.order.long(entry, 6) {
                 Some(0xffff_ffff) | None => &[][..],
                 Some(at) => {
                     let said = self.data.get(at..).unwrap_or_default();
@@ -583,7 +644,7 @@ impl<'a> Tables<'a> {
                     said.get(1..len.min(said.len())).unwrap_or_default()
                 }
             };
-            divisions.push((end, Division::of(said)));
+            divisions.push((end, of(said)));
         }
         Ok(divisions)
     }
@@ -730,10 +791,12 @@ impl Look {
             style: style >> 1,
             bold: first & 1 != 0,
             italic: first & 2 != 0,
-            font: first >> 2,
+            font: (first >> 2).into(),
             size,
             underline: second & 1 != 0,
             strike: second & 2 != 0,
+            outline: false,
+            shadow: false,
             double_underline: second & 4 != 0,
             is_new: second & 8 != 0,
             capitals: match second >> 4 & 3 {
@@ -750,7 +813,7 @@ impl Look {
 
     fn said(&self) -> Vec<u8> {
         let bit = |is: bool, at: u8| u8::from(is) << at;
-        let first = bit(self.bold, 0) | bit(self.italic, 1) | self.font << 2;
+        let first = bit(self.bold, 0) | bit(self.italic, 1) | (self.font as u8) << 2;
         let second = bit(self.underline, 0) | bit(self.strike, 1) | bit(self.double_underline, 2);
         let capitals = (self.capitals as u8) << 4;
         let second = second | bit(self.is_new, 3) | capitals | bit(self.is_special, 6) | bit(self.hidden, 7);
@@ -802,6 +865,7 @@ impl Ruler {
             above: twips(12),
             below: twips(14),
             band: (said[16] & 0xe != 0).then_some(band),
+            is_picture: false,
             frame: Frame {
                 sides: match said[16] >> 4 & 3 {
                     0 => FrameSides::None,
@@ -1001,6 +1065,8 @@ mod tests {
             underline: true,
             double_underline: true,
             strike: true,
+            outline: false,
+            shadow: false,
             is_new: true,
             capitals: Capitals::Small,
             is_special: true,
@@ -1027,6 +1093,7 @@ mod tests {
             above: 100,
             below: 200,
             band: band(true),
+            is_picture: false,
             frame: Frame { sides: FrameSides::Lines([true, false, true, true]), line: 3, color: 6 },
             shade: 100,
             shade_color: 2,
@@ -1053,6 +1120,7 @@ mod tests {
         let name = |name: &'static [u8]| Cow::Borrowed(name);
         let framed = Ruler { frame: Frame { sides: FrameSides::Box, line: 1, color: 0 }, ..Ruler::default() };
         let parts = Parts {
+            system: System::Dos,
             text: vec![b'a'; 700].into(),
             looks: (1..=70).map(|n| (10 * n, if n % 2 == 0 { look } else { Look::default() })).collect(),
             rulers: (1..=35)

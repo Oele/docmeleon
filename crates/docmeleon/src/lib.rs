@@ -94,6 +94,9 @@ pub enum Format {
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
+    /// Word 1 for the Macintosh, and Microsoft Write for the Atari ST, which can be read only.
+    #[cfg(feature = "dosword")]
+    MacWord1,
     /// MacWrite, versions 1 to 5.
     #[cfg(feature = "macwrite")]
     MacWrite,
@@ -171,6 +174,8 @@ impl Format {
         Format::AmiPro,
         #[cfg(feature = "dosword")]
         Format::DosWord,
+        #[cfg(feature = "dosword")]
+        Format::MacWord1,
         #[cfg(feature = "macwrite")]
         Format::MacWrite,
         #[cfg(feature = "macwrite2")]
@@ -222,6 +227,8 @@ impl Format {
             Format::AmiPro => "Ami Pro",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
+            #[cfg(feature = "dosword")]
+            Format::MacWord1 => "Word 1 for the Macintosh",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "macwrite2")]
@@ -268,6 +275,8 @@ impl Format {
             Format::AmiPro => "sam",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
+            #[cfg(feature = "dosword")]
+            Format::MacWord1 => "doc",
             #[cfg(feature = "macwrite")]
             Format::MacWrite => "mw",
             #[cfg(feature = "macwrite2")]
@@ -302,6 +311,8 @@ impl Format {
         match self {
             #[cfg(feature = "doc")]
             Format::Word6 | Format::Word2 | Format::MacWord => false,
+            #[cfg(feature = "dosword")]
+            Format::MacWord1 => false,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => false,
             #[cfg(feature = "macwrite2")]
@@ -379,7 +390,9 @@ impl Format {
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
-            Format::DosWord => Match::No,
+            Format::MacWord1 if docmeleon_dosword::is_mac_word(data) => Match::Sure,
+            #[cfg(feature = "dosword")]
+            Format::DosWord | Format::MacWord1 => Match::No,
             #[cfg(feature = "macwrite")]
             Format::MacWrite if docmeleon_macwrite::is_macwrite(data) => Match::Maybe,
             #[cfg(feature = "macwrite")]
@@ -578,7 +591,10 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "dosword")]
-        Format::DosWord => {
+        Format::DosWord | Format::MacWord1 => {
+            if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
+                return Err(Error::NotThisFormat);
+            }
             let (document, losses) = docmeleon_dosword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
@@ -669,6 +685,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         }
         #[cfg(feature = "doc")]
         Format::Word6 | Format::Word2 | Format::MacWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "dosword")]
+        Format::MacWord1 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "docx")]
         Format::Docx => {
             let (data, losses) = docmeleon_docx::save(document, limits)?;
@@ -850,6 +868,29 @@ mod tests {
             assert_eq!(open(&data, &limits).unwrap().format, format);
             assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
         }
+    }
+
+    #[cfg(feature = "dosword")]
+    #[test]
+    fn word_for_dos_and_its_relative() {
+        let limits = Limits::default();
+        let dos = save(&Document::default(), Format::DosWord, &limits).unwrap().data;
+        // Of the Macintosh: a head, a page with one paragraph without a word, and nothing that is said of it.
+        let mut mac = vec![0; 256];
+        for (at, byte) in [(0, 0xfe), (1, 0x32), (4, 0xab), (17, 0x81), (128, 13)] {
+            mac[at] = byte;
+        }
+        for at in (19..30).step_by(2) {
+            mac[at] = 2;
+        }
+        for (data, format, other) in
+            [(dos, Format::DosWord, Format::MacWord1), (mac, Format::MacWord1, Format::DosWord)]
+        {
+            assert_eq!(recognise(&data), (Match::Sure, vec![format]));
+            assert_eq!(open(&data, &limits).unwrap().format, format);
+            assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
+        }
+        assert!(save(&Document::default(), Format::MacWord1, &limits).is_err());
     }
 
     #[test]

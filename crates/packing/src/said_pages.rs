@@ -1,4 +1,5 @@
-//! Pages of 128 bytes that say something of stretches of a text, as Windows Write and Word for DOS have them.
+//! Pages of 128 bytes that say something of stretches of a text, as Windows Write, Word for DOS and the first Word for the Macintosh
+//! have them.
 //!
 //! A page starts with where in the file its first stretch starts, has up to twenty entries with where a stretch ends and where on
 //! the page it is said what holds for it, and ends with the number of its entries. The first page of a file is its head, and the text comes
@@ -17,14 +18,40 @@ const COUNT: usize = PAGE - 1;
 /// An entry that says nothing says this.
 const NOTHING: u16 = 0xffff;
 
-/// Two bytes as a number, if they are there.
-pub fn word(data: &[u8], at: usize) -> Option<u16> {
-    data.get(at..at.checked_add(2)?).map(|b| u16::from_le_bytes([b[0], b[1]]))
+/// Which byte of a number is the first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    /// The lowest, as on computers with DOS.
+    #[default]
+    Lowest,
+    /// The highest, as on the Macintosh and the Atari ST.
+    Highest,
 }
 
-/// Four bytes as a number, if they are there.
+impl Order {
+    /// Two bytes as a number, if they are there.
+    pub fn word(self, data: &[u8], at: usize) -> Option<u16> {
+        let bytes = *data.get(at..)?.first_chunk()?;
+        Some(if self == Order::Lowest { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) })
+    }
+
+    /// Four bytes as a number, if they are there.
+    pub fn long(self, data: &[u8], at: usize) -> Option<usize> {
+        let bytes = *data.get(at..)?.first_chunk()?;
+        let number =
+            if self == Order::Lowest { u32::from_le_bytes(bytes) } else { u32::from_be_bytes(bytes) };
+        Some(number as usize)
+    }
+}
+
+/// Two bytes as a number, the lowest first, if they are there.
+pub fn word(data: &[u8], at: usize) -> Option<u16> {
+    Order::Lowest.word(data, at)
+}
+
+/// Four bytes as a number, the lowest first, if they are there.
 pub fn long(data: &[u8], at: usize) -> Option<usize> {
-    data.get(at..at.checked_add(4)?).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    Order::Lowest.long(data, at)
 }
 
 /// Reads what these pages say: up to where in the text each stretch goes, and the bytes that hold for it. What is damaged is left out and
@@ -32,11 +59,12 @@ pub fn long(data: &[u8], at: usize) -> Option<usize> {
 pub fn read<'a>(
     data: &'a [u8],
     pages: Range<usize>,
+    order: Order,
     damaged: &mut u32,
     budget: &mut Budget,
 ) -> Result<Vec<(usize, &'a [u8])>, Error> {
     // Without any text a file says how nothing looks.
-    let has_text = long(data, 14).is_some_and(|end| end > PAGE);
+    let has_text = order.long(data, 14).is_some_and(|end| end > PAGE);
     let mut all = Vec::new();
     let mut last = 0;
     for page in pages {
@@ -47,8 +75,8 @@ pub fn read<'a>(
         budget.work(PAGE)?;
         let said = &page[ENTRIES..COUNT];
         for entry in said.as_chunks::<ENTRY>().0.iter().take(page[COUNT].into()) {
-            let end = long(entry, 0).unwrap_or(0).saturating_sub(PAGE);
-            let what = word(entry, 4).unwrap_or(NOTHING);
+            let end = order.long(entry, 0).unwrap_or(0).saturating_sub(PAGE);
+            let what = order.word(entry, 4).unwrap_or(NOTHING);
             if end <= last {
                 *damaged += u32::from(end < last || has_text);
                 continue;

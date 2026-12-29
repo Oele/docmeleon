@@ -95,6 +95,23 @@ pub fn old_mac_roman(byte: u8) -> char {
     }
 }
 
+/// The characters of the Atari ST from 0x80 on, as Unicode's table has them.
+const ATARI_ST: [char; 128] = [
+    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', 'É', 'æ', 'Æ', 'ô', 'ö',
+    'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', 'ß', 'ƒ', 'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '⌐',
+    '¬', '½', '¼', '¡', '«', '»', 'ã', 'õ', 'Ø', 'ø', 'œ', 'Œ', 'À', 'Ã', 'Õ', '¨', '´', '†', '¶', '©', '®',
+    '™', 'ĳ', 'Ĳ', '\u{5d0}', '\u{5d1}', '\u{5d2}', '\u{5d3}', '\u{5d4}', '\u{5d5}', '\u{5d6}', '\u{5d7}',
+    '\u{5d8}', '\u{5d9}', '\u{5db}', '\u{5dc}', '\u{5de}', '\u{5e0}', '\u{5e1}', '\u{5e2}', '\u{5e4}',
+    '\u{5e6}', '\u{5e7}', '\u{5e8}', '\u{5e9}', '\u{5ea}', '\u{5df}', '\u{5da}', '\u{5dd}', '\u{5e3}',
+    '\u{5e5}', '§', '∧', '∞', 'α', 'β', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ', '∮', 'φ', '∈', '∩',
+    '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '³', '¯',
+];
+
+/// The character of a byte on the Atari ST.
+pub fn atari_st(byte: u8) -> char {
+    byte.checked_sub(0x80).map_or(char::from(byte), |at| ATARI_ST[usize::from(at)])
+}
+
 /// A name or another short text in Mac OS Roman.
 pub fn mac_roman_text(bytes: &[u8]) -> String {
     bytes.iter().map(|&byte| old_mac_roman(byte)).collect()

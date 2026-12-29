@@ -264,7 +264,7 @@ impl Writer<'_> {
     }
 
     /// The number of a font. That there is another in its place is told once.
-    fn font(&mut self, name: &str, is_shown: bool) -> u8 {
+    fn font(&mut self, name: &str, is_shown: bool) -> u16 {
         let name = name.trim();
         if let Some((number, is_told)) = self.fonts.get_mut(name) {
             let is_new = is_shown && !std::mem::replace(is_told, *is_told || is_shown);
@@ -283,7 +283,7 @@ impl Writer<'_> {
     }
 
     pub(super) fn text(&mut self, text: &str, look: Look, out: &mut Vec<Piece>) {
-        if look.is_styled || names::font(look.font).0 != names::SYMBOL {
+        if look.is_styled || !names::has_signs(System::Dos, look.font) {
             return self.letters(text, look, out);
         }
         // Every code of this font is a sign, so letters are in another one.

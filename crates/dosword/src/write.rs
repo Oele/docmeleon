@@ -21,7 +21,7 @@ use docmeleon_text::{
 
 use crate::file::{
     Alignment, Band, Bookmark, Capitals, Count, Division, File, Frame, FrameSides, Look, Note, Parts,
-    Reference, Ruler, Stop, Summary,
+    Reference, Ruler, Stop, Summary, System,
 };
 use crate::{byte, names};
 
@@ -95,7 +95,7 @@ struct Writer<'a> {
     /// The number that Word has for each style, if it is one of Word's own.
     style_numbers: Vec<Option<u8>>,
     /// The number for each font, and whether it is told that this is another one.
-    fonts: HashMap<String, (u8, bool)>,
+    fonts: HashMap<String, (u16, bool)>,
     /// The page of the section being written.
     page: Page,
     paragraph: u64,

@@ -44,7 +44,7 @@ impl<'a> Reader<'a> {
         };
         let mut start = 0;
         let ends = self.parts.divisions.iter().map(|&(end, division)| (end.min(body), division));
-        for (number, (end, division)) in ends.chain([(body, Division::default())]).enumerate() {
+        for (number, (end, division)) in ends.chain([(body, self.parts.system.division())]).enumerate() {
             // After the last mark there need not be anything.
             if number > 0 && start == body {
                 break;
@@ -68,7 +68,7 @@ impl<'a> Reader<'a> {
         range: std::ops::Range<usize>,
         divider: &mut Divider,
     ) -> Result<(), Error> {
-        let usual = Division::default();
+        let usual = self.parts.system.division();
         if division.is_styled && division.style != usual.style {
             self.lose(What::Section, How::Approximated);
         }
