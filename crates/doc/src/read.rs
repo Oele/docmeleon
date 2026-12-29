@@ -103,7 +103,7 @@ impl<'r> Reader<'r> {
         let pictures = Pictures::new(records, &mut budget)?;
         let text = Text::new(records, &mut budget)?;
         document.info =
-            if records.fib.is_of_mac() { records.info.clone() } else { info::read(&records.summary) };
+            if records.fib.is_early() { records.info.clone() } else { info::read(&records.summary) };
         let mut reader = Reader {
             records,
             budget,

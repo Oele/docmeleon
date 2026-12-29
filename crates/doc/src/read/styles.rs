@@ -110,8 +110,8 @@ impl Sheet {
         Ok(sheet)
     }
 
-    /// Without a word on it text is of 10 points, and no line of a paragraph stands alone on a page. In Word for the Macintosh it is of
-    /// 12 points, and the document says whether lines may stand alone.
+    /// Without a word on it text is of 10 points, and no line of a paragraph stands alone on a page. In Word 3 to 5 for the Macintosh it is
+    /// of 12 points, and there and in Word 1 and 2 the document says whether lines may stand alone.
     fn defaults(&mut self, records: &Records, fonts: &Fonts) {
         let [west, east, _, complex] = records.usual_fonts;
         let Chars { props, east: of_east, complex: of_complex, font, .. } = &mut self.chars;
@@ -119,11 +119,10 @@ impl Sheet {
         *font = Some(west);
         of_east.font = fonts.name(east);
         of_complex.font = fonts.name(complex).or_else(|| props.font.clone());
-        let is_of_mac = records.fib.is_of_mac();
-        let size = Some(Length::points(if is_of_mac { 12 } else { 10 }));
+        let size = Some(Length::points(if records.fib.is_of_mac() { 12 } else { 10 }));
         (props.size, of_complex.size) = (size, size);
         let bits = records.table(table::SETTINGS).first().copied().unwrap_or(0);
-        self.paras.props.widow_control = Some(!is_of_mac || bits & 2 != 0);
+        self.paras.props.widow_control = Some(!records.fib.is_early() || bits & 2 != 0);
     }
 
     /// The style of the document that a number of the file means, if it is of this kind.

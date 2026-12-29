@@ -12,7 +12,7 @@ use docmeleon_word::LEVELS;
 use crate::bytes::{long, part, short, wide, word};
 use crate::fib::{Fib, table};
 use crate::file::MAIN;
-use crate::old::mac::is_of_mac;
+use crate::old::early;
 use crate::old::objects::ObjectOf;
 
 /// Pages with what is said of text are so long.
@@ -209,8 +209,8 @@ impl<'t> Places<'t> {
 impl<'a> Records<'a> {
     /// Reads the tables of a file.
     pub(crate) fn read(data: &'a [u8], budget: &mut Budget) -> Result<Records<'a>, Error> {
-        if is_of_mac(data) {
-            return crate::old::mac::records(Cow::Borrowed(data), budget);
+        if early::is_early(data) {
+            return early::records(Cow::Borrowed(data), budget);
         }
         let ole = Ole::open(data, budget)?;
         let mut is_damaged = !ole.is_whole();
@@ -220,7 +220,7 @@ impl<'a> Records<'a> {
             Ok(stream.map(|stream| stream.data))
         };
         let main = stream(MAIN, budget)?.ok_or(Error::NotThisFormat)?;
-        let fib = Fib::read(&main)?;
+        let fib = Fib::read_in_ole(&main)?;
         if fib.is_old() {
             let summary = stream("\u{5}SummaryInformation", budget)?.unwrap_or_default();
             let (objects, is_whole) = crate::old::objects::objects(&ole, budget)?;

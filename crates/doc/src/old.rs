@@ -1,13 +1,13 @@
 //! Files of Word 6 and 95: their tables, made into those that a file of Word 97 has, so that all that comes after reads one format.
-//! Those of Word for the Macintosh before are in [`mac`].
+//! Those of the versions before are in [`early`].
 //!
 //! There is no open description of these files. [MS-DOC] and the description of Word 97 of 2007 say in places what was different
 //! before; the rest was found by looking at files, and is in docs/doc.md. All is in one stream; text has a byte for a character, in
 //! the character set of its font; changes have codes of one byte, see [`codes`].
 
 mod codes;
+pub(crate) mod early;
 mod letters;
-pub(crate) mod mac;
 pub(crate) mod objects;
 
 use std::borrow::Cow;
@@ -104,7 +104,7 @@ pub(crate) fn records<'a>(
         style_fonts: Vec::new(),
     };
     maker.records.fib.tables = vec![(0, 0); TABLES];
-    maker.copy(budget)?;
+    maker.copy(&SAME, budget)?;
     maker.fonts(budget)?;
     maker.styles(budget)?;
     maker.sections(budget)?;
@@ -153,9 +153,9 @@ impl<'a> Maker<'a> {
         self.records.fib.tables[which] = (from as u32, (self.table.len() - from) as u32);
     }
 
-    /// Takes the tables that are the same.
-    fn copy(&mut self, budget: &mut Budget) -> Result<(), Error> {
-        for which in SAME {
+    /// Takes tables that are the same.
+    fn copy(&mut self, same: &[usize], budget: &mut Budget) -> Result<(), Error> {
+        for &which in same {
             let mut range = self.whole(which);
             if which == table::SETTINGS {
                 range.end = range.end.min(range.start + SETTINGS);
@@ -565,7 +565,9 @@ impl<'a> Maker<'a> {
                     let of = |style: u16| maker.style_fonts.get(usize::from(style)).copied().flatten();
                     let font = said.font.or_else(|| of(said.style?)).or_else(|| of(number));
                     let font = font.unwrap_or(maker.records.usual_fonts[0]);
-                    let look = LetterLook { font, is_of_mac: said.is_of_mac, is_special: said.is_special };
+                    let next = maker.records.main[..old.end].get(stop).copied();
+                    let look =
+                        LetterLook { font, is_of_mac: said.is_of_mac, is_special: said.is_special, next };
                     let bytes = &maker.records.main[at..stop];
                     maker.letters.put(bytes, piece.is_wide, look, &mut maker.added);
                     if run.is_some_and(|run| run.bytes.end <= stop) {

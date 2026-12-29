@@ -16,7 +16,7 @@ mod records;
 mod write;
 
 pub use fib::Fib;
-pub use file::{File, is_doc, is_mac_doc, is_old_doc};
+pub use file::{File, is_doc, is_early_windows_doc, is_mac_doc, is_old_doc};
 pub use old::objects::ObjectOf;
 pub use prl::{Prl, prls};
 pub use read::read;

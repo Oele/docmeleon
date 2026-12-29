@@ -9,6 +9,7 @@ pub(crate) const NO_STYLE: &str = "NoStyle";
 /// Word's own styles, by their numbers and the names that Word shows ([MS-DOC] 2.9.271).
 const STYLES: &[(u16, &str)] = &[
     (0, "Normal"),
+    (28, "Normal Indent"),
     (29, "Footnote Text"),
     (30, "Comment Text"),
     (31, "Header"),

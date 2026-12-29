@@ -3,7 +3,7 @@
 use docmeleon_core::Error;
 
 use crate::bytes::{long, word};
-use crate::old::mac::is_of_mac;
+use crate::old::early;
 
 /// Places in the list of a file's tables ([MS-DOC] 2.5.6), counted from 0.
 pub(crate) mod table {
@@ -56,6 +56,8 @@ pub(crate) enum Part {
 pub(crate) const MARK: u16 = 0xa5ec;
 /// Those of Word 6 and 95, and of these in the Far East.
 pub(crate) const OLD_MARKS: [u16; 3] = [0xa5dc, 0xa697, 0xa699];
+/// Those of a version before that, of which nothing is known.
+pub(crate) const OTHER_MARK: u16 = 0xa59c;
 /// The flag for text with two bytes for each character in these.
 pub(crate) const OLD_EAST: u16 = 0x1000;
 /// The versions of Word 6 and 95.
@@ -68,10 +70,39 @@ pub(crate) const WORD_2002: u16 = 0x101;
 /// This version knows more ways to lay out a page as older ones did.
 pub(crate) const WORD_2007: u16 = 0x112;
 
+/// The formats that files of Word have had, as far as their tables are made in other ways.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// Word 3 for the Macintosh.
+    Mac3,
+    /// Word 4 and 5 there.
+    Mac,
+    /// Word 1 for Windows.
+    Windows1,
+    Windows2,
+    /// Word 6 and 95.
+    Word6,
+    #[default]
+    Word97,
+}
+
+impl Kind {
+    pub(crate) fn is_of_mac(self) -> bool {
+        matches!(self, Kind::Mac3 | Kind::Mac)
+    }
+
+    /// Whether it is one of before Word 6, whose files are no OLE files.
+    pub(crate) fn is_early(self) -> bool {
+        !matches!(self, Kind::Word6 | Kind::Word97)
+    }
+}
+
 /// The head of the main stream.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fib {
-    /// The version: 3 for Word 3 for the Macintosh, 0x1C for Word 4 there and 0x23 for Word 5; 101 for Word 6, 104 for Word 95, 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
+    pub(crate) kind: Kind,
+    /// The version: 3 for Word 3 for the Macintosh, 0x1C for Word 4 there and 0x23 for Word 5; 0x21 for Word 1 for Windows and 0x2D
+    /// for Word 2; 101 for Word 6, 104 for Word 95, 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
     pub version: u16,
     /// Sixteen things that are so or not, such as whether the file was saved fast.
     pub flags: u16,
@@ -86,13 +117,12 @@ pub struct Fib {
 impl Fib {
     /// Reads the head.
     pub fn read(main: &[u8]) -> Result<Fib, Error> {
-        if is_of_mac(main) {
-            return crate::old::mac::fib(main);
+        if early::is_early(main) {
+            return early::fib(main);
         }
         let mark = word(main, 0).unwrap_or(0);
         let is_old = OLD_MARKS.contains(&mark);
-        // Word 1 and 2 have others.
-        if !is_old && !matches!(mark, MARK | 0xa5db | 0xa59b | 0xa59c) {
+        if !is_old && !matches!(mark, MARK | OTHER_MARK) {
             return Err(Error::NotThisFormat);
         }
         let first = word(main, 2).unwrap_or(0);
@@ -106,7 +136,8 @@ impl Fib {
         if is_old {
             let length = |k: usize| long(main, 0x34 + 4 * k).filter(|&n| n < 0x8000_0000).unwrap_or(0);
             let lengths = [0, 1, 2, 3, 4, 5, 6, 7].map(length);
-            return Ok(Fib { version: first, flags, lengths, tables: crate::old::tables(main) });
+            let tables = crate::old::tables(main);
+            return Ok(Fib { kind: Kind::Word6, version: first, flags, lengths, tables });
         }
         // Three lists of numbers, each with its length before it.
         let words = usize::from(word(main, 32).unwrap_or(14));
@@ -120,6 +151,7 @@ impl Fib {
         let after = tables_at + 2 + 8 * count;
         let later = word(main, after).filter(|&n| n > 0).and_then(|_| word(main, after + 2));
         Ok(Fib {
+            kind: Kind::Word97,
             version: later.unwrap_or(first),
             flags,
             lengths: [3, 4, 5, 6, 7, 8, 9, 10].map(length),
@@ -127,14 +159,24 @@ impl Fib {
         })
     }
 
+    /// Reads the head of a stream in an OLE file. Word had none before Word 6.
+    pub(crate) fn read_in_ole(main: &[u8]) -> Result<Fib, Error> {
+        Fib::read(main).and_then(|fib| if fib.is_early() { Err(Error::UnsupportedVersion) } else { Ok(fib) })
+    }
+
     /// Whether it is a file of a version before Word 97.
     pub fn is_old(&self) -> bool {
-        self.version <= *OLD.end()
+        self.kind != Kind::Word97
     }
 
     /// Whether it is a file of Word 3, 4 or 5 for the Macintosh.
     pub fn is_of_mac(&self) -> bool {
-        self.version < *OLD.start()
+        self.kind.is_of_mac()
+    }
+
+    /// Whether it is a file of a version before Word 6. All of it is one stream.
+    pub fn is_early(&self) -> bool {
+        self.kind.is_early()
     }
 
     /// Whether the tables are in the stream "1Table" and not in "0Table".

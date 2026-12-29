@@ -6,8 +6,8 @@ use docmeleon_core::{Budget, Error, Limits};
 use docmeleon_packing::ole::{Ole, Writer, is_ole};
 
 use crate::bytes::word;
-use crate::fib::{Fib, MARK, OLD_MARKS};
-use crate::old::mac::is_of_mac;
+use crate::fib::{Fib, Kind, MARK, OLD_MARKS, OTHER_MARK};
+use crate::old::early::{is_early, kind_of};
 use crate::records::Records;
 
 /// The stream with the text.
@@ -22,21 +22,21 @@ pub struct File<'a> {
 }
 
 impl<'a> File<'a> {
-    /// Takes the bytes of a file, if there is a document of Word 6 to 2003 in it, or if it is one of Word 3 to 5 for
-    /// the Macintosh.
+    /// Takes the bytes of a file, if there is a document of Word 6 to 2003 in it, or if it is one of Word 1 or 2 for
+    /// Windows or of Word 3 to 5 for the Macintosh.
     pub fn parse(data: &'a [u8], limits: &Limits) -> Result<File<'a>, Error> {
-        // Word 1 and 2 had no OLE file around the text.
-        if matches!(word(data, 0), Some(0xa5db | 0xa59b | 0xa59c)) {
+        // Before Word 6 there was no OLE file around the text.
+        if word(data, 0) == Some(OTHER_MARK) {
             return Err(Error::UnsupportedVersion);
         }
-        if is_of_mac(data) {
+        if is_early(data) {
             Fib::read(data)?;
             return Ok(File { data: Cow::Borrowed(data) });
         }
         let mut budget = Budget::new(limits);
         let ole = Ole::open(data, &mut budget)?;
         let main = ole.stream(MAIN, &mut budget)?.ok_or(Error::NotThisFormat)?;
-        Fib::read(&main.data)?;
+        Fib::read_in_ole(&main.data)?;
         Ok(File { data: Cow::Borrowed(data) })
     }
 
@@ -99,7 +99,12 @@ pub fn is_doc(data: &[u8]) -> bool {
 
 /// Whether bytes are a file of Word 3, 4 or 5 for the Macintosh. These have no OLE file around the text.
 pub fn is_mac_doc(data: &[u8]) -> bool {
-    is_of_mac(data) && Fib::read(data).is_ok()
+    kind_of(data).is_some_and(Kind::is_of_mac)
+}
+
+/// Whether bytes are a file of Word 1 or 2 for Windows. These have none either.
+pub fn is_early_windows_doc(data: &[u8]) -> bool {
+    kind_of(data).is_some_and(|kind| !kind.is_of_mac())
 }
 
 /// Whether bytes are such a file of Word 6 or 95, whose format is another one than that of Word 97 and later.

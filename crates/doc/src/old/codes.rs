@@ -168,7 +168,7 @@ fn known_from_right(code: u8) -> Option<(u16, Form)> {
 }
 
 /// A line in two bytes, as one in four: how wide, which kind, its colour, and the room to the text.
-fn line(bits: u16) -> [u8; 4] {
+pub(super) fn line(bits: u16) -> [u8; 4] {
     // All ones say nothing of it.
     if bits == u16::MAX {
         return [0xff; 4];
@@ -272,9 +272,12 @@ fn put_new(new: u16, form: Form, operand: &[u8], out: &mut Vec<u8>) {
             let count = usize::from(operand.first().copied().unwrap_or(0));
             let edges = (1 + 2 * (count + 1)).min(operand.len());
             let mut all = operand[..edges].to_vec();
-            for cell in operand[edges..].as_chunks::<10>().0.iter().take(count) {
-                all.extend([cell[0] & 3, 0, 0, 0]);
-                all.extend((0..4).flat_map(|k| line(word(cell, 2 + 2 * k).unwrap_or(0))));
+            // The end of the last one can be missing where it is zero.
+            for cell in operand[edges..].chunks(10).take(count) {
+                let mut own = [0; 10];
+                own[..cell.len()].copy_from_slice(cell);
+                all.extend([own[0] & 3, 0, 0, 0]);
+                all.extend((0..4).flat_map(|k| line(word(&own, 2 + 2 * k).unwrap_or(0))));
             }
             put(new, &all, out);
         }

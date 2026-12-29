@@ -20,7 +20,7 @@ use super::text::{CELL, ParaAt, west};
 use crate::bytes::{long, part, word};
 use crate::fib::{Part, WORD_2002};
 use crate::names::{name_of_field, number_of_field};
-use crate::old::mac::sign as sign_of_mac;
+use crate::old::early::mac::sign as sign_of_mac;
 
 /// A mark of a note that is not its number has at most so many letters.
 const LONGEST_MARK: u32 = 20;

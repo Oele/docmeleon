@@ -1,12 +1,12 @@
-//! The changes of Word 3, 4 and 5 for the Macintosh as those of Word 97, and what a page says of characters, which is no row of
-//! changes there but a structure of its own.
+//! The changes of early versions as those of Word 97, and what a page says of characters, which is no row of changes there but a
+//! structure of its own.
 //!
 //! The codes come in the same order as in Word 6, which has more of them in between: those of paragraphs have the same number, and
-//! those of characters, sections and tables a lower one. Numbers have their highest byte first.
+//! those of characters, sections and tables a lower one. Word 3 for the Macintosh has other numbers for them.
 
-use super::{long, word};
+use crate::fib::Kind;
 use crate::old::BANDS_CODE;
-use crate::old::codes::put;
+use crate::old::codes::{line as line_of_word_6, put};
 
 /// What the operand of a code is like, and what becomes of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,8 +38,10 @@ enum Form {
     /// Which line stands around a paragraph in Word 3, and where.
     OldLine,
     OldLinePlace,
-    /// A line, in two bytes.
+    /// A line, in two bytes; the same as Word 6 has it; and six of these.
     Line,
+    NewLine,
+    NewLines,
     Font,
     /// How far letters stand apart, in sixteenths of a point.
     Spacing,
@@ -50,6 +52,9 @@ enum Form {
     LongSize,
     /// The cells of a row, with a length of two bytes.
     Cells,
+    /// So many bytes, which are the same in Word 97; and any number of them, with their length before them.
+    Same(u8),
+    SameLong,
     /// How dark the ground is, in hundredths of a percent; and that of each cell of a row.
     Shade,
     Shades,
@@ -61,8 +66,8 @@ enum Form {
 
 use Form::{
     Bare, Byte, Cells, CellsAndWidth, CellsOnly, Color, Font, FramePlace, Line, LineHeight, LinesOfCells,
-    LongSize, NearTabs, OldLine, OldLinePlace, Shade, Shades, SizeAndPlace, Skip, SkipLong, Spacing, Style,
-    Tabs, Wide, Word,
+    LongSize, NearTabs, NewLine, NewLines, OldLine, OldLinePlace, Same, SameLong, Shade, Shades,
+    SizeAndPlace, Skip, SkipLong, Spacing, Style, Tabs, Wide, Word,
 };
 
 /// The code of Word 97 that says nothing here. What has it is only passed over.
@@ -72,7 +77,39 @@ const LINES: u16 = 0x6424;
 const SIZE: u16 = 0x4a43;
 const RAISED: u16 = 0x4845;
 
-/// The code of Word 97 for one of Word 4 and 5, and what its operand is like; none if it is not known.
+/// The code of Word 97 for one of Word 1 and 2 for Windows, and what its operand is like; none if it is not known. Most are those that
+/// the Macintosh has too.
+fn known_in_windows(kind: Kind, code: u8) -> Option<(u16, Form)> {
+    Some(match code {
+        0x1d => (0x261b, Same(1)),
+        0x34 | 0x38 | 0x39 => return None,
+        0x5f => (NOTHING, SkipLong),
+        0x73 | 0x74 => (NOTHING, Skip(2)),
+        0x86 => (0x301a, Byte),
+        0x87 | 0x88 => (0x501b + u16::from(code - 0x87), Word),
+        0x89 => (0x301d, Byte),
+        0x8b..=0x8e => (0xb01f + u16::from(code - 0x8b), Word),
+        0x8f | 0x90 => (0x9023 + u16::from(code - 0x8f), Word),
+        0x91 => (0xb025, Word),
+        0x95 | 0x96 => (0x3403 + u16::from(code - 0x95), Byte),
+        _ if kind == Kind::Windows1 => return known(code),
+        // What came with Word 2.
+        0x25 => (0x2423, Byte),
+        0x26..=0x2b => (LINES + u16::from(code - 0x26), NewLine),
+        0x2d => (0x442b, Word),
+        0x2e => (NOTHING, Skip(1)),
+        0x2f => (0x442d, Word),
+        0x30 | 0x31 => (0x842e + u16::from(code - 0x30), Word),
+        0x97 => (0xd605, NewLines),
+        0x98 => return None,
+        0x9a => (0xd608, Cells),
+        0x9b => (0xd609, SameLong),
+        0x9c => (0x740a, Same(4)),
+        _ => return known(code),
+    })
+}
+
+/// The code of Word 97 for one of Word 4 and 5 for the Macintosh, and what its operand is like; none if it is not known.
 fn known(code: u8) -> Option<(u16, Form)> {
     Some(match code {
         // Paragraphs.
@@ -155,10 +192,14 @@ fn of_word_3(code: u8, of: Of) -> Option<u8> {
     }
 }
 
-/// The number that a style has here for the one that the file has. Word's own count down from the last one there: the headings first.
-pub(super) fn style(own: u8) -> u16 {
+/// The number that a style has here for the one that the file has. Word's own count down from the last one there: the headings first,
+/// as they are in Word 97 too. In Windows there is another one before these.
+pub(super) fn style(kind: Kind, own: u8) -> u16 {
+    const HEADINGS: u16 = 9;
     match own {
         0 => 0,
+        255 if !kind.is_of_mac() => HEADINGS + 1,
+        246..255 if !kind.is_of_mac() => 255 - u16::from(own),
         super::FIRST_KNOWN.. => 256 - u16::from(own),
         _ => super::KNOWN + u16::from(own),
     }
@@ -179,14 +220,14 @@ fn line(bits: u16) -> [u8; 4] {
     [eighths as u8, kind, 0, (bits >> 9 & 31) as u8 | (bits >> 9 & 0x20) as u8]
 }
 
-/// A kind of tab stop, whose bits are the other way round in Word 97.
+/// A kind of tab stop of the Macintosh, whose bits are the other way round in Word 97.
 fn tab(byte: u8) -> u8 {
     byte >> 5 | (byte >> 2 & 7) << 3
 }
 
 /// A row of changes as Word 97 has them.
 pub(super) struct Translator<'o> {
-    pub(super) is_word_3: bool,
+    pub(super) kind: Kind,
     /// Gives the place of a font by its number.
     pub(super) font: &'o mut dyn FnMut(u16) -> u16,
     pub(super) out: &'o mut Vec<u8>,
@@ -211,18 +252,23 @@ impl Translator<'_> {
             if *code == 0 {
                 return rest.iter().all(|&byte| byte == 0);
             }
-            let code = if self.is_word_3 { of_word_3(*code, of) } else { Some(*code) };
-            let Some((new, form)) = code.and_then(known) else { return false };
+            let known = match self.kind {
+                Kind::Mac3 => of_word_3(*code, of).and_then(known),
+                Kind::Mac => known(*code),
+                kind => known_in_windows(kind, *code),
+            };
+            let Some((new, form)) = known else { return false };
             let (from, len) = match form {
                 Bare => (0, 0),
                 Byte | Wide | Style | FramePlace | OldLine | OldLinePlace | Spacing | Color => (0, 1),
-                Word | LineHeight | Line | Font | CellsOnly => (0, 2),
+                Word | LineHeight | Line | NewLine | Font | CellsOnly => (0, 2),
                 SizeAndPlace => (0, 3),
                 CellsAndWidth => (0, 4),
                 LinesOfCells => (0, 5),
-                Skip(len) => (0, usize::from(len)),
-                Cells => (2, usize::from(word(after, 0).unwrap_or(0)).saturating_sub(1)),
-                SkipLong | Tabs | NearTabs | LongSize | Shade | Shades => {
+                NewLines => (0, 12),
+                Skip(len) | Same(len) => (0, usize::from(len)),
+                Cells => (2, usize::from(self.kind.word(after, 0).unwrap_or(0)).saturating_sub(1)),
+                SkipLong | SameLong | Tabs | NearTabs | LongSize | Shade | Shades => {
                     (1, after.first().copied().map_or(0, usize::from))
                 }
             };
@@ -248,7 +294,9 @@ impl Translator<'_> {
 
     fn one(&mut self, new: u16, form: Form, operand: &[u8]) {
         let byte = operand.first().copied().unwrap_or(0);
-        let number = word(operand, 0).unwrap_or(0);
+        let kind = self.kind;
+        let word = |at: usize| kind.word(operand, at).unwrap_or(0);
+        let number = word(0);
         let out = &mut *self.out;
         match form {
             Bare => put(new, &[0], out),
@@ -256,18 +304,23 @@ impl Translator<'_> {
             Byte => put(new, &[byte], out),
             Wide => put(new, &i16::from(byte as i8).to_le_bytes(), out),
             Word => put(new, &number.to_le_bytes(), out),
-            CellsOnly => put(new, operand, out),
-            Style => put(new, &style(byte).to_le_bytes(), out),
+            CellsOnly | Same(_) | SameLong => put(new, operand, out),
+            Style => put(new, &style(kind, byte).to_le_bytes(), out),
             LineHeight => put(new, &[number.to_le_bytes(), [0; 2]].concat(), out),
-            Tabs => put_tabs(new, operand, 1, out),
-            NearTabs => put_tabs(new, operand, 2, out),
+            Tabs => put_tabs(kind, new, operand, 1, out),
+            NearTabs => put_tabs(kind, new, operand, 2, out),
             Line => put(new, &line(number), out),
+            NewLine => put(new, &line_of_word_6(number), out),
+            NewLines => {
+                let lines: Vec<u8> = (0..6).flat_map(|k| line_of_word_6(word(2 * k))).collect();
+                put(new, &lines, out);
+            }
             Font => {
                 let font = (self.font)(number).to_le_bytes();
                 (new..new + 3).for_each(|code| put(code, &font, self.out));
             }
-            Spacing => put(new, &spacing(byte).to_le_bytes(), out),
-            Color => put(new, &[color(byte)], out),
+            Spacing => put(new, &spacing(kind, byte).to_le_bytes(), out),
+            Color => put(new, &[color(kind, byte)], out),
             SizeAndPlace => {
                 if byte != 0 {
                     put(SIZE, &[byte, 0], out);
@@ -278,15 +331,15 @@ impl Translator<'_> {
             }
             LongSize => put(new, &number.to_le_bytes(), out),
             CellsAndWidth => {
-                let width = word(operand, 2).unwrap_or(0).to_le_bytes();
+                let width = word(2).to_le_bytes();
                 put(new, &[operand[0], operand[1], width[0], width[1]], out);
             }
             LinesOfCells => {
                 let mut all = operand[..3].to_vec();
-                all.extend(line(word(operand, 3).unwrap_or(0)));
+                all.extend(line_of_cell(kind, word(3)));
                 put(new, &all, out);
             }
-            Cells => put_cells(new, operand, out),
+            Cells => put_cells(kind, new, operand, out),
             Shade => put(new, &shade(number), out),
             Shades => {
                 // Word 97 has them in stretches of so many cells.
@@ -319,35 +372,37 @@ impl Translator<'_> {
     /// and that. Its end is missing where it is zero. A thing that is so in the style is not so with the bit.
     pub(super) fn look(&mut self, bytes: &[u8], picture: Option<u32>) {
         const OPPOSITE: u8 = 0x81;
-        let mut all = [0; 12];
-        for (to, from) in all.iter_mut().zip(bytes) {
-            *to = *from;
+        let look = Look::of(self.kind, bytes);
+        for (k, _) in (0..8).zip(look.is).filter(|(_, is)| *is) {
+            put(0x0835 + k, &[OPPOSITE], self.out);
         }
-        for k in 0..8 {
-            if all[0] & 0x80 >> k != 0 {
-                put(0x0835 + k, &[OPPOSITE], self.out);
-            }
+        // What was taken out, and what came in, while changes were kept.
+        for (code, _) in [0x0800, 0x0801].into_iter().zip(look.is_revised).filter(|(_, is)| *is) {
+            put(code, &[1], self.out);
         }
-        let says = |bit: u8| all[1] & bit != 0;
-        if says(0x10) {
-            self.one(0x4a4f, Font, &all[2..4]);
+        if let Some(font) = look.font {
+            let font = (self.font)(font).to_le_bytes();
+            (0x4a4f..0x4a52).for_each(|code| put(code, &font, self.out));
         }
-        if says(0x08) && all[4] != 0 {
-            put(SIZE, &[all[4], 0], self.out);
+        if let Some(size) = look.size.filter(|size| *size != 0) {
+            put(SIZE, &[size, 0], self.out);
         }
-        if says(0x04) {
-            put(0x2a3e, &[all[7] >> 1 & 7], self.out);
+        if let Some(line) = look.line {
+            put(0x2a3e, &[line], self.out);
         }
-        if says(0x02) {
-            self.one(RAISED, Wide, &all[5..6]);
+        if let Some(raised) = look.raised {
+            put(RAISED, &raised.to_le_bytes(), self.out);
         }
-        if says(0x01) {
-            self.one(0x8840, Spacing, &all[6..7]);
+        if let Some(room) = look.spacing {
+            put(0x8840, &spacing(self.kind, room).to_le_bytes(), self.out);
         }
-        if says(0x20) {
-            put(0x2a42, &[color(all[7] >> 4)], self.out);
+        if let Some(number) = look.color {
+            put(0x2a42, &[color(self.kind, number)], self.out);
         }
-        if says(0x40) {
+        if let Some(language) = look.language {
+            put(0x486d, &language.to_le_bytes(), self.out);
+        }
+        if look.is_special {
             match picture {
                 Some(at) => put(0x6a03, &at.to_le_bytes(), self.out),
                 None => put(0x0855, &[1], self.out),
@@ -356,25 +411,117 @@ impl Translator<'_> {
     }
 }
 
-/// Where the picture is that a character stands for, by what is said of that.
-pub(super) fn picture_at(look: &[u8]) -> Option<u32> {
-    let mut all = [0; 12];
-    for (to, from) in all.iter_mut().zip(look) {
-        *to = *from;
+/// What a page or a style says of characters. What it does not say is none.
+#[derive(Debug, Default)]
+struct Look {
+    /// Bold, italic, struck through, outlined, with a shadow, in small capitals, in capitals, hidden: whether each is the other way
+    /// round as in the style.
+    is: [bool; 8],
+    /// Whether it was taken out, and whether it came in.
+    is_revised: [bool; 2],
+    /// The character stands for something else.
+    is_special: bool,
+    font: Option<u16>,
+    /// In half points.
+    size: Option<u8>,
+    /// The kind of line below.
+    line: Option<u8>,
+    /// How far it is raised, in half points.
+    raised: Option<i16>,
+    spacing: Option<u8>,
+    color: Option<u8>,
+    language: Option<u16>,
+    /// Where the picture is that the character stands for.
+    picture: u32,
+}
+
+impl Look {
+    fn of(kind: Kind, bytes: &[u8]) -> Look {
+        let mut all = [0; 18];
+        for (to, from) in all.iter_mut().zip(bytes) {
+            *to = *from;
+        }
+        let word = |at: usize| kind.word(&all, at).unwrap_or(0);
+        // The first byte of the four is something else.
+        let picture = |at: usize| kind.long(&all, at).unwrap_or(0) & 0xff_ffff;
+        let raised = |byte: u8| i16::from(byte as i8);
+        if kind.is_of_mac() {
+            let says = |bit: u8| all[1] & bit != 0;
+            return Look {
+                is: std::array::from_fn(|k| all[0] & 0x80 >> k != 0),
+                is_revised: [false; 2],
+                is_special: says(0x40),
+                font: says(0x10).then(|| word(2)),
+                size: says(0x08).then_some(all[4]),
+                line: says(0x04).then_some(all[7] >> 1 & 7),
+                raised: says(0x02).then(|| raised(all[5])),
+                spacing: says(0x01).then_some(all[6]),
+                color: says(0x20).then_some(all[7] >> 4),
+                language: None,
+                picture: picture(8),
+            };
+        }
+        let is = |bit: u8| all[0] & bit != 0;
+        // Text that was taken out is struck through in Word 1, and nothing tells the two apart.
+        let is_2 = kind == Kind::Windows2;
+        let is_struck = if is_2 { all[1] & 4 != 0 } else { is(0x04) };
+        let own = Look {
+            is: [is(0x01), is(0x02), is_struck, is(0x08), false, is(0x20), is(0x40), is(0x80)],
+            is_revised: [is_2 && is(0x04), all[1] & 1 != 0],
+            is_special: all[1] & 2 != 0,
+            ..Look::default()
+        };
+        if !is_2 {
+            let says = |bit: u8| all[1] & bit != 0;
+            return Look {
+                font: says(0x08).then(|| word(2)),
+                size: says(0x10).then_some(all[4]),
+                line: says(0x20).then_some(all[7] >> 4 & 7),
+                raised: says(0x40).then(|| raised(all[5])),
+                spacing: says(0x80).then_some(all[6]),
+                color: says(0x04).then_some(all[7] & 15),
+                picture: picture(8),
+                ..own
+            };
+        }
+        let says = |bit: u8| all[2] & bit != 0;
+        Look {
+            font: says(0x02).then(|| word(4)),
+            size: says(0x04).then_some(all[6]),
+            line: says(0x08).then_some(all[9] >> 5),
+            raised: says(0x10).then(|| raised(all[10])),
+            spacing: says(0x20).then_some(all[8]),
+            color: says(0x01).then_some(all[9] & 31),
+            language: says(0x40).then(|| word(12)),
+            picture: picture(14),
+            ..own
+        }
     }
-    // The first byte of the four is something else.
-    (all[1] & 0x40 != 0).then(|| long(&all, 8).unwrap_or(0) & 0xff_ffff).filter(|at| *at > 0)
 }
 
-/// Sixteenths of a point as twips.
-fn spacing(byte: u8) -> i16 {
-    let sixteenths = i16::from(byte as i8);
-    sixteenths * 5 / 4
+/// Where the picture is that a character stands for, by what is said of that.
+pub(super) fn picture_at(kind: Kind, look: &[u8]) -> Option<u32> {
+    let look = Look::of(kind, look);
+    Some(look.picture).filter(|at| look.is_special && *at > 0)
 }
 
-/// The number that Word 97 has for a colour: one more, for its first one is for text that has none.
-fn color(number: u8) -> u8 {
-    if matches!(number, 1..=7) { number + 1 } else { 0 }
+/// How far letters stand apart, in twips: on the Macintosh it is said in sixteenths of a point, and in Windows in quarters, in six bits,
+/// of which those from 57 on are less than none.
+fn spacing(kind: Kind, byte: u8) -> i16 {
+    if kind.is_of_mac() {
+        return i16::from(byte as i8) * 5 / 4;
+    }
+    let quarters = i16::from(byte & 63);
+    5 * if quarters >= 57 { quarters - 64 } else { quarters }
+}
+
+/// The number that Word 97 has for a colour. On the Macintosh it is one more, for its first one is for text that has none.
+fn color(kind: Kind, number: u8) -> u8 {
+    match number {
+        1..=7 if kind.is_of_mac() => number + 1,
+        1..=16 if !kind.is_of_mac() => number,
+        _ => 0,
+    }
 }
 
 /// Says that a section has one header, for all its pages.
@@ -395,7 +542,7 @@ fn shade(hundredths: u16) -> [u8; 10] {
 }
 
 /// Tab stops that go, each with so many numbers, and those that come.
-fn put_tabs(new: u16, operand: &[u8], numbers: usize, out: &mut Vec<u8>) {
+fn put_tabs(kind: Kind, new: u16, operand: &[u8], numbers: usize, out: &mut Vec<u8>) {
     let mut all = operand.to_vec();
     let turn = |all: &mut [u8]| all.as_chunks_mut::<2>().0.iter_mut().for_each(|pair| pair.swap(0, 1));
     let gone = usize::from(operand.first().copied().unwrap_or(0)) * 2 * numbers;
@@ -404,23 +551,35 @@ fn put_tabs(new: u16, operand: &[u8], numbers: usize, out: &mut Vec<u8>) {
     if kinds + usize::from(come) > all.len() {
         return;
     }
-    turn(&mut all[1..1 + gone]);
-    turn(&mut all[2 + gone..kinds]);
-    all[kinds..].iter_mut().for_each(|kind| *kind = tab(*kind));
+    if kind.is_of_mac() {
+        turn(&mut all[1..1 + gone]);
+        turn(&mut all[2 + gone..kinds]);
+        all[kinds..].iter_mut().for_each(|kind| *kind = tab(*kind));
+    }
     put(new, &all, out);
 }
 
-fn put_cells(new: u16, operand: &[u8], out: &mut Vec<u8>) {
+/// The line of a cell.
+fn line_of_cell(kind: Kind, bits: u16) -> [u8; 4] {
+    if kind == Kind::Windows2 { line_of_word_6(bits) } else { line(bits) }
+}
+
+fn put_cells(kind: Kind, new: u16, operand: &[u8], out: &mut Vec<u8>) {
+    const CELL: usize = 10;
     let count = usize::from(operand.first().copied().unwrap_or(0));
     let edges = (1 + 2 * (count + 1)).min(operand.len());
-    let mut all = operand[..edges].to_vec();
-    if let Some(edges) = all.get_mut(1..) {
-        edges.as_chunks_mut::<2>().0.iter_mut().for_each(|pair| pair.swap(0, 1));
+    let mut all = operand[..1.min(edges)].to_vec();
+    for at in (1..edges).step_by(2) {
+        all.extend(kind.word(&operand[..edges], at).unwrap_or(0).to_le_bytes());
     }
-    for cell in operand[edges..].as_chunks::<10>().0.iter().take(count) {
+    // The end of the last one is missing where it is zero.
+    for cell in operand[edges..].chunks(CELL).take(count) {
+        let mut own = [0; CELL];
+        own[..cell.len()].copy_from_slice(cell);
         // Whether it is the first of some that are one, or goes on with that.
-        all.extend([cell[0] >> 7 | cell[0] >> 5 & 2, 0, 0, 0]);
-        all.extend((0..4).flat_map(|k| line(word(cell, 2 + 2 * k).unwrap_or(0))));
+        let joined = if kind.is_of_mac() { own[0] >> 7 | own[0] >> 5 & 2 } else { own[0] & 3 };
+        all.extend([joined, 0, 0, 0]);
+        all.extend((0..4).flat_map(|k| line_of_cell(kind, kind.word(&own, 2 + 2 * k).unwrap_or(0))));
     }
     put(new, &all, out);
 }

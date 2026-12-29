@@ -59,6 +59,39 @@ pub(super) struct LetterLook {
     pub(super) is_of_mac: Option<bool>,
     /// The characters stand for something else.
     pub(super) is_special: bool,
+    /// What stands behind the letters.
+    pub(super) next: Option<u8>,
+}
+
+/// What the codes below the letters are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Signs {
+    /// Those of Word 97.
+    #[default]
+    Same,
+    /// Those of Word 3 to 5 for the Macintosh.
+    OfMac,
+    /// Those of Word 1 and 2 for Windows, where two of them end a paragraph.
+    OfWindows,
+}
+
+impl Signs {
+    /// What stands for a code below the letters, with the byte behind it.
+    fn unit(self, byte: u8, next: Option<u8>, is_special: bool) -> u16 {
+        match (self, byte) {
+            (Signs::OfMac, _) => sign_of_mac(byte, is_special),
+            // The first of the two that end a paragraph, or a cell, shows nothing. One that ends none came from another system.
+            (Signs::OfWindows, 0x0d) => {
+                if next.is_none_or(|next| next < 0x20) {
+                    0
+                } else {
+                    0x0b
+                }
+            }
+            (Signs::OfWindows, 0x0a) => 0x0d,
+            _ => byte.into(),
+        }
+    }
 }
 
 /// Reads letters by their fonts.
@@ -69,8 +102,7 @@ pub(super) struct Letters {
     windows: u16,
     /// That of each font that has its own.
     pub(super) pages: Vec<Option<u16>>,
-    /// The codes below the letters are those of Word 3 to 5 for the Macintosh.
-    pub(super) is_with_signs: bool,
+    pub(super) signs: Signs,
     /// The characters from 0x80 on of sets with one byte for each, as they were made.
     known: Vec<(u16, Box<[u16; 128]>)>,
 }
@@ -88,7 +120,7 @@ impl Letters {
     pub(super) fn new(language: u16, is_of_mac: bool) -> Letters {
         let windows = page_of_language(language);
         let usual = if is_of_mac { charset::MAC_ROMAN } else { windows };
-        Letters { usual, windows, pages: Vec::new(), is_with_signs: false, known: Vec::new() }
+        Letters { usual, windows, pages: Vec::new(), signs: Signs::Same, known: Vec::new() }
     }
 
     /// The character set of text in a font. Text can say that it is not of the kind of system that the file is of.
@@ -108,15 +140,16 @@ impl Letters {
             self.put_pairs(bytes, page, out);
             return;
         }
+        let signs = self.signs;
         if is_of_two_bytes(page) {
-            put_mixed(page, bytes, out);
+            put_mixed(page, bytes, signs, look.next, out);
             return;
         }
-        let is_with_signs = self.is_with_signs;
         let upper = self.upper(page);
-        for &byte in bytes {
+        for (at, &byte) in bytes.iter().enumerate() {
+            let next = bytes.get(at + 1).copied().or(look.next);
             let unit = match byte {
-                ..0x20 if is_with_signs => sign_of_mac(byte, look.is_special),
+                ..0x20 => signs.unit(byte, next, look.is_special),
                 _ => byte.checked_sub(0x80).map_or(byte.into(), |at| upper[usize::from(at)]),
             };
             out.extend(unit.to_le_bytes());
@@ -178,7 +211,7 @@ fn sign_of_mac(byte: u8, is_special: bool) -> u16 {
 }
 
 /// Text in which some characters have two bytes. Behind these is a zero, which shows nothing, so that all places stay.
-fn put_mixed(page: u16, bytes: &[u8], out: &mut Vec<u8>) {
+fn put_mixed(page: u16, bytes: &[u8], signs: Signs, next: Option<u8>, out: &mut Vec<u8>) {
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
         let len = if is_first_of_two(page, byte) && bytes.get(at + 1).is_some_and(|&next| next >= 0x30) {
@@ -188,7 +221,8 @@ fn put_mixed(page: u16, bytes: &[u8], out: &mut Vec<u8>) {
         };
         let mut units = [0_u16; 2];
         if byte < 0x80 {
-            units[0] = byte.into();
+            let next = bytes.get(at + 1).copied().or(next);
+            units[0] = if byte < 0x20 { signs.unit(byte, next, false) } else { byte.into() };
         } else {
             let text = charset::decode(page, &bytes[at..at + len]);
             for (unit, own) in units.iter_mut().zip(text.encode_utf16()) {

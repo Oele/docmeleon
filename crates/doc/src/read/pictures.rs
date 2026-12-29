@@ -12,7 +12,7 @@ use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 use super::old_pictures::{self, Head};
 use crate::bytes::{long, part, wide, word};
 use crate::fib::table;
-use crate::old::mac::PICTURE as PICTURE_OF_MAC;
+use crate::old::early::mac::PICTURE as PICTURE_OF_MAC;
 use crate::records::Records;
 
 /// Of a picture, as what is cut off is counted.
