@@ -3,6 +3,7 @@
 use docmeleon_core::Error;
 
 use crate::bytes::{long, word};
+use crate::old::mac::is_of_mac;
 
 /// Places in the list of a file's tables ([MS-DOC] 2.5.6), counted from 0.
 pub(crate) mod table {
@@ -70,21 +71,24 @@ pub(crate) const WORD_2007: u16 = 0x112;
 /// The head of the main stream.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fib {
-    /// The version: 101 for Word 6, 104 for Word 95, 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
+    /// The version: 3 for Word 3 for the Macintosh, 0x1C for Word 4 there and 0x23 for Word 5; 101 for Word 6, 104 for Word 95, 0xC1 for Word 97, 0xD9 for 2000, 0x101 for 2002, 0x10C for 2003 and 0x112 for 2007.
     pub version: u16,
     /// Sixteen things that are so or not, such as whether the file was saved fast.
     pub flags: u16,
     /// How many characters the parts of the text have: the main text, footnotes, headers and footers, macros, comments, endnotes,
     /// text boxes, and text boxes in headers and footers.
     pub lengths: [u32; 8],
-    /// Where the tables are in the table stream, and how long they are. Files of Word 6 and 95 have no such stream: there it is
-    /// the stream with the text, but see [`Records`](crate::Records).
+    /// Where the tables are in the table stream, and how long they are. Files before Word 97 have no such stream: see
+    /// [`Records`](crate::Records).
     pub tables: Vec<(u32, u32)>,
 }
 
 impl Fib {
     /// Reads the head.
     pub fn read(main: &[u8]) -> Result<Fib, Error> {
+        if is_of_mac(main) {
+            return crate::old::mac::fib(main);
+        }
         let mark = word(main, 0).unwrap_or(0);
         let is_old = OLD_MARKS.contains(&mark);
         // Word 1 and 2 have others.
@@ -123,9 +127,14 @@ impl Fib {
         })
     }
 
-    /// Whether it is a file of Word 6 or 95.
+    /// Whether it is a file of a version before Word 97.
     pub fn is_old(&self) -> bool {
-        OLD.contains(&self.version)
+        self.version <= *OLD.end()
+    }
+
+    /// Whether it is a file of Word 3, 4 or 5 for the Macintosh.
+    pub fn is_of_mac(&self) -> bool {
+        self.version < *OLD.start()
     }
 
     /// Whether the tables are in the stream "1Table" and not in "0Table".

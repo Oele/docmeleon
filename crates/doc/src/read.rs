@@ -102,7 +102,8 @@ impl<'r> Reader<'r> {
         let sheet = Sheet::read(records, &fonts, &mut lists, &mut document, &mut lost, &mut budget)?;
         let pictures = Pictures::new(records, &mut budget)?;
         let text = Text::new(records, &mut budget)?;
-        document.info = info::read(&records.summary);
+        document.info =
+            if records.fib.is_of_mac() { records.info.clone() } else { info::read(&records.summary) };
         let mut reader = Reader {
             records,
             budget,
@@ -126,6 +127,10 @@ impl<'r> Reader<'r> {
         };
         for (what, how) in std::mem::take(&mut reader.lost) {
             reader.losses.add(what, how, Place::Document);
+        }
+        if records.fib.is_of_mac() && records.fonts.iter().any(|font| font.name.is_empty()) {
+            // Before Word 5 a file says only the number that a font had on its own computer.
+            reader.losses.add(What::Font, How::Approximated, Place::Document);
         }
         if records.is_damaged {
             reader.losses.add(What::Damage, How::Dropped, Place::Document);

@@ -20,6 +20,7 @@ use super::text::{CELL, ParaAt, west};
 use crate::bytes::{long, part, word};
 use crate::fib::{Part, WORD_2002};
 use crate::names::{name_of_field, number_of_field};
+use crate::old::mac::sign as sign_of_mac;
 
 /// A mark of a note that is not its number has at most so many letters.
 const LONGEST_MARK: u32 = 20;
@@ -410,6 +411,13 @@ impl Reader<'_> {
     /// Takes one character: a letter, or something that stands for something else.
     fn unit(&mut self, unit: u16, at: u32, units: &mut Vec<u16>, part: Part) -> Result<(), Error> {
         let is_special = self.at.run.marks.is_special;
+        if is_special
+            && self.records.fib.is_of_mac()
+            && let Some(sign) = sign_of_mac(unit)
+        {
+            self.put_units(units)?;
+            return self.sign_of_mac(sign);
+        }
         let plain = match unit {
             0x28 if is_special && self.at.run.marks.sign.is_some() => None,
             0x1e => Some(0x2011),
@@ -454,6 +462,11 @@ impl Reader<'_> {
                 let font = (self.fonts.name(font), self.fonts.has_signs(font));
                 self.put_sign(code.into(), Some(font), None)
             }
+            // Word 5 for the Macintosh and before it have it at the begin of a formula in the text, which stays as it is.
+            0x06 if self.records.fib.is_of_mac() => {
+                self.lose(What::Field, How::Replaced);
+                Ok(())
+            }
             _ if !is_special => Ok(()),
             0x01 => self.picture(),
             0x02 if matches!(part, Part::Footnotes | Part::Endnotes) => self.put(InlineKind::NoteNumber),
@@ -465,6 +478,21 @@ impl Reader<'_> {
             0x08 => self.drawing(at),
             _ => Ok(()),
         }
+    }
+
+    /// A sign that stands for something else in Word for the Macintosh.
+    fn sign_of_mac(&mut self, sign: u8) -> Result<(), Error> {
+        let kind = match sign {
+            2 => FieldKind::PageNumber,
+            3 => FieldKind::Date,
+            4 => FieldKind::Time,
+            0x1d => FieldKind::of_word("DATE \\@ \"MMM d, yyyy\""),
+            _ => {
+                self.lose(What::Field, How::Dropped);
+                return Ok(());
+            }
+        };
+        self.put(InlineKind::Field(Field { kind, result: Vec::new() }))
     }
 
     fn picture(&mut self) -> Result<(), Error> {

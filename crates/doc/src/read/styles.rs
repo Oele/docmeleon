@@ -14,6 +14,7 @@ use super::lists::Lists;
 use super::old_lists::{Asked, Maker};
 use super::properties::{Fonts, ItemOf, read_chars, read_paras, with_long_ones};
 use super::tables::TableStyles;
+use crate::fib::table;
 use crate::names::{NO_STYLE, name_of, shown_name};
 use crate::prl::prls;
 use crate::records::{Records, StyleOf};
@@ -109,7 +110,8 @@ impl Sheet {
         Ok(sheet)
     }
 
-    /// Without a word on it text is of 10 points, and no line of a paragraph stands alone on a page.
+    /// Without a word on it text is of 10 points, and no line of a paragraph stands alone on a page. In Word for the Macintosh it is of
+    /// 12 points, and the document says whether lines may stand alone.
     fn defaults(&mut self, records: &Records, fonts: &Fonts) {
         let [west, east, _, complex] = records.usual_fonts;
         let Chars { props, east: of_east, complex: of_complex, font, .. } = &mut self.chars;
@@ -117,9 +119,11 @@ impl Sheet {
         *font = Some(west);
         of_east.font = fonts.name(east);
         of_complex.font = fonts.name(complex).or_else(|| props.font.clone());
-        props.size = Some(Length::points(10));
-        of_complex.size = Some(Length::points(10));
-        self.paras.props.widow_control = Some(true);
+        let is_of_mac = records.fib.is_of_mac();
+        let size = Some(Length::points(if is_of_mac { 12 } else { 10 }));
+        (props.size, of_complex.size) = (size, size);
+        let bits = records.table(table::SETTINGS).first().copied().unwrap_or(0);
+        self.paras.props.widow_control = Some(!is_of_mac || bits & 2 != 0);
     }
 
     /// The style of the document that a number of the file means, if it is of this kind.

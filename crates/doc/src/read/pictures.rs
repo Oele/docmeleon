@@ -12,6 +12,7 @@ use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 use super::old_pictures::{self, Head};
 use crate::bytes::{long, part, wide, word};
 use crate::fib::table;
+use crate::old::mac::PICTURE as PICTURE_OF_MAC;
 use crate::records::Records;
 
 /// Of a picture, as what is cut off is counted.
@@ -331,6 +332,13 @@ impl Pictures {
             from += 1 + usize::from(bytes.get(from).copied().unwrap_or(0));
         }
         let rest = bytes.get(from..).unwrap_or_default();
+        if kind == PICTURE_OF_MAC {
+            // It is elsewhere in the file.
+            let [at, len] = [14, 18].map(|k| long(bytes, k).unwrap_or(0) as usize);
+            let own = part(data, at, len);
+            let Some((kind, from)) = picture_of(own) else { return Ok(None) };
+            return self.old(&head, kind, &own[from..], document, budget).map(Some);
+        }
         if !matches!(kind, 0x64 | 0x66) {
             let Some((kind, own)) = old_pictures::picture(kind, bytes, rest, budget)? else {
                 return Ok(None);

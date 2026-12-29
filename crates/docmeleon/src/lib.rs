@@ -54,6 +54,9 @@ pub enum Format {
     /// Word's .doc, of Word 6 and 95, which can be read only.
     #[cfg(feature = "doc")]
     Word6,
+    /// Word for the Macintosh, versions 3 to 5, which can be read only.
+    #[cfg(feature = "doc")]
+    MacWord,
     /// Word's .docx, which Word 2007 and later have. What is saved is as Word 2013 and later have it.
     #[cfg(feature = "docx")]
     Docx,
@@ -110,6 +113,8 @@ impl Format {
         Format::Doc,
         #[cfg(feature = "doc")]
         Format::Word6,
+        #[cfg(feature = "doc")]
+        Format::MacWord,
         #[cfg(feature = "docx")]
         Format::Docx,
         #[cfg(feature = "dosword")]
@@ -143,6 +148,8 @@ impl Format {
             Format::Doc => "Word 97 to 2003",
             #[cfg(feature = "doc")]
             Format::Word6 => "Word 6 and 95",
+            #[cfg(feature = "doc")]
+            Format::MacWord => "Word 3 to 5 for the Macintosh",
             #[cfg(feature = "docx")]
             Format::Docx => "Word 2007 and later",
             #[cfg(feature = "dosword")]
@@ -174,7 +181,7 @@ impl Format {
     pub fn extension(self) -> &'static str {
         match self {
             #[cfg(feature = "doc")]
-            Format::Doc | Format::Word6 => "doc",
+            Format::Doc | Format::Word6 | Format::MacWord => "doc",
             #[cfg(feature = "docx")]
             Format::Docx => "docx",
             #[cfg(feature = "dosword")]
@@ -206,7 +213,7 @@ impl Format {
     pub fn can_save(self) -> bool {
         match self {
             #[cfg(feature = "doc")]
-            Format::Word6 => false,
+            Format::Word6 | Format::MacWord => false,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
@@ -224,7 +231,9 @@ impl Format {
             #[cfg(feature = "doc")]
             Format::Doc if docmeleon_doc::is_doc(data) && !docmeleon_doc::is_old_doc(data) => Match::Sure,
             #[cfg(feature = "doc")]
-            Format::Doc | Format::Word6 => Match::No,
+            Format::MacWord if docmeleon_doc::is_mac_doc(data) => Match::Sure,
+            #[cfg(feature = "doc")]
+            Format::Doc | Format::Word6 | Format::MacWord => Match::No,
             #[cfg(feature = "docx")]
             Format::Docx if docmeleon_docx::is_docx(data) => Match::Sure,
             #[cfg(feature = "docx")]
@@ -327,8 +336,10 @@ pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, E
     let _ = (data, limits);
     match format {
         #[cfg(feature = "doc")]
-        Format::Doc | Format::Word6 => {
-            if docmeleon_doc::is_old_doc(data) != (format == Format::Word6) {
+        Format::Doc | Format::Word6 | Format::MacWord => {
+            let is_other = docmeleon_doc::is_old_doc(data) != (format == Format::Word6)
+                || docmeleon_doc::is_mac_doc(data) != (format == Format::MacWord);
+            if is_other {
                 return Err(Error::NotThisFormat);
             }
             let (document, losses) = docmeleon_doc::open(data, limits)?;
@@ -405,7 +416,7 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "doc")]
-        Format::Word6 => Err(Error::UnsupportedVersion),
+        Format::Word6 | Format::MacWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "docx")]
         Format::Docx => {
             let (data, losses) = docmeleon_docx::save(document, limits)?;
@@ -520,7 +531,7 @@ mod tests {
 
     #[cfg(feature = "doc")]
     #[test]
-    fn the_two_kinds_of_doc() {
+    fn the_three_kinds_of_doc() {
         let limits = Limits::default();
         let new = save(&Document::default(), Format::Doc, &limits).unwrap().data;
         // The head of an old one, whose text is one paragraph without a word.
@@ -531,7 +542,16 @@ mod tests {
             stream[at] = byte;
         }
         let old = doc::File::from_streams([("WordDocument", stream)]).unwrap().to_bytes();
-        for (data, format, other) in [(new, Format::Doc, Format::Word6), (old, Format::Word6, Format::Doc)] {
+        // One for the Macintosh, with one paragraph without a word too.
+        let mut mac = vec![0; 0x101];
+        for (at, byte) in [(0, 0xfe), (1, 0x37), (3, 0x23), (0x16, 1), (0x27, 1), (0x100, 13)] {
+            mac[at] = byte;
+        }
+        for (data, format, other) in [
+            (new, Format::Doc, Format::Word6),
+            (old, Format::Word6, Format::MacWord),
+            (mac, Format::MacWord, Format::Doc),
+        ] {
             assert_eq!(recognise(&data), (Match::Sure, vec![format]));
             assert_eq!(open(&data, &limits).unwrap().format, format);
             assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));

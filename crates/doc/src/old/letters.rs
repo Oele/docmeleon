@@ -1,6 +1,10 @@
 //! The letters of old files, which have a byte each in the character set of their font.
 
 use docmeleon_packing::charset;
+use docmeleon_packing::mac_font::CHICAGO_SIGNS;
+
+/// In text of Word for the Macintosh a sign that stands for something else, such as the page number, is this and its own number.
+pub(super) const SIGN_OF_MAC: u16 = 0xee00;
 
 /// The character set that Windows numbers so for a font; none if the font has that of the file. This is so with the number for the
 /// Macintosh (77) too: a file of Windows can have it, and its letters are those of Windows all the same.
@@ -53,6 +57,8 @@ pub(super) struct LetterLook {
     pub(super) font: u16,
     /// Whether the text says to be of the Macintosh, or not to be of it.
     pub(super) is_of_mac: Option<bool>,
+    /// The characters stand for something else.
+    pub(super) is_special: bool,
 }
 
 /// Reads letters by their fonts.
@@ -63,6 +69,8 @@ pub(super) struct Letters {
     windows: u16,
     /// That of each font that has its own.
     pub(super) pages: Vec<Option<u16>>,
+    /// The codes below the letters are those of Word 3 to 5 for the Macintosh.
+    pub(super) is_with_signs: bool,
     /// The characters from 0x80 on of sets with one byte for each, as they were made.
     known: Vec<(u16, Box<[u16; 128]>)>,
 }
@@ -80,7 +88,7 @@ impl Letters {
     pub(super) fn new(language: u16, is_of_mac: bool) -> Letters {
         let windows = page_of_language(language);
         let usual = if is_of_mac { charset::MAC_ROMAN } else { windows };
-        Letters { usual, windows, pages: Vec::new(), known: Vec::new() }
+        Letters { usual, windows, pages: Vec::new(), is_with_signs: false, known: Vec::new() }
     }
 
     /// The character set of text in a font. Text can say that it is not of the kind of system that the file is of.
@@ -104,9 +112,13 @@ impl Letters {
             put_mixed(page, bytes, out);
             return;
         }
+        let is_with_signs = self.is_with_signs;
         let upper = self.upper(page);
         for &byte in bytes {
-            let unit = byte.checked_sub(0x80).map_or(byte.into(), |at| upper[usize::from(at)]);
+            let unit = match byte {
+                ..0x20 if is_with_signs => sign_of_mac(byte, look.is_special),
+                _ => byte.checked_sub(0x80).map_or(byte.into(), |at| upper[usize::from(at)]),
+            };
             out.extend(unit.to_le_bytes());
         }
     }
@@ -148,6 +160,23 @@ impl Letters {
     }
 }
 
+/// What Word 3 to 5 for the Macintosh have below the letters. The numbers of notes have another code than later, and what are parts of
+/// fields later are signs of the font for menus.
+fn sign_of_mac(byte: u8, is_special: bool) -> u16 {
+    match byte {
+        // The ends of cells, paragraphs, lines, pages and columns, tabs, and the begin of a formula.
+        0x06 | 0x07 | 0x09 | 0x0b..=0x0e => byte.into(),
+        // No sign of Word, but text that came from another system ends lines with it.
+        0x0a => 0x0b,
+        0x01 if is_special => 1,
+        0x05 if is_special => 2,
+        _ if is_special => SIGN_OF_MAC + u16::from(byte),
+        0x11..=0x14 => CHICAGO_SIGNS[usize::from(byte - 0x11)] as u16,
+        0x1e | 0x1f => byte.into(),
+        _ => 0,
+    }
+}
+
 /// Text in which some characters have two bytes. Behind these is a zero, which shows nothing, so that all places stay.
 fn put_mixed(page: u16, bytes: &[u8], out: &mut Vec<u8>) {
     let mut at = 0;
@@ -177,7 +206,7 @@ mod tests {
 
     fn read(letters: &mut Letters, bytes: &[u8], is_wide: bool, font: u16) -> String {
         let mut out = Vec::new();
-        letters.put(bytes, is_wide, LetterLook { font, is_of_mac: None }, &mut out);
+        letters.put(bytes, is_wide, LetterLook { font, ..LetterLook::default() }, &mut out);
         assert_eq!(out.len(), if is_wide { bytes.len() } else { 2 * bytes.len() });
         let units: Vec<u16> = out.as_chunks().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
         String::from_utf16(&units).unwrap()

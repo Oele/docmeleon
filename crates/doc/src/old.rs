@@ -1,4 +1,5 @@
 //! Files of Word 6 and 95: their tables, made into those that a file of Word 97 has, so that all that comes after reads one format.
+//! Those of Word for the Macintosh before are in [`mac`].
 //!
 //! There is no open description of these files. [MS-DOC] and the description of Word 97 of 2007 say in places what was different
 //! before; the rest was found by looking at files, and is in docs/doc.md. All is in one stream; text has a byte for a character, in
@@ -6,6 +7,7 @@
 
 mod codes;
 mod letters;
+pub(crate) mod mac;
 pub(crate) mod objects;
 
 use std::borrow::Cow;
@@ -109,11 +111,7 @@ pub(crate) fn records<'a>(
     maker.place_names(budget)?;
     maker.bands(budget)?;
     maker.text(budget)?;
-    let Maker { mut records, added, table, .. } = maker;
-    budget.memory(records.main.len())?;
-    records.main.to_mut().extend(added);
-    records.table = Cow::Owned(table);
-    Ok(records)
+    maker.finish(budget)
 }
 
 /// Letters that each have a byte outside of the text, in the character set of a font or that of the file.
@@ -132,7 +130,16 @@ fn page_of_font(charset: u8, name: &str, is_of_mac: bool) -> Option<u16> {
     if charset == 0 && !is_of_mac { windows_font::character_set(name) } else { page_of_charset(charset) }
 }
 
-impl Maker<'_> {
+impl<'a> Maker<'a> {
+    /// Puts what was made behind the streams.
+    fn finish(self, budget: &mut Budget) -> Result<Records<'a>, Error> {
+        let Maker { mut records, added, table, .. } = self;
+        budget.memory(records.main.len())?;
+        records.main.to_mut().extend(added);
+        records.table = Cow::Owned(table);
+        Ok(records)
+    }
+
     /// Where a table of the old file is in its stream, as far as it is there.
     fn whole(&mut self, which: usize) -> Range<usize> {
         let (at, len) = self.old.table(which);
@@ -351,12 +358,23 @@ impl Maker<'_> {
     fn bands(&mut self, budget: &mut Budget) -> Result<(), Error> {
         let range = self.whole(table::BANDS);
         let settings = self.whole(table::SETTINGS);
-        let places = Places::new(&self.records.main[range], 0);
-        if places.len == 0 {
-            return Ok(());
-        }
+        budget.memory(range.len())?;
+        budget.work(range.len())?;
+        let starts: Vec<u32> = self.records.main[range]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| u32::from_le_bytes(*bytes))
+            .collect();
         // Those that part notes from the text.
-        let mut has = vec![self.records.main[settings].get(1).copied().unwrap_or(0)];
+        let first = self.records.main[settings].get(1).copied().unwrap_or(0);
+        self.put_bands(&starts, first, budget)
+    }
+
+    /// Puts the starts of headers and footers where a file of Word 97 has them. `first` says which lines before notes there are.
+    fn put_bands(&mut self, starts: &[u32], first: u8, budget: &mut Budget) -> Result<(), Error> {
+        let Some(last) = starts.len().checked_sub(1).filter(|&last| last > 0) else { return Ok(()) };
+        let mut has = vec![first];
         for section in &self.records.sections {
             let said = &self.added[section.said.start - self.len..section.said.end - self.len];
             budget.work(1 + said.len())?;
@@ -366,15 +384,14 @@ impl Maker<'_> {
         let from = self.table.len();
         let mut at = 0;
         for (bits, bit) in has.iter().flat_map(|bits| (0..6).map(move |bit| (bits, bit))) {
-            let start = places.start(at);
-            self.table.extend(start.to_le_bytes());
-            if bits >> bit & 1 != 0 && at + 1 < places.len {
+            self.table.extend(starts[at].to_le_bytes());
+            if bits >> bit & 1 != 0 && at + 1 < last {
                 at += 1;
             }
         }
         // Where the last one ends, and the one more.
-        self.table.extend(places.start(at).to_le_bytes());
-        self.table.extend(places.start(places.len).to_le_bytes());
+        self.table.extend(starts[at].to_le_bytes());
+        self.table.extend(starts[last].to_le_bytes());
         self.put_table(table::BANDS, from);
         Ok(())
     }
@@ -510,11 +527,21 @@ impl Maker<'_> {
         Ok(runs)
     }
 
-    /// Puts the text behind the stream in its order, with two bytes for each character, and what is said of it with it.
     fn text(&mut self, budget: &mut Budget) -> Result<(), Error> {
         let pieces = self.pieces(budget)?;
         let chars = self.runs(table::CHARS, budget)?;
         let paras = self.runs(table::PARAS, budget)?;
+        self.weave(pieces, &chars, &paras, budget)
+    }
+
+    /// Puts the text behind the stream in its order, with two bytes for each character, and what is said of it with it.
+    fn weave(
+        &mut self,
+        pieces: Vec<Piece>,
+        chars: &[Run],
+        paras: &[Run],
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
         self.added.resize(self.added.len().next_multiple_of(2), 0);
         for piece in pieces {
             let old = piece.bytes();
@@ -538,7 +565,7 @@ impl Maker<'_> {
                     let of = |style: u16| maker.style_fonts.get(usize::from(style)).copied().flatten();
                     let font = said.font.or_else(|| of(said.style?)).or_else(|| of(number));
                     let font = font.unwrap_or(maker.records.usual_fonts[0]);
-                    let look = LetterLook { font, is_of_mac: said.is_of_mac };
+                    let look = LetterLook { font, is_of_mac: said.is_of_mac, is_special: said.is_special };
                     let bytes = &maker.records.main[at..stop];
                     maker.letters.put(bytes, piece.is_wide, look, &mut maker.added);
                     if run.is_some_and(|run| run.bytes.end <= stop) {
@@ -582,6 +609,7 @@ struct Said {
     font: Option<u16>,
     style: Option<u16>,
     is_of_mac: Option<bool>,
+    is_special: bool,
 }
 
 impl Said {
@@ -591,6 +619,8 @@ impl Said {
             match prl.code {
                 0x4a4f => all.font = Some(prl.word()),
                 0x4a30 => all.style = Some(prl.word()),
+                0x0855 => all.is_special = prl.byte() != 0,
+                0x6a03 => all.is_special = true,
                 CHARSET => all.is_of_mac = (prl.byte() != 0).then(|| word(prl.operand, 1) == Some(MAC)),
                 _ => {}
             }
@@ -604,6 +634,7 @@ impl Said {
             font: other.font.or(self.font),
             style: other.style.or(self.style),
             is_of_mac: other.is_of_mac.or(self.is_of_mac),
+            is_special: other.is_special || self.is_special,
         }
     }
 }

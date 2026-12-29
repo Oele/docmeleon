@@ -14,6 +14,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
+| Word 3 to 5 for the Macintosh | yes | no | [about it](docs/macword.md) |
 | Word 6 and 95 (.doc) | yes | no | [about it](docs/word6.md) |
 | Word 97 to 2003 (.doc) | yes | yes | [about it](docs/doc.md) |
 | Word 2007 and later (.docx) | yes | yes | [about it](docs/docx.md) |

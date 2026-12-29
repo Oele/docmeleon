@@ -6,11 +6,13 @@ use std::ops::Range;
 
 use docmeleon_core::{Budget, Error};
 use docmeleon_packing::ole::Ole;
+use docmeleon_text::Info;
 use docmeleon_word::LEVELS;
 
 use crate::bytes::{long, part, short, wide, word};
 use crate::fib::{Fib, table};
 use crate::file::MAIN;
+use crate::old::mac::is_of_mac;
 use crate::old::objects::ObjectOf;
 
 /// Pages with what is said of text are so long.
@@ -138,7 +140,7 @@ pub struct OverrideOf {
     pub levels: [Option<LevelOf>; LEVELS],
 }
 
-/// The streams of a file with its tables. Those of a file of Word 6 or 95 are made into what Word 97 has: the changes and the text
+/// The streams of a file with its tables. Those of a file before Word 97 are made into what Word 97 has: the changes and the text
 /// stand behind the stream itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Records<'a> {
@@ -152,6 +154,8 @@ pub struct Records<'a> {
     pub objects: Vec<ObjectOf<'a>>,
     /// The title and the like.
     pub summary: Cow<'a, [u8]>,
+    /// The same in a file of Word 5 for the Macintosh, which has no stream for it.
+    pub info: Info,
     /// The head.
     pub fib: Fib,
     /// The pieces of the text, in its order.
@@ -205,6 +209,9 @@ impl<'t> Places<'t> {
 impl<'a> Records<'a> {
     /// Reads the tables of a file.
     pub(crate) fn read(data: &'a [u8], budget: &mut Budget) -> Result<Records<'a>, Error> {
+        if is_of_mac(data) {
+            return crate::old::mac::records(Cow::Borrowed(data), budget);
+        }
         let ole = Ole::open(data, budget)?;
         let mut is_damaged = !ole.is_whole();
         let mut stream = |name: &str, budget: &mut Budget| -> Result<Option<Cow<'a, [u8]>>, Error> {
