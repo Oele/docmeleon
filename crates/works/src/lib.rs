@@ -1,4 +1,5 @@
-//! Reads the text documents of Microsoft Works 1 to 4 for the Macintosh. Works for Windows and for DOS has other formats.
+//! Reads the text documents of Microsoft Works 1 to 4 for the Macintosh. Those of Works for DOS, and of the first ones for
+//! Windows, are another format: see [`pc`].
 //!
 //! [`File`] is the first layer: a file with its parts. [`read`] makes a document of it and says what was lost. Works also
 //! made spreadsheets, databases and drawings. Those are known, and are refused with [`Error::NoText`].
@@ -10,6 +11,9 @@ mod bytes;
 mod chunks;
 mod drawn;
 mod file;
+mod little;
+mod objects;
+pub mod pc;
 mod read;
 mod records;
 
