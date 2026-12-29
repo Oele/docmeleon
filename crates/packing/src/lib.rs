@@ -1,12 +1,13 @@
 //! What many old document formats share: their character sets and WordPerfect's own characters, Microsoft's numbers for
 //! languages, the fonts and the print records of the classic Macintosh, the ZIP files with XML of today's formats, the fonts,
-//! bitmaps and objects of the first Windows, and the OLE files of Office before 2007. Wrappers such as MacBinary follow with the
-//! formats that need them.
+//! bitmaps and objects of the first Windows, the OLE files of Office before 2007, and the wrappers in which files of a classic
+//! Macintosh travelled, such as MacBinary.
 
 pub mod bitmap;
 pub mod charset;
 pub mod checksum;
 pub mod language;
+pub mod mac_file;
 pub mod mac_font;
 pub mod ole;
 pub mod ole1;

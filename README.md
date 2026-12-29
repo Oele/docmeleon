@@ -28,6 +28,8 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
 
+Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.
+
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
 
 ```rust

@@ -19,9 +19,12 @@
 //!
 //! Each format is a feature of this package, and all are on unless that is changed.
 
+use std::borrow::Cow;
+
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
+use docmeleon_core::{Budget, How, Place, What};
 pub use docmeleon_core::{Error, Limits, Losses};
 #[cfg(feature = "doc")]
 pub use docmeleon_doc as doc;
@@ -35,6 +38,7 @@ pub use docmeleon_macwrite as macwrite;
 pub use docmeleon_macwrite2 as macwrite2;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
+use docmeleon_packing::mac_file::{self, DataFork};
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
@@ -340,8 +344,44 @@ impl Format {
     }
 }
 
-/// The formats a file may be in, the surest only: more than one if they are equal, and none if it is not known.
+/// The formats a file may be in, the surest only: more than one if they are equal, and none if it is not known. A wrapper in which files
+/// of a Macintosh travelled, such as MacBinary, is taken off first.
 pub fn recognise(data: &[u8]) -> (Match, Vec<Format>) {
+    let found = recognise_bare(data);
+    if found.0 == Match::Sure {
+        return found;
+    }
+    let mut budget = Budget::new(&Limits::default());
+    match unwrapped(data, &mut budget, |data| recognise_bare(data).0) {
+        Ok(Some(inner)) => recognise_bare(&inner.data),
+        _ => found,
+    }
+}
+
+/// What is in the wrappers around a file, one in another, if a check finds something in there.
+fn unwrapped<'a>(
+    data: &'a [u8],
+    budget: &mut Budget,
+    check: impl Fn(&[u8]) -> Match,
+) -> Result<Option<DataFork<'a>>, Error> {
+    const DEEPEST: usize = 4;
+    let mut outer = DataFork { data: data.into(), is_whole: true };
+    for _ in 0..DEEPEST {
+        let inner = match &outer.data {
+            Cow::Borrowed(data) => mac_file::unwrap(data, budget)?,
+            Cow::Owned(data) => mac_file::unwrap(data, budget)?
+                .map(|inner| DataFork { data: inner.data.into_owned().into(), is_whole: inner.is_whole }),
+        };
+        let Some(inner) = inner else { break };
+        outer = DataFork { is_whole: outer.is_whole && inner.is_whole, data: inner.data };
+        if check(&outer.data) != Match::No {
+            return Ok(Some(outer));
+        }
+    }
+    Ok(None)
+}
+
+fn recognise_bare(data: &[u8]) -> (Match, Vec<Format>) {
     let all = || Format::ALL.iter().map(|&format| (format.matches(data), format));
     let best = all().map(|(sure, _)| sure).max().unwrap_or(Match::No);
     let formats = all().filter(|&(sure, _)| sure == best && sure != Match::No).map(|(_, format)| format);
@@ -371,19 +411,45 @@ pub struct Saved {
 }
 
 /// Opens a file of a format that is found out. Of formats that are equally likely, the first that can read it.
+/// A wrapper in which files of a Macintosh travelled, such as MacBinary, is taken off first.
 pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
+    let (sure, formats) = recognise_bare(data);
+    if sure != Match::Sure
+        && let Some(inner) = unwrapped(data, &mut Budget::new(limits), |data| recognise_bare(data).0)?
+    {
+        return open_first(&inner, &recognise_bare(&inner.data).1, limits);
+    }
+    open_first(&DataFork { data: data.into(), is_whole: true }, &formats, limits)
+}
+
+/// Opens a file as one of a format. A wrapper is taken off if the file is not of that format with it.
+pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
+    if format.matches(data) == Match::No
+        && let Some(inner) = unwrapped(data, &mut Budget::new(limits), |data| format.matches(data))?
+    {
+        return open_first(&inner, &[format], limits);
+    }
+    open_bare(data, format, limits)
+}
+
+/// Opens it in the first of these formats that can read it.
+fn open_first(file: &DataFork<'_>, formats: &[Format], limits: &Limits) -> Result<Opened, Error> {
     let mut error = Error::NotThisFormat;
-    for format in recognise(data).1 {
-        match open_as(data, format, limits) {
-            Ok(opened) => return Ok(opened),
+    for &format in formats {
+        match open_bare(&file.data, format, limits) {
+            Ok(mut opened) => {
+                if !file.is_whole {
+                    opened.losses.add(What::Damage, How::Dropped, Place::Document);
+                }
+                return Ok(opened);
+            }
             Err(e) => error = e,
         }
     }
     Err(error)
 }
 
-/// Opens a file as one of a format.
-pub fn open_as(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
+fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Error> {
     let _ = (data, limits);
     match format {
         #[cfg(feature = "doc")]
@@ -628,6 +694,35 @@ mod tests {
             assert_eq!(open(&data, &limits).unwrap().format, format);
             assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
         }
+    }
+
+    #[test]
+    fn a_file_in_wrappers() {
+        let limits = Limits::default();
+        let text = b"{\\rtf1 Hello}";
+        // AppleSingle around MacBinary.
+        let mut inner = vec![0; 256];
+        (inner[1], inner[2], inner[86]) = (1, b'a', text.len() as u8);
+        inner[102..106].copy_from_slice(b"mBIN");
+        inner[128..128 + text.len()].copy_from_slice(text);
+        let mut outer = vec![0, 5, 0x16, 0, 0, 2, 0, 0];
+        outer.resize(38, 0);
+        (outer[25], outer[29], outer[33], outer[36]) = (1, 1, 38, 1);
+        outer.extend(&inner);
+        for (data, damage) in [(&inner[..], 0), (&outer, 1)] {
+            assert_eq!(recognise(data), (Match::Sure, vec![Format::Rtf]));
+            let opened = open(data, &limits).unwrap();
+            assert!(opened.format == Format::Rtf && opened.losses.is_empty());
+            assert_eq!(open_as(data, Format::Rtf, &limits), Ok(opened));
+            assert_eq!(open_as(data, Format::MacWrite, &limits), Err(Error::NotThisFormat));
+            // What fills up the end of MacBinary may be missing, but not a part of what stands in the outer one.
+            let opened = open(&data[..data.len() - 1], &limits).unwrap();
+            assert_eq!(opened.losses.count(What::Damage), damage);
+        }
+        // Something in a wrapper that is no document.
+        inner[128] = 0;
+        assert_eq!(open(&inner, &limits), Err(Error::NotThisFormat));
+        assert_eq!(recognise(&inner), (Match::No, vec![]));
     }
 
     #[test]

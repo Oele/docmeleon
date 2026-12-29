@@ -44,6 +44,7 @@ docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
+docmeleon-packing.workspace = true
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-wordperfect = { workspace = true, optional = true }

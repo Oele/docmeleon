@@ -11,7 +11,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 |---|---|---|
 | `docmeleon-core` | Lengths, colours, losses, limits, errors, reading bytes safely. For every kind of office file | nothing |
 | `docmeleon-text` | The model of a text document | core |
-| `docmeleon-packing` | MacBinary, AppleSingle and AppleDouble, BinHex, resource forks, OLE, ZIP; old character sets | core |
+| `docmeleon-packing` | MacBinary, AppleSingle, BinHex, OLE, ZIP; old character sets | core |
 | `docmeleon-pictures` | PICT, WPG and WMF to PNG or SVG, when a program asks for it | core |
 | `docmeleon-word` | What .doc and .docx have in common, and RTF with them | core, text |
 | `docmeleon-rtf`, `docmeleon-macwrite`, … | One per format | core, text, what it needs of the others |
@@ -107,8 +107,9 @@ words. Rounding within a format's own step is no loss.
 
 ## Recognising a file
 
-Each format looks at the bytes and answers no, maybe or sure; a file's name never decides. The front door first takes off wrappers such as MacBinary, to a fixed depth, and uses the Mac
-type and creator only between formats that said maybe. If two are still equal, it returns both and the program chooses.
+Each format looks at the bytes and answers no, maybe or sure; a file's name never decides. If no format is sure, the front door takes off the wrappers in which files of a Macintosh travelled (MacBinary, AppleSingle, BinHex; to a fixed depth)
+and asks again. The type and the creator that such a wrapper says are not used, as the bytes have told enough so far, and neither is the resource fork: no format read here keeps a part of the document in it. If two formats are still equal, both are named and the program
+chooses.
 
 ## An example: MacWrite 1 to 5
 
