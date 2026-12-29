@@ -28,6 +28,7 @@ default = [
     "starwriter",
     "text602",
     "wordperfect",
+    "wordpro",
     "wordstar",
     "works",
     "write",
@@ -49,6 +50,8 @@ starwriter = ["dep:docmeleon-starwriter"]
 text602 = ["dep:docmeleon-text602"]
 # PFS:Write and its family for DOS, to read.
 pfswrite = ["dep:docmeleon-pfswrite"]
+# Lotus Word Pro: reading only.
+wordpro = ["dep:docmeleon-wordpro"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -106,6 +109,7 @@ docmeleon-starwriter = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-text602 = { workspace = true, optional = true }
 docmeleon-wordperfect = { workspace = true, optional = true }
+docmeleon-wordpro = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }
 docmeleon-works = { workspace = true, optional = true }
 docmeleon-write = { workspace = true, optional = true }

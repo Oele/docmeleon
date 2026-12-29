@@ -48,6 +48,7 @@ dependencies = [
  "docmeleon-text",
  "docmeleon-text602",
  "docmeleon-wordperfect",
+ "docmeleon-wordpro",
  "docmeleon-wordstar",
  "docmeleon-works",
  "docmeleon-write",
@@ -294,6 +295,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-wordperfect"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-wordpro"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

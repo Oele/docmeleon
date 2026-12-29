@@ -1,6 +1,6 @@
 # Ami Pro
 
-What a document of Lotus Ami Pro is made of, a word processor for Windows of 1990 to 1994 (`.sam`), and what this library makes of it. Word Pro, which came after it (`.lwp`), has files of another kind: they begin with `WordPro`. They are known by that and not read.
+What a document of Lotus Ami Pro is made of, a word processor for Windows of 1990 to 1994 (`.sam`), and what this library makes of it. [Word Pro](wordpro.md), which came after it (`.lwp`), has files of another kind.
 
 No open description of the format was found. What follows was worked out from 920 different documents of the time, by comparing them with each other, and from Lotus' help for the macro language of Ami Pro 3.0, which says what the program can do and in which words.
 Some of the documents are test sheets for printers, in which each look of letters is named in that look. What is marked with *probably* was seen in few files or follows only from the order of a list. The sources are in [PROVENANCE.md](../PROVENANCE.md).

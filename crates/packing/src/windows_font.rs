@@ -3,8 +3,8 @@
 
 use crate::charset;
 
-/// Fonts with signs that Windows and Office have.
-const SIGN_FONTS: [&str; 10] = [
+/// Fonts with signs that Windows, Office and SmartSuite have.
+const SIGN_FONTS: [&str; 11] = [
     "Symbol",
     "Wingdings",
     "Wingdings 2",
@@ -15,6 +15,7 @@ const SIGN_FONTS: [&str; 10] = [
     "Monotype Sorts",
     "MT Extra",
     "Marlett",
+    "LotusWP Type",
 ];
 
 /// What stands behind a font's name if its letters are not those of the West, with the number of its character set. Windows made up

@@ -33,6 +33,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Word 97 to 2003 (.doc) | yes | yes | [about it](docs/doc.md) |
 | Word 2007 and later (.docx) | yes | yes | [about it](docs/docx.md) |
 | Word for DOS | yes | version 5 | [about it](docs/dosword.md) |
+| Word Pro 96 and later (.lwp, .mwp) | yes | no | [about it](docs/wordpro.md) |
 | WordPerfect 2 and 3 for the Macintosh | yes | no | [about it](docs/wordperfect-mac.md) |
 | WordPerfect 4 | yes | no | [about it](docs/wordperfect4.md) |
 | WordPerfect 5.0 and 5.1 | yes | version 5.1 | [about it](docs/wordperfect.md) |

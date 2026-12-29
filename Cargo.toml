@@ -35,6 +35,7 @@ docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-text602 = { path = "crates/text602" }
 docmeleon-word = { path = "crates/word" }
+docmeleon-wordpro = { path = "crates/wordpro" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordstar = { path = "crates/wordstar" }
 docmeleon-works = { path = "crates/works" }

@@ -2,7 +2,7 @@
 
 mod made;
 
-use docmeleon_amipro::{File, is_amipro, is_word_pro, open};
+use docmeleon_amipro::{File, is_amipro, open};
 use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, What};
 use docmeleon_text::*;
 use made::{
@@ -92,12 +92,10 @@ fn twips(n: i32) -> Option<Length> {
 #[test]
 fn a_file_is_known_by_its_start() {
     let data = Made::new("A text").bytes();
-    assert!(is_amipro(&data) && !is_word_pro(&data));
+    assert!(is_amipro(&data));
     assert_eq!(File::parse(&data).unwrap().to_bytes(), data);
     assert_eq!(File::parse(&data).unwrap().into_owned().to_bytes(), data);
-    assert!(is_word_pro(b"WordPro\0\0") && !is_amipro(b"WordPro\0\0"));
     let limits = Limits::default();
-    assert_eq!(open(b"WordPro\0\0", &limits).unwrap_err(), Error::UnsupportedVersion);
     assert_eq!(open(b"some text", &limits).unwrap_err(), Error::NotThisFormat);
     assert_eq!(open(b"[ver]\r\n\t4\r\n[sty]\r\n", &limits).unwrap_err(), Error::NoText);
     let little = Limits { memory: 1000, ..Limits::default() };

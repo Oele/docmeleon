@@ -14,8 +14,6 @@ const START: &[u8] = b"[ver]";
 /// What the text begins with, and the list of the pictures.
 const TEXT: &[u8] = b"[edoc]";
 const EMBEDDED: &[u8] = b"[Embedded]";
-/// What the files of Word Pro begin with, which came after Ami Pro.
-const WORD_PRO: &[u8] = b"WordPro";
 
 /// Sections stand no further in than this. The program's own come to five.
 const DEEPEST: usize = 8;
@@ -31,11 +29,6 @@ pub fn is_amipro(data: &[u8]) -> bool {
     version(data).is_some()
 }
 
-/// Whether a file is a document of Word Pro, the program that came after Ami Pro. This library does not read those.
-pub fn is_word_pro(data: &[u8]) -> bool {
-    data.starts_with(WORD_PRO)
-}
-
 /// The number on the line below the first one.
 fn version(data: &[u8]) -> Option<i64> {
     let line = data.strip_prefix(START)?;
@@ -47,9 +40,6 @@ fn version(data: &[u8]) -> Option<i64> {
 impl<'a> File<'a> {
     /// Takes a file, and looks whether it is one of Ami Pro.
     pub fn parse(data: &'a [u8]) -> Result<File<'a>, Error> {
-        if is_word_pro(data) {
-            return Err(Error::UnsupportedVersion);
-        }
         match version(data) {
             Some(1..=4) => Ok(File { data: Cow::Borrowed(data) }),
             Some(_) => Err(Error::UnsupportedVersion),
@@ -374,7 +364,6 @@ mod tests {
 
     #[test]
     fn what_is_no_document() {
-        assert_eq!(File::parse(b"WordPro\r\xfb"), Err(Error::UnsupportedVersion));
         assert_eq!(File::parse(b"[ver]\n\t7\n"), Err(Error::UnsupportedVersion));
         assert_eq!(File::parse(b"[ver]\n4\n"), Err(Error::NotThisFormat));
         assert!(is_amipro(b"[ver]\r\t4\r") && !is_amipro(b"[vers]"));

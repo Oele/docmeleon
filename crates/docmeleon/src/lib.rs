@@ -73,6 +73,8 @@ use docmeleon_text::PictureKind;
 pub use docmeleon_text602 as text602;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
+#[cfg(feature = "wordpro")]
+pub use docmeleon_wordpro as wordpro;
 #[cfg(feature = "wordstar")]
 pub use docmeleon_wordstar as wordstar;
 #[cfg(feature = "works")]
@@ -120,6 +122,9 @@ pub enum Format {
     /// PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS.
     #[cfg(feature = "pfswrite")]
     PfsWrite,
+    /// Lotus Word Pro 96 to 9.8, to read only.
+    #[cfg(feature = "wordpro")]
+    WordPro,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -224,6 +229,8 @@ impl Format {
         Format::Text602,
         #[cfg(feature = "pfswrite")]
         Format::PfsWrite,
+        #[cfg(feature = "wordpro")]
+        Format::WordPro,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -295,6 +302,8 @@ impl Format {
             Format::Text602 => "Text602",
             #[cfg(feature = "pfswrite")]
             Format::PfsWrite => "PFS:Write",
+            #[cfg(feature = "wordpro")]
+            Format::WordPro => "Word Pro",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -361,6 +370,8 @@ impl Format {
             Format::Text602 => "602",
             #[cfg(feature = "pfswrite")]
             Format::PfsWrite => "pfs",
+            #[cfg(feature = "wordpro")]
+            Format::WordPro => "lwp",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -441,6 +452,8 @@ impl Format {
             Format::PfsWrite => false,
             #[cfg(feature = "dca")]
             Format::Dca => false,
+            #[cfg(feature = "wordpro")]
+            Format::WordPro => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -497,10 +510,7 @@ impl Format {
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => Match::No,
             #[cfg(feature = "amipro")]
-            // Word Pro's are known, so that they are told to be of a version that is not read.
-            Format::AmiPro if docmeleon_amipro::is_amipro(data) || docmeleon_amipro::is_word_pro(data) => {
-                Match::Sure
-            }
+            Format::AmiPro if docmeleon_amipro::is_amipro(data) => Match::Sure,
             #[cfg(feature = "amipro")]
             Format::AmiPro => Match::No,
             #[cfg(feature = "appleworks")]
@@ -519,6 +529,10 @@ impl Format {
             Format::PfsWrite if docmeleon_pfswrite::is_pfswrite(data) => Match::Sure,
             #[cfg(feature = "pfswrite")]
             Format::PfsWrite => Match::No,
+            #[cfg(feature = "wordpro")]
+            Format::WordPro if docmeleon_wordpro::is_word_pro(data) => Match::Sure,
+            #[cfg(feature = "wordpro")]
+            Format::WordPro => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -774,6 +788,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_pfswrite::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordpro")]
+        Format::WordPro => {
+            let (document, losses) = docmeleon_wordpro::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -913,6 +932,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Text602 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "pfswrite")]
         Format::PfsWrite => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordpro")]
+        Format::WordPro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;
@@ -1009,12 +1030,19 @@ mod tests {
 
     #[cfg(feature = "amipro")]
     #[test]
-    fn ami_pro_and_the_program_after_it() {
+    fn ami_pro() {
         let limits = Limits::default();
         let data = b"[ver]\r\n\t4\r\n[edoc]\r\nHello.\r\n>\r\n";
         assert_eq!(recognise(data), (Match::Sure, vec![Format::AmiPro]));
         assert_eq!(open(data, &limits).unwrap().document.sections[0].blocks.len(), 1);
-        assert_eq!(open(b"WordPro\0\0", &limits), Err(Error::UnsupportedVersion));
+    }
+
+    #[cfg(feature = "wordpro")]
+    #[test]
+    fn word_pro() {
+        assert_eq!(recognise(b"WordPro\0\0"), (Match::Sure, vec![Format::WordPro]));
+        // Nothing but the start is there.
+        assert_eq!(open(b"WordPro\0\0", &Limits::default()), Err(Error::NotThisFormat));
     }
 
     #[cfg(feature = "works")]
