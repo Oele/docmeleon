@@ -1,0 +1,19 @@
+[package]
+name = "docmeleon-simpletext"
+description = "Reads the documents of SimpleText and TeachText for the Macintosh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-packing.workspace = true
+docmeleon-text.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true

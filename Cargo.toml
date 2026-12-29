@@ -17,23 +17,24 @@ docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
 docmeleon-doc = { path = "crates/doc" }
 docmeleon-docx = { path = "crates/docx" }
+docmeleon-dosword = { path = "crates/dosword" }
 docmeleon-firstword = { path = "crates/firstword" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }
-docmeleon-writenow = { path = "crates/writenow" }
 docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
 docmeleon-pictures = { path = "crates/pictures" }
 docmeleon-rtf = { path = "crates/rtf" }
+docmeleon-simpletext = { path = "crates/simpletext" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-word = { path = "crates/word" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordstar = { path = "crates/wordstar" }
-docmeleon-write = { path = "crates/write" }
-docmeleon-dosword = { path = "crates/dosword" }
 docmeleon-works = { path = "crates/works" }
+docmeleon-write = { path = "crates/write" }
+docmeleon-writenow = { path = "crates/writenow" }
 encoding_rs = "0.8.44"
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 oem_cp = "2.1.2"

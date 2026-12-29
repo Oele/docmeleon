@@ -54,6 +54,8 @@ use docmeleon_packing::mac_file::{self, DataFork};
 pub use docmeleon_pictures as pictures;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
+#[cfg(feature = "simpletext")]
+pub use docmeleon_simpletext as simpletext;
 #[cfg(feature = "starwriter")]
 pub use docmeleon_starwriter as starwriter;
 pub use docmeleon_text as text;
@@ -122,6 +124,9 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// SimpleText and TeachText for the Macintosh, in the wrapper of a Macintosh file; they are read only.
+    #[cfg(feature = "simpletext")]
+    SimpleText,
     /// Microsoft Works, versions 1 to 4 for the Macintosh, whose documents can be read only.
     #[cfg(feature = "works")]
     Works,
@@ -203,6 +208,8 @@ impl Format {
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
         Format::Rtf,
+        #[cfg(feature = "simpletext")]
+        Format::SimpleText,
         #[cfg(feature = "works")]
         Format::Works,
         #[cfg(feature = "works")]
@@ -262,6 +269,8 @@ impl Format {
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
+            #[cfg(feature = "simpletext")]
+            Format::SimpleText => "SimpleText and TeachText",
             #[cfg(feature = "works")]
             Format::Works => "Works for the Macintosh",
             #[cfg(feature = "works")]
@@ -316,6 +325,8 @@ impl Format {
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
+            #[cfg(feature = "simpletext")]
+            Format::SimpleText => "txt",
             #[cfg(feature = "works")]
             Format::Works | Format::PcWorks | Format::Works5 => "wps",
             #[cfg(feature = "wordperfect")]
@@ -360,6 +371,8 @@ impl Format {
             Format::AmiPro => false,
             #[cfg(feature = "firstword")]
             Format::FirstWord => false,
+            #[cfg(feature = "simpletext")]
+            Format::SimpleText => false,
             #[cfg(feature = "starwriter")]
             Format::StarWriter => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
@@ -458,6 +471,12 @@ impl Format {
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
+            #[cfg(feature = "simpletext")]
+            Format::SimpleText => match docmeleon_simpletext::kind(data) {
+                Some(docmeleon_simpletext::Kind::ReadOnly) => Match::Sure,
+                Some(docmeleon_simpletext::Kind::Text) => Match::Maybe,
+                None => Match::No,
+            },
             #[cfg(feature = "works")]
             Format::Works if docmeleon_works::is_works(data) => Match::Sure,
             #[cfg(feature = "works")]
@@ -514,9 +533,15 @@ pub fn recognise(data: &[u8]) -> (Match, Vec<Format>) {
     }
     let mut budget = Budget::new(&Limits::default());
     match unwrapped(data, &mut budget, |data| recognise_bare(data).0) {
-        Ok(Some(inner)) => recognise_bare(&inner.data),
+        Ok(Some(inner)) => surest(found, recognise_bare(&inner.data)).0,
         _ => found,
     }
+}
+
+/// What a file may be, with its wrapper or without it, and whether it is without. A Macintosh file that says that it is a text may have
+/// text of a format in it, but text of which that is as unsure is only text.
+fn surest(outer: (Match, Vec<Format>), inner: (Match, Vec<Format>)) -> ((Match, Vec<Format>), bool) {
+    if inner.0 > outer.0 { (inner, true) } else { (outer, false) }
 }
 
 /// What is in the wrappers around a file, one in another, if a check finds something in there.
@@ -574,13 +599,17 @@ pub struct Saved {
 /// Opens a file of a format that is found out. Of formats that are equally likely, the first that can read it.
 /// A wrapper in which files of a Macintosh travelled, such as MacBinary, is taken off first.
 pub fn open(data: &[u8], limits: &Limits) -> Result<Opened, Error> {
-    let (sure, formats) = recognise_bare(data);
-    if sure != Match::Sure
+    let mut found = recognise_bare(data);
+    if found.0 != Match::Sure
         && let Some(inner) = unwrapped(data, &mut Budget::new(limits), |data| recognise_bare(data).0)?
     {
-        return open_first(&inner, &recognise_bare(&inner.data).1, limits);
+        let is_inner;
+        (found, is_inner) = surest(found, recognise_bare(&inner.data));
+        if is_inner {
+            return open_first(&inner, &found.1, limits);
+        }
     }
-    open_first(&DataFork { data: data.into(), is_whole: true }, &formats, limits)
+    open_first(&DataFork { data: data.into(), is_whole: true }, &found.1, limits)
 }
 
 /// Opens a file as one of a format. A wrapper is taken off if the file is not of that format with it.
@@ -680,6 +709,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "simpletext")]
+        Format::SimpleText => {
+            let (document, losses) = docmeleon_simpletext::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "works")]
@@ -788,6 +822,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "simpletext")]
+        Format::SimpleText => Err(Error::UnsupportedVersion),
         #[cfg(feature = "works")]
         Format::Works | Format::PcWorks | Format::Works5 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
@@ -990,6 +1026,26 @@ mod tests {
         inner[128] = 0;
         assert_eq!(open(&inner, &limits), Err(Error::NotThisFormat));
         assert_eq!(recognise(&inner), (Match::No, vec![]));
+    }
+
+    #[test]
+    fn a_text_of_a_macintosh() {
+        use docmeleon_testing::mac_binary;
+        let limits = Limits::default();
+        let format = |data: &[u8]| (recognise(data), open(data, &limits).map(|opened| opened.format));
+        let text = b"Only text, of which nothing says what it is.\r";
+        let plain = |sure| ((sure, vec![Format::SimpleText]), Ok(Format::SimpleText));
+        assert_eq!(format(&mac_binary(b"ttrottxt", text, b"")), plain(Match::Sure));
+        assert_eq!(format(&mac_binary(b"TEXTttxt", text, b"")), plain(Match::Maybe));
+        assert_eq!(recognise(text), (Match::No, vec![]));
+        // Text in which a format is, and one of a format that only may be it.
+        let rtf = mac_binary(b"TEXTttxt", b"{\\rtf1 Hello}", b"");
+        assert_eq!(format(&rtf), ((Match::Sure, vec![Format::Rtf]), Ok(Format::Rtf)));
+        assert_eq!(open_as(&rtf, Format::SimpleText, &limits).unwrap().format, Format::SimpleText);
+        let old = b"Some \x9dbold\x9c text of WordPerfect\n";
+        assert_eq!(recognise(old), (Match::Maybe, vec![Format::WordPerfect4]));
+        assert_eq!(format(&mac_binary(b"TEXTttxt", old, b"")), plain(Match::Maybe));
+        assert_eq!(recognise(&mac_binary(b"????????", old, b"")), (Match::Maybe, vec![Format::WordPerfect4]));
     }
 
     #[test]

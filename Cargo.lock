@@ -38,6 +38,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-pictures",
  "docmeleon-rtf",
+ "docmeleon-simpletext",
  "docmeleon-starwriter",
  "docmeleon-testing",
  "docmeleon-text",
@@ -191,6 +192,16 @@ dependencies = [
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-word",
+]
+
+[[package]]
+name = "docmeleon-simpletext"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

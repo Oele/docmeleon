@@ -19,6 +19,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
+| SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
 | Word 1 and 2 for Windows (.doc) | yes | no | [about it](docs/winword.md) |
 | Word 1 for the Macintosh, Write for the Atari ST | yes | no | [about it](docs/macword1.md) |

@@ -19,7 +19,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works (for the Macintosh, DOS and Windows), ClarisWorks, Ami Pro, 1st Word, StarWriter, WriteNow, WordPerfect 4 and later and that for the Macintosh, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS with Word 1 for the Macintosh, the pictures, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works (for the Macintosh, DOS and Windows), ClarisWorks, Ami Pro, 1st Word, SimpleText, StarWriter, WriteNow, WordPerfect 4 and later and that for the Macintosh, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS with Word 1 for the Macintosh, the pictures, the front door, the program and the tests.
 
 As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 1.2 MB on 2026-12-29, and 1.3 MB with the conversion of pictures. One format alone is 129 KB (MacWrite II) to 348 KB (.doc with all its versions), of which about 120 KB is shared: 91 KB
 of that are tables of character sets, mostly of Chinese, Japanese and Korean.
@@ -109,7 +109,8 @@ words. Rounding within a format's own step is no loss.
 ## Recognising a file
 
 Each format looks at the bytes and answers no, maybe or sure; a file's name never decides. If no format is sure, the front door takes off the wrappers in which files of a Macintosh travelled (MacBinary, AppleSingle, BinHex; to a fixed depth)
-and asks again. The type and the creator that such a wrapper says are not used, as the bytes have told enough so far, and neither is the resource fork: no format read here keeps a part of the document in it. If two formats are still equal, both are named and the program
+and asks again. The type that such a wrapper says, and the resource fork in it, are used for SimpleText only: its files are plain texts without them. The bytes tell enough for the others. So a wrapper can be looked at as a file and as what is in it, and the surer of the two holds.
+If two formats are still equal, both are named and the program
 chooses.
 
 ## An example: MacWrite 1 to 5
