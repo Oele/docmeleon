@@ -8,6 +8,7 @@ pub(crate) mod styles;
 pub(crate) mod table;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place as Where, What};
 use docmeleon_text::*;
@@ -54,6 +55,20 @@ impl Builder {
 
     pub(crate) fn lose(&mut self, what: What, how: How) {
         self.losses.add(what, how, Where::Paragraph(self.paragraph));
+    }
+
+    /// Keeps what a file says of the family of a font that text may have. Where its name tells that, the name is right more often:
+    /// WordPerfect for the Mac says of Geneva what is so of Courier.
+    pub(crate) fn know_font(&mut self, name: Option<&Arc<str>>, family: FontFamily) -> Result<(), Error> {
+        let Some(name) = name.filter(|_| family != FontFamily::Unknown) else { return Ok(()) };
+        self.budget.work(1 + self.document.fonts.len())?;
+        let is_known = self.document.fonts.iter().any(|font| font.name == *name);
+        if !is_known && Font::by_name(name).family == FontFamily::Unknown {
+            self.budget.memory(size_of::<Font>() + name.len())?;
+            let is_fixed = Some(family == FontFamily::Modern);
+            self.document.fonts.push(Font { name: name.clone(), family, is_fixed, other: None });
+        }
+        Ok(())
     }
 
     /// The edges of the text on the page.

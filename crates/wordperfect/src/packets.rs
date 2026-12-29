@@ -91,6 +91,8 @@ pub struct Font<'a> {
     pub flags: u8,
     /// A number made of what it looks like, that a code for a font repeats.
     pub check: u16,
+    /// What kind of letters it has: a bit for each kind of serifs, for script, for letters that are for titles, and more.
+    pub shape: [u8; 3],
     /// A number made of the name of its family.
     pub family: u8,
     /// Which font is taken for each of the sixteen attributes; more than there are for none.
@@ -171,6 +173,7 @@ impl Parts<'_> {
                     width: word(font, about + 2).unwrap_or(0),
                     flags: font[about + 15],
                     check: word(font, check).unwrap_or(0),
+                    shape: [font[about + 12], font[about + 13], font[about + 14]],
                     family: font[about + 16],
                     for_attributes: std::array::from_fn(|i| font[50 + i]),
                 }

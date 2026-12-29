@@ -18,7 +18,7 @@ or later `Error::UnsupportedVersion`: [those](wordperfect6.md) have a reader of 
 | Hard returns; soft returns and soft pages | Paragraphs; nothing, or the space that the line ended with |
 | WordPerfect's own characters | Unicode: 1,371 of the 1,454 of 5.0 and 1,528 of the 1,618 of 5.1. The others are � and are told; most are parts of signs that are built of several |
 | A hyphen where a line can end; one where it cannot | `-` for both |
-| Codes for fonts, sizes and attributes | The properties of the characters after them. The size is that of the font that the code names, for the large and small attributes too |
+| Codes for fonts, sizes and attributes | The properties of the characters after them. The size is that of the font that the code names, for the large and small attributes too. The file has a bit for each kind of serifs and for script; which family that makes is kept where the name of the font does not tell it |
 | Codes for margins, spacing, justification, tabs | The properties of the paragraphs that start after them |
 | Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |
 | Text after a code that brings it back to the left | The first line's place |

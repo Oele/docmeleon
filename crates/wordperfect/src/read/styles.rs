@@ -115,6 +115,7 @@ impl Reader<'_> {
             match code {
                 Code::Group(0xd1, 1, data) => {
                     if let Some(font) = self.fonts.of_code(data) {
+                        self.out.know_font(font.name.as_ref(), self.fonts.family(font.name.as_ref()))?;
                         state.font = Rc::new(font);
                     }
                 }

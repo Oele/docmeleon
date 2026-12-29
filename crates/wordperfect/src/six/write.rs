@@ -39,13 +39,14 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Los
     let mut budget = Budget::new(limits);
     let full = document.styles_in_full(&mut budget)?;
     // The first packet is the font that the text starts with, so that this one comes later.
-    let plain = Rc::new(Face::new(Arc::from(PLAIN), 1, 600));
+    let plain = Rc::new(Face::new(&Font::by_name(PLAIN), 1, 600));
     let mut writer = Writer {
         document,
         budget,
         losses: Losses::new(),
         full,
         plain_font: plain.name.clone(),
+        known_fonts: document.known_fonts(),
         store: Store::default(),
         faces: HashMap::new(),
         picture_places: HashMap::new(),
@@ -321,6 +322,7 @@ struct Writer<'a> {
     /// What each style comes to, without the document's defaults.
     full: Vec<(CharProps, ParaProps)>,
     plain_font: Arc<str>,
+    known_fonts: KnownFonts<'a>,
     store: Store,
     faces: HashMap<(Arc<str>, u16), Rc<Face>>,
     /// The packets with the pictures that are in the file already.

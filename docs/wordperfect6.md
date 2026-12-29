@@ -17,7 +17,7 @@ A file begins with `ff 57 50 43` and has a 2 at byte 10, so `is_wordperfect` is 
 | WordPerfect's own characters | Unicode, by the same table as for version 5. The others are � and are told |
 | A hyphen where a line can end; one where it cannot | `-` for both |
 | Characters on top of each other | A letter with its accents if they are that. Else they come one after another, and that is told |
-| Codes for fonts, sizes, attributes, colours and languages | The properties of the characters after them. "Bold" and "Italic" at the end of a font's name count as that |
+| Codes for fonts, sizes, attributes, colours and languages | The properties of the characters after them. "Bold" and "Italic" at the end of a font's name count as that. Whether a font has serifs, is for script or has letters that are all as wide is kept where its name does not tell it: names are right more often than files, some of which say of Arial what is so of Courier |
 | Codes for margins, indents, room, spacing, justification, tab stops, lines and shades around paragraphs | The properties of the paragraphs that start after them |
 | Text that is further down than it would be ("advance") | Room between paragraphs, if it holds for a whole line. Text that is higher up, or on another place in its line, is where it would be without that, and that is told |
 | Tabs, centred and flush right text, indents | Tabs with a tab stop of the paragraph; an indent at the start is the paragraph's edge. The stops that a line does not use are kept only if they are not the usual ones, or lie before the place where the lines after the first start |

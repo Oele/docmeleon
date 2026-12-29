@@ -31,6 +31,8 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
     for _ in 0..parts.damaged {
         reader.out.losses.add(What::Damage, How::Dropped, Where::Document);
     }
+    let first = reader.out.first.font.clone();
+    reader.out.know_font(first.name.as_ref(), reader.fonts.family(first.name.as_ref()))?;
     reader.document()?;
     Ok((reader.out.document, reader.out.losses))
 }
@@ -388,6 +390,7 @@ impl Reader<'_> {
             }
             (0xd1, 1) => {
                 if let Some(font) = self.fonts.of_code(data) {
+                    self.out.know_font(font.name.as_ref(), self.fonts.family(font.name.as_ref()))?;
                     story.state.font = Rc::new(font);
                     story.dress = None;
                 }

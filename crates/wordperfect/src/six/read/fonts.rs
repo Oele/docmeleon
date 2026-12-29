@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use docmeleon_packing::wordperfect::{Version, text_of};
+use docmeleon_text::FontFamily;
 
 use crate::build::state::family;
 use crate::packets as five;
@@ -10,10 +11,13 @@ use crate::six::packets::{number, words};
 
 /// How heavy letters are at least that count as bold.
 const BOLD: u8 = 128;
-/// Of what a font is in general: without serifs, with them, and with all letters as wide.
+/// Of what a font is in general: without serifs, with them, both for script, and with all letters as wide.
 const SANS_SERIF: u8 = 0x04;
 const SERIF: u8 = 0x08;
 const FIXED: u8 = 0x20;
+/// What it is for.
+const USE: u8 = 0x03;
+const FOR_TITLES: u8 = 0x02;
 
 /// The family of a font, and what it is of itself besides, as flags of WordPerfect 5.
 pub(super) fn font(data: &[u8]) -> (Option<Arc<str>>, u8) {
@@ -62,9 +66,43 @@ pub(super) fn font(data: &[u8]) -> (Option<Arc<str>>, u8) {
     (family, flags)
 }
 
+/// The family that it says that a font is of.
+pub(super) fn family_of(data: &[u8]) -> FontFamily {
+    let general = data.get(17).copied().unwrap_or(0);
+    match general & (SANS_SERIF | SERIF) {
+        _ if general & FIXED != 0 => FontFamily::Modern,
+        SANS_SERIF => FontFamily::Swiss,
+        SERIF => FontFamily::Roman,
+        0 if general & USE == FOR_TITLES => FontFamily::Decorative,
+        0 => FontFamily::Unknown,
+        _ => FontFamily::Script,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_it_says_of_the_kind() {
+        use FontFamily::*;
+        for (general, family) in [
+            (0x18, Roman),
+            (0x08, Roman),
+            (0x14, Swiss),
+            (0x28, Modern),
+            (0x24, Modern),
+            (0x1c, Script),
+            (0x12, Decorative),
+            (0x13, Unknown),
+            (0, Unknown),
+        ] {
+            let mut data = vec![0; 24];
+            data[17] = general;
+            assert_eq!(family_of(&data), family, "{general:x}");
+        }
+        assert_eq!(family_of(&[]), Unknown);
+    }
 
     #[test]
     fn families_and_looks() {

@@ -352,6 +352,30 @@ fn fonts_sizes_and_colors() {
     assert_eq!(written.data(0xd4, 0x18), [[255, 0, 0], [0; 3]]);
 }
 
+/// The name of a font tells mostly what its letters are like. Where it does not, the file has what the document says of it.
+#[test]
+fn families_of_fonts() {
+    use FontFamily::*;
+    let families =
+        [("Odd", Swiss), ("Even", Roman), ("Square", Modern), ("Curly", Script), ("Tall", Decorative)];
+    let font = |(name, family): (&str, FontFamily)| Font {
+        name: name.into(),
+        family,
+        is_fixed: Some(family == Modern),
+        other: None,
+    };
+    let look = |name: &str| CharProps { font: Some(name.into()), ..chars() };
+    let names = families.iter().map(|(name, _)| *name).chain(["Arial", "Nobody says"]);
+    let text = names.map(|name| looks(look(name), name)).collect();
+    let mut document = document(vec![paragraph(paras(), text)]);
+    document.fonts = families.map(font).into();
+    // The name knows better than this.
+    document.fonts.push(font(("Arial", Script)));
+    let written = save_whole(&document);
+    let again = read(&File::parse(&written.bytes).unwrap(), &Limits::default()).unwrap().0;
+    assert_eq!(again.fonts, families.map(font));
+}
+
 #[test]
 fn languages() {
     let dutch = CharProps { language: Some("nl-NL".into()), ..chars() };

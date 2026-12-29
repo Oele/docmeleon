@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use docmeleon_core::{Color, How, Length, Rgb, Unit, What};
 use docmeleon_packing::mac_font::rough_width;
-use docmeleon_text::{Border, BorderKind, Borders, Capitals, CharProps, Position, Strike, Underline};
+use docmeleon_text::{
+    Border, BorderKind, Borders, Capitals, CharProps, Font, FontFamily, Position, Strike, Underline,
+};
 
 use super::inlines::word_string;
 use super::{Writer, units};
@@ -25,19 +27,19 @@ pub(super) struct Face {
     pub(super) packet: u16,
     /// In 3600ths of an inch.
     pub(super) size: u16,
-    /// All its letters are as wide as each other, by its name.
-    pub(super) is_typed: bool,
+    /// What it looks like, by its name or by what the document says of it.
+    pub(super) look: &'static Look,
 }
 
 impl Face {
-    pub(super) fn new(name: Arc<str>, packet: u16, size: u16) -> Face {
-        Face { is_typed: is_typed(&name), name, packet, size }
+    pub(super) fn new(font: &Font, packet: u16, size: u16) -> Face {
+        Face { look: look_of(font), name: font.name.clone(), packet, size }
     }
 
     /// About how wide a character is, in thousandths of 1/1200 inch.
     pub(super) fn wide(&self, c: char, is_bold: bool) -> i64 {
         let byte = u8::try_from(c).ok().filter(u8::is_ascii).unwrap_or(b'n');
-        i64::from(rough_width(byte, self.is_typed, is_bold)) * i64::from(self.size) / 3
+        i64::from(rough_width(byte, self.look.is_typed(), is_bold)) * i64::from(self.size) / 3
     }
 }
 
@@ -83,12 +85,21 @@ impl Writer<'_> {
             return face.clone();
         }
         let name = key.0.clone();
-        let look = look_of(&name);
+        let font = self.known_fonts.get(&name);
+        let mut face = Face::new(&font, 0, size);
+        let look = face.look;
         // The number of WordPerfect's own for fonts of this kind, and which kind that is.
         let (width, own, general) = match look.family {
             142 | 91 | 188 => (40, [0x11, 9], [0x18, 0x11]),
             177 => (47, [0x16, 0x41], [0x14, 0x10]),
             _ => (60, [1, 0x39], [0x28, 0x15]),
+        };
+        // Of a font whose name tells nothing, only what the document says of it.
+        let general = match font.family {
+            FontFamily::Script => [0x1c, 0],
+            FontFamily::Decorative => [0x12, 0],
+            FontFamily::Unknown if !look.is_named() => [0, 0],
+            _ => general,
         };
         let mut data = vec![width, 0];
         data.extend(&look.looks[..6]);
@@ -105,8 +116,8 @@ impl Writer<'_> {
         words.extend([0; 6]);
         data.extend((words.len().min(0xffff) as u16).to_le_bytes());
         data.extend(words);
-        let packet = self.store.once(FONT, 0, data);
-        let face = Rc::new(Face::new(name, packet, size));
+        face.packet = self.store.once(FONT, 0, data);
+        let face = Rc::new(face);
         self.faces.insert(key, face.clone());
         face
     }

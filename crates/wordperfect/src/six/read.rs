@@ -64,6 +64,13 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         reader.out.losses.add(What::Damage, How::Dropped, Where::Document);
     }
     reader.document()?;
+    let mut fonts: Vec<_> = reader.fonts.iter().map(|(&number, font)| (number, font.0.clone())).collect();
+    fonts.sort_unstable();
+    for (number, name) in fonts {
+        let packet = parts.packet(number, packets::FONT);
+        let family = packet.map_or(FontFamily::Unknown, |packet| fonts::family_of(&packet.data));
+        reader.out.know_font(name.as_ref(), family)?;
+    }
     Ok((reader.out.document, reader.out.losses))
 }
 

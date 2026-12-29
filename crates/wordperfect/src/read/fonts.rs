@@ -2,8 +2,11 @@
 
 use std::sync::Arc;
 
+use docmeleon_text::FontFamily;
+
 use crate::build::state::{BaseFont, family};
 use crate::file::{Parts, Version};
+use crate::looks::family_of_shape;
 use crate::packets::{Font, PRINTER, PROPORTIONAL};
 
 /// The size if a file says none: 12 points, in 3600ths of an inch.
@@ -83,6 +86,13 @@ impl<'p> Fonts<'p> {
         let size = said.or_else(|| word(data, 1)).filter(|&size| size > 0);
         let size = sized(size.unwrap_or(USUAL), width, data[16]);
         Some(BaseFont::new(self.of_family(data.get(17)), size, data[16]))
+    }
+
+    /// The family of the font with this name.
+    pub(super) fn family(&self, name: Option<&Arc<str>>) -> FontFamily {
+        let at = self.names.iter().position(|own| Some(own) == name);
+        let of = |font: &Font<'_>| family_of_shape(font.shape, font.flags & PROPORTIONAL == 0);
+        at.map_or(FontFamily::Unknown, |at| of(&self.list[at]))
     }
 
     /// The name of a font with this number for its family.

@@ -8,7 +8,7 @@ mod build;
 use build::{BOLD, ITALIC, UNDERLINE, fixed, text, wpu};
 use docmeleon_core::{Color, How, Length, Limits, Losses, Rgb, What};
 use docmeleon_text::*;
-use docmeleon_wordperfect::{Code, File, Version, codes, version, write};
+use docmeleon_wordperfect::{Code, File, Version, codes, read, version, write};
 
 /// A file that was written.
 struct Written {
@@ -332,6 +332,30 @@ fn looks_that_there_are_not() {
     ] {
         assert_eq!(of(props.clone()), (flow.to_owned(), lost), "{props:?}");
     }
+}
+
+/// The name of a font tells mostly what its letters are like. Where it does not, the file has what the document says of it.
+#[test]
+fn families_of_fonts() {
+    use FontFamily::*;
+    let families =
+        [("Odd", Swiss), ("Even", Roman), ("Square", Modern), ("Curly", Script), ("Tall", Decorative)];
+    let font = |(name, family): (&str, FontFamily)| Font {
+        name: name.into(),
+        family,
+        is_fixed: Some(family == Modern),
+        other: None,
+    };
+    let look = |name: &str| CharProps { font: Some(name.into()), ..chars() };
+    let names = families.iter().map(|(name, _)| *name).chain(["Arial", "Nobody says"]);
+    let text = names.map(|name| looks(look(name), name)).collect();
+    let mut document = document(vec![paragraph(paras(), text)]);
+    document.fonts = families.map(font).into();
+    // The name knows better than this.
+    document.fonts.push(font(("Arial", Script)));
+    let written = save_whole(&document);
+    let again = read(&File::parse(&written.bytes).unwrap(), &Limits::default()).unwrap().0;
+    assert_eq!(again.fonts, families.map(font));
 }
 
 #[test]

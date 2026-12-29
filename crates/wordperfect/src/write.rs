@@ -38,13 +38,14 @@ fn units(length: Length) -> i32 {
 pub fn write(document: &Document, limits: &Limits) -> Result<(File<'static>, Losses), Error> {
     let mut budget = Budget::new(limits);
     let full = document.styles_in_full(&mut budget)?;
-    let plain = Rc::new(Face::new(0, Arc::from(PLAIN), 600));
+    let plain = Rc::new(Face::new(0, &Font::by_name(PLAIN), 600));
     let mut writer = Writer {
         document,
         budget,
         losses: Losses::new(),
         full,
         plain_font: plain.name.clone(),
+        known_fonts: document.known_fonts(),
         faces: HashMap::new(),
         list: Vec::new(),
         pictures: Vec::new(),
@@ -276,6 +277,7 @@ struct Writer<'a> {
     /// What each style comes to, without the document's defaults.
     full: Vec<(CharProps, ParaProps)>,
     plain_font: Arc<str>,
+    known_fonts: KnownFonts<'a>,
     faces: HashMap<(Arc<str>, u16), Rc<Face>>,
     /// The fonts of the file, of which the first is that of the text before a code says another.
     list: Vec<Rc<Face>>,
