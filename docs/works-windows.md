@@ -151,8 +151,8 @@ documents that somebody wrote; the others are the templates of Works and cards t
 - **Without a loss:** 645 of the 784 files of the older format, but only 15 of the 372 of the later one, because cards and templates consist of boxes, pictures and places to fill in.
 - **Words:** beside the text that LibreOffice makes of 1150 of the files themselves, 1075 have the same words, and 15 have all of them and more: the words that are drawn, which LibreOffice leaves out. Of all its words 99.5% are there. Most
   others are in tables that are spreadsheets. Left out of this are three Russian texts, which LibreOffice reads with the character set of the West.
-- **Looks:** the same documents as .docx, opened by LibreOffice, were set beside what it makes of the files itself: 28,354 paragraphs of Windows 3 and 4, and 3,614 of the later format. In the older one they are the same but for the font of
-  letters that name none, where LibreOffice takes Times New Roman, and for some bold text behind tables. In the later one LibreOffice passes over most of what styles say, and mixes colours that are whole here with white. That was not done
-  for DOS and Windows 2.
+- **Looks:** the same documents as .docx, opened by LibreOffice, were set beside what it makes of the files itself: 79,351 paragraphs of the older format, and 3,614 of the later one. In the older one they are the same but for the font of
+  letters that name none, where LibreOffice takes Times New Roman, for the fonts of DOS, of which it knows some names by their numbers, for indents to the left of the margin, which it leaves out, and for some bold text behind tables. In the
+  later one LibreOffice passes over most of what styles say, and mixes colours that are whole here with white.
 
 Not tested: Works itself. No file of the later format has a note, so it is not known where that would stand.
