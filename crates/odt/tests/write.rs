@@ -154,9 +154,9 @@ fn level(kind: NumberKind, label: Vec<LabelPart>) -> Level {
     Level { start: 1, kind, label, after: LabelEnd::Tab, ..Level::default() }
 }
 
-fn item(list: u32, level: u8, start: Option<u32>, text: &str) -> Block {
+fn item(level: u8, start: Option<u32>, label: &str, text: &str) -> Block {
     let label =
-        Label { inlines: vec![Inline::text("?")], item: Some(Item { list: ListId(list), level, start }) };
+        Label { inlines: vec![Inline::text(label)], item: Some(Item { list: ListId(0), level, start }) };
     let inlines = vec![Inline::text(text)];
     Block::Paragraph(Paragraph { label: Some(label), inlines, ..Paragraph::default() })
 }
@@ -171,13 +171,14 @@ fn lists() {
         ..List::default()
     };
     let blocks = vec![
-        item(0, 0, None, "a"),
-        item(0, 1, None, "b"),
+        item(0, None, "1.\t", "a"),
+        item(1, None, "a)\t", "b"),
         plain("c"),
-        item(0, 0, None, "d"),
-        item(0, 0, Some(9), "e"),
+        item(0, None, "2.\t", "d"),
+        item(0, Some(9), "9.\t", "e"),
     ];
-    let written = written(&Document { lists: vec![numbers], ..document(blocks) });
+    let written = written(&Document { lists: vec![numbers.clone()], ..document(blocks) });
+    assert_eq!(written.lost, []);
     let start = "<text:list xml:id=\"list1\" text:style-name=\"List_1\"><text:list-item><text:p>a</text:p>";
     let expected = format!(
         "{start}<text:list><text:list-item><text:p>b</text:p></text:list-item></text:list></text:list-item></text:list><text:p>c</text:p>{}{}",
@@ -190,6 +191,10 @@ fn lists() {
         "{}",
         written.styles
     );
+    // The file has no room for another number than the list shows.
+    let blocks = vec![item(0, None, "1.\t", "a"), item(0, None, "4.\t", "b")];
+    let other = self::written(&Document { lists: vec![numbers], ..document(blocks) });
+    assert_eq!(other.lost, [(What::List, How::Approximated)]);
 }
 
 /// An item says its own indents, which are not looked at here.
@@ -319,6 +324,11 @@ fn a_note_has_its_number_once() {
     assert_eq!(
         of(vec![vec![], vec![number(), Inline::text("b "), number()]]),
         ("<text:p/><text:p>b 1</text:p>".into(), vec![(What::Note, How::Replaced), approximated])
+    );
+    // It is the first thing there.
+    assert_eq!(
+        of(vec![vec![Inline::text("a"), number(), Inline::text("b")]]),
+        ("<text:p>ab</text:p>".into(), vec![approximated])
     );
 }
 

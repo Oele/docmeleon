@@ -64,6 +64,7 @@ between its numbers.
 - A page can only end between paragraphs. A page break in a paragraph parts it, and one in a cell or a note becomes a new line. Both are told.
 - A document that has footnotes gets the styles that LibreOffice looks for by name, such as "Footnote anchor". It does not look at the names that the standard says to look at.
 - A label has its font, size and colour from a style that is called "Label" and a number, since LibreOffice does not look at what the list itself says of them. After reading such a file again these styles are in the document.
+- An item shows the number that the list gives it. Where the document says another one before it, as Word does with numbers that it has not renewed, this is told. The number of a note is the first thing in it; text that stood before it comes behind it, and that is told too.
 - Where only the first page has a header, or all but the first, that page is of a kind of its own. For left and right pages the one without gets an empty one.
 - Text without a style, in a document that has a style "Standard" that is not plain, would get that one: this is told.
 - Lines between paragraphs in one frame become lines around each of them. Tab stops that draw a line are left out. Both are told.

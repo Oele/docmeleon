@@ -398,7 +398,7 @@ impl Writer<'_> {
     /// A name in a table, and the semicolon that ends it.
     fn name(&mut self, name: &str, what: What) {
         if name.contains(';') {
-            self.lose(what, How::Approximated);
+            self.losses.add(what, How::Approximated, Place::Document);
         }
         // A word before it would take its first letter.
         self.plain_text(&name.replace(';', ","));

@@ -64,6 +64,8 @@ struct Line {
     space: Option<usize>,
     /// It is in a link, which cannot have another one in it.
     is_in_link: bool,
+    /// Something that shows is in it.
+    has_more: bool,
 }
 
 impl Writer<'_> {
@@ -129,6 +131,9 @@ impl Writer<'_> {
             }
         }
         self.go_to_item(item, out, flow);
+        if let Some(item) = item {
+            self.tell_label(p, item, flow);
+        }
         let mark = &p.mark;
         self.piece(
             &Piece { style, props: &props, mark, item, before, inlines: [typed, marks, piece] },
@@ -150,6 +155,20 @@ impl Writer<'_> {
         }
         self.paragraph += 1;
         Ok(())
+    }
+
+    /// The file says only what the list shows before an item. What the document has there may be another number.
+    fn tell_label(&mut self, p: &Paragraph, item: Item, flow: &Flow) {
+        let language = self.document.default_chars.language.as_deref();
+        let list = &self.document.lists[item.list.0 as usize];
+        let [own, shown] = [p.typed_label(), &flow.counter.show(list, item, &p.mark, language)].map(|all| {
+            let mut text = String::new();
+            all.iter().for_each(|inline| text_of(inline, &mut text, 0));
+            text
+        });
+        if own != shown {
+            self.lose(What::List, How::Approximated);
+        }
     }
 
     fn piece(&mut self, piece: &Piece, out: &mut Tags, flow: &mut Flow) -> Result<(), Error> {
@@ -216,7 +235,7 @@ impl Writer<'_> {
         if level > 0 {
             out.say("text:outline-level", &level.to_string());
         }
-        let mut line = Line { is_after_space: true, space: None, is_in_link: false };
+        let mut line = Line { is_after_space: true, space: None, is_in_link: false, has_more: false };
         for inlines in piece.inlines {
             self.inlines(inlines, &around, out, &mut line, flow)?;
         }
@@ -383,6 +402,9 @@ impl Writer<'_> {
         line: &mut Line,
         flow: &mut Flow,
     ) -> Result<(), Error> {
+        let has_more_before = line.has_more;
+        // What is in a field is looked at by itself.
+        line.has_more |= has_look(inline) && !matches!(inline.kind, InlineKind::Field(_));
         match &inline.kind {
             InlineKind::Text(text) => self.text(text, out, line)?,
             InlineKind::Bookmark(bookmark) => {
@@ -410,6 +432,10 @@ impl Writer<'_> {
                 self.note(*id, raise_at(&look), out)?;
             }
             InlineKind::NoteNumber if std::mem::replace(&mut flow.needs_number, false) => {
+                if has_more_before {
+                    // The number is always the first there.
+                    self.lose(What::Note, How::Approximated);
+                }
                 self.number_look(inline, around, flow.is_endnote);
                 return Ok(());
             }
@@ -420,7 +446,11 @@ impl Writer<'_> {
                 return Ok(());
             }
             InlineKind::Picture(placed) => self.picture(placed, out)?,
-            InlineKind::Field(field) => return self.field(field, around, out, line, flow),
+            InlineKind::Field(field) => {
+                self.field(field, around, out, line, flow)?;
+                line.has_more = true;
+                return Ok(());
+            }
             _ => {
                 self.lose(What::Unknown, How::Dropped);
                 return Ok(());
@@ -724,7 +754,8 @@ fn has_look(inline: &Inline) -> bool {
 fn text_of(inline: &Inline, out: &mut String, depth: usize) {
     match &inline.kind {
         InlineKind::Text(text) => out.push_str(text),
-        InlineKind::Tab | InlineKind::LineBreak | InlineKind::Break(_) => out.push(' '),
+        InlineKind::Tab => out.push('\t'),
+        InlineKind::LineBreak | InlineKind::Break(_) => out.push(' '),
         InlineKind::Field(field) if depth < 100 => {
             field.result.iter().for_each(|one| text_of(one, out, depth + 1))
         }
