@@ -9,12 +9,15 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use docmeleon::core::{How, Losses, Place, What};
-use docmeleon::{Format, Limits, open, save};
+use docmeleon::{Format, Limits, convert_pictures, open, save};
 
 const USAGE: &str = "\
 Usage:
   docmeleon FILE          say what a file is and what is in it
   docmeleon FILE OUT      convert it; the end of OUT's name says to what
+  docmeleon --pictures FILE OUT
+                          the same, and pictures that programs of today do
+                          not show there become PNG, JPEG or SVG
   docmeleon --text FILE   write its text, without any looks
   docmeleon --formats     list the formats
 
@@ -61,6 +64,7 @@ fn run(args: &[OsString]) -> Result<(), Trouble> {
             tell(&opened.losses);
             print(text::of(&opened.document).as_bytes())
         }
+        [arg, file, out] if is(arg, "--pictures") => convert(file, out, true),
         [arg, ..] if arg.to_str().is_some_and(|arg| arg.starts_with('-') && arg.len() > 1) => {
             Err(Trouble::Usage)
         }
@@ -79,29 +83,35 @@ fn run(args: &[OsString]) -> Result<(), Trouble> {
             tell(&opened.losses);
             Ok(())
         }
-        [file, out] => {
-            let end = Path::new(out).extension().and_then(|end| end.to_str()).unwrap_or_default();
-            let mut formats = Format::ALL.iter().filter(|format| format.can_save());
-            let format = formats.find(|format| format.extension().eq_ignore_ascii_case(end));
-            let Some(&format) = format else {
-                return Err(Trouble::Failed(format!(
-                    "no format has names that end in “.{end}”; see --formats"
-                )));
-            };
-            let opened = read(file)?;
-            tell(&opened.losses);
-            let saved = save(&opened.document, format, &Limits::default()).map_err(|e| failed(out, e))?;
-            tell(&saved.losses);
-            // Never over a file that is there: it may be the only one.
-            let mut to = File::create_new(out).map_err(|e| failed(out, e))?;
-            to.write_all(&saved.data).and_then(|()| to.sync_all()).map_err(|e| {
-                // Half a document is worse than none.
-                let _ = fs::remove_file(out);
-                failed(out, e)
-            })
-        }
+        [file, out] => convert(file, out, false),
         _ => Err(Trouble::Usage),
     }
+}
+
+/// `with_pictures`: those that programs do not show in the new format become others.
+fn convert(file: &OsString, out: &OsString, with_pictures: bool) -> Result<(), Trouble> {
+    let end = Path::new(out).extension().and_then(|end| end.to_str()).unwrap_or_default();
+    let mut formats = Format::ALL.iter().filter(|format| format.can_save());
+    let format = formats.find(|format| format.extension().eq_ignore_ascii_case(end));
+    let Some(&format) = format else {
+        return Err(Trouble::Failed(format!("no format has names that end in “.{end}”; see --formats")));
+    };
+    let mut opened = read(file)?;
+    tell(&opened.losses);
+    if with_pictures {
+        let shown = format.shown_pictures();
+        let losses = convert_pictures(&mut opened.document, shown, &Limits::default());
+        tell(&losses.map_err(|e| failed(file, e))?);
+    }
+    let saved = save(&opened.document, format, &Limits::default()).map_err(|e| failed(out, e))?;
+    tell(&saved.losses);
+    // Never over a file that is there: it may be the only one.
+    let mut to = File::create_new(out).map_err(|e| failed(out, e))?;
+    to.write_all(&saved.data).and_then(|()| to.sync_all()).map_err(|e| {
+        // Half a document is worse than none.
+        let _ = fs::remove_file(out);
+        failed(out, e)
+    })
 }
 
 fn failed(file: &OsString, why: impl std::fmt::Display) -> Trouble {

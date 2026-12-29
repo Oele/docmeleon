@@ -1,13 +1,15 @@
-# Pictures: PICT, WMF and WPG
+# Pictures: PICT, WMF, WPG and bitmaps of Windows
 
 Documents of old programs hold pictures that programs of today do not show. This library keeps their bytes, and `docmeleon-pictures` makes something of them that every
-program knows. It is asked for; nothing is converted by itself. The sources are in [PROVENANCE.md](../PROVENANCE.md).
+program knows. It is asked for; nothing is converted by itself: `docmeleon::convert_pictures` does it for the pictures of a document, by the kinds that the program which asks
+can show. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 
 | Kind | What it is |
 |---|---|
 | PICT | QuickDraw's pictures, of the Macintosh, versions 1 and 2, with or without the 512 bytes that a file has before it |
 | WMF | Windows metafiles, with or without the header of a file |
 | WPG | WordPerfect's graphics, version 1 (WordPerfect 5) and version 2 (WordPerfect 6 and later) |
+| DIB | Bitmaps of Windows of 1 to 32 bits, packed or not, with or without the header of a file. They become PNG |
 
 `convert(kind, data, &limits)` gives the picture, its size if it says so itself, and what was lost.
 

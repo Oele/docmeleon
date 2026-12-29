@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["clarisworks", "doc", "docx", "dosword", "macwrite", "macwrite2", "macwritepro", "odt", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
+default = ["clarisworks", "doc", "docx", "dosword", "macwrite", "macwrite2", "macwritepro", "odt", "pictures", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
 # Word's .doc, of 97 to 2003, and to read only that of Word 6 and 95.
 doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
@@ -24,6 +24,8 @@ macwrite2 = ["dep:docmeleon-macwrite2"]
 macwritepro = ["dep:docmeleon-macwritepro"]
 # OpenDocument text, .odt.
 odt = ["dep:docmeleon-odt"]
+# Pictures of old kinds become PNG, JPEG or SVG when that is asked for.
+pictures = ["dep:docmeleon-pictures"]
 # Rich Text Format.
 rtf = ["dep:docmeleon-rtf"]
 # Microsoft Works 1 to 4 for the Macintosh, to read only.
@@ -48,6 +50,7 @@ docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
+docmeleon-pictures = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-wordperfect = { workspace = true, optional = true }

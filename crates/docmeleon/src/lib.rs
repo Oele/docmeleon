@@ -17,10 +17,15 @@
 //! # Ok::<(), docmeleon::Error>(())
 //! ```
 //!
-//! Each format is a feature of this package, and all are on unless that is changed.
+//! Each format is a feature of this package, and so is `pictures`, for `convert_pictures`. All are on unless that is changed.
+
+#[cfg(feature = "pictures")]
+mod convert;
 
 use std::borrow::Cow;
 
+#[cfg(feature = "pictures")]
+pub use convert::convert_pictures;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -41,10 +46,13 @@ pub use docmeleon_macwritepro as macwritepro;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
+#[cfg(feature = "pictures")]
+pub use docmeleon_pictures as pictures;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
+use docmeleon_text::PictureKind;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
 #[cfg(feature = "wordstar")]
@@ -274,6 +282,33 @@ impl Format {
             Format::MacWritePro => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
+        }
+    }
+
+    /// The kinds of pictures that can be saved in it and that programs show there: for the formats of old programs those programs, and for the
+    /// others the ones of today. None for a format that can be read only.
+    pub fn shown_pictures(self) -> &'static [PictureKind] {
+        #[allow(unused_imports, reason = "every format may be off")]
+        use PictureKind::*;
+        match self {
+            #[cfg(feature = "doc")]
+            Format::Doc => &[Png, Jpeg, Tiff, Dib, Wmf, Emf],
+            #[cfg(feature = "docx")]
+            Format::Docx => &[Png, Jpeg, Gif, Tiff, Svg, Dib, Wmf, Emf],
+            #[cfg(feature = "macwrite")]
+            Format::MacWrite => &[Pict],
+            #[cfg(feature = "odt")]
+            Format::OpenDocument => &[Png, Jpeg, Gif, Tiff, Svg, Dib, Wmf, Emf],
+            #[cfg(feature = "rtf")]
+            Format::Rtf => &[Png, Jpeg, Dib, Wmf, Emf],
+            #[cfg(feature = "wordperfect")]
+            Format::WordPerfect5 | Format::WordPerfect6 => &[Wpg],
+            #[cfg(feature = "write")]
+            Format::Write => &[Dib, Wmf],
+            #[cfg(feature = "writenow")]
+            Format::WriteNow | Format::WriteNow2 => &[Pict],
+            #[allow(unreachable_patterns, reason = "every format may be off")]
+            _ => &[],
         }
     }
 

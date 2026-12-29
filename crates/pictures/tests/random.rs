@@ -21,7 +21,12 @@ fn numbers(random: &mut Random, count: usize) -> Vec<i32> {
 /// A picture with something of everything.
 fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
     let count = 3 + random.below(12);
-    match random.below(4) {
+    match random.below(5) {
+        4 => {
+            let row = |random: &mut Random| [0; 7].map(|_| [0; 3].map(|_| random.below(256) as u8));
+            let rows: Vec<_> = (0..count).map(|_| row(random)).collect();
+            (Kind::Dib, dib(&rows.iter().map(|row| &row[..]).collect::<Vec<_>>()))
+        }
         0 => {
             let codes: Vec<Vec<u8>> = (0..count)
                 .map(|_| {

@@ -12,14 +12,14 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-core` | Lengths, colours, losses, limits, errors, reading bytes safely. For every kind of office file | nothing |
 | `docmeleon-text` | The model of a text document | core |
 | `docmeleon-packing` | MacBinary, AppleSingle, BinHex, OLE, ZIP; old character sets | core |
-| `docmeleon-pictures` | PICT, WPG and WMF to PNG or SVG, when a program asks for it | core |
+| `docmeleon-pictures` | PICT, WPG, WMF and bitmaps of Windows to PNG, JPEG or SVG, when a program asks for it | core, packing |
 | `docmeleon-word` | What .doc and .docx have in common, and RTF with them | core, text |
 | `docmeleon-rtf`, `docmeleon-macwrite`, … | One per format | core, text, what it needs of the others |
 | `docmeleon` | The front door: recognises a file, `open`, `save`, what each format can do. Each format is a Cargo feature | all chosen |
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works for the Macintosh, ClarisWorks, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP and XML in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works for the Macintosh, ClarisWorks, WriteNow, WordPerfect 4 and later, WordStar, .doc, .docx, OpenDocument text, Windows Write, Word for DOS, the pictures, the front door, the program and the tests.
 
 As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 1.1 MB on 2026-12-29. One format alone is 129 KB (MacWrite II) to 348 KB (.doc with all its versions), of which about 120 KB is shared: 91 KB
 of that are tables of character sets, mostly of Chinese, Japanese and Korean.
@@ -52,7 +52,8 @@ Table      rows of cells; a cell has blocks
   letter is an inline of its own. Where only a font knows what a code shows, the code stays, at U+F000 and up, with that font.
 - **Fonts** go by their names. What a file says of one beyond that (serifs or not, letters of one width, a font to take in its place) is with the document, for programs that do not have the font. `known_fonts` adds what the
   name of a font tells by itself, so that a file from an old program says it too. A format without a place for it leaves it out without a word: with the font at hand it changes nothing.
-- **Notes and pictures** are kept in lists of the document and named by number. A picture keeps its original bytes.
+- **Notes and pictures** are kept in lists of the document and named by number. A picture keeps its original bytes. `convert_pictures` puts others in their place when a program
+  asks for it: it says which kinds it shows, and nothing else is touched.
 - **An item of a list** has its number or sign as it shows, and beside it which list and level it is of. A format without lists writes what it shows as text; one with
   lists writes the list, and its program counts. Every format counts in ways of its own, so the reader counts as its program does, and where the
   model's own simple way (`Counter`) would come to another number, the item says its number.
@@ -143,7 +144,7 @@ From their descriptions and the crate registry on 2026-12-27. Their code was not
 | `macbinary` 0.2.1 | Apache-2.0 | Reads MacBinary and resource forks; last release in 2023 | Try it; it does not say that it writes |
 | `rtf-parser` 0.5.0, `rtf-grimoire` 0.2.1 | MIT | Reads RTF; splits RTF into tokens | No: neither says it writes, and we need every byte back |
 | `xxun-rtf` 0.7.0 | MIT or Apache-2.0 | Reads and writes RTF for a small model: paragraphs, characters, outline levels, tables | No: our model holds more. Good to compare with |
-| `wmf-core` 0.1.4 | MIT | WMF to SVG; "a work in progress" | Try it when pictures come |
+| `wmf-core` 0.1.4 | MIT | WMF to SVG; "a work in progress" | No: it needs seven other crates, and what it draws PICT and WPG need too |
 | `carta` 0.0.16, `weavon-rtf` 0.3.3 | MIT or Apache-2.0 | `carta` calls itself a reimplementation of pandoc; Weavon measures itself by pandoc's tests | No, and their code stays shut: pandoc is GPL, and we found nothing on how they were made |
 | `unfair-codec-…` 0.1.1 | MPL-2.0 | Some forty crates of one project, since September 2026; most say they read and write. Among them MacWrite, WriteNow 4, ClarisWorks, Works for Windows, WordPerfect 5 and 6, Word for DOS, Windows Write, .doc, RTF | No, and its code stays shut: another licence, and the address it gives for its source answers "not found". As a black box it may be compared with |
 | `yolowdoc` 0.2.1 | MIT | Many formats to Markdown, WordPerfect among them | No: Markdown only |

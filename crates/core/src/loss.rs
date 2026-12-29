@@ -103,6 +103,16 @@ impl Losses {
         }
     }
 
+    /// Counts those of another list too, after these.
+    pub fn append(&mut self, other: &Losses) {
+        for loss in &other.0 {
+            match self.0.binary_search_by_key(&(loss.what, loss.how), |own| (own.what, own.how)) {
+                Ok(at) => self.0[at].count = self.0[at].count.saturating_add(loss.count),
+                Err(at) => self.0.insert(at, *loss),
+            }
+        }
+    }
+
     /// Whether nothing was lost.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

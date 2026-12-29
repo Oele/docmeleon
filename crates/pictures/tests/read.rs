@@ -2,8 +2,8 @@
 
 mod made;
 
-use docmeleon_core::{Error, How, Length, Limit, Limits, What};
-use docmeleon_pictures::{Form, Kind, convert};
+use docmeleon_core::{Budget, Error, How, Length, Limit, Limits, What};
+use docmeleon_pictures::{Form, Kind, convert, convert_within};
 use made::*;
 
 const RED: [u8; 3] = [255, 0, 0];
@@ -176,6 +176,38 @@ fn a_metafile_with_only_a_bitmap_is_a_png() {
 }
 
 #[test]
+fn a_bitmap_of_windows_is_a_png() {
+    let rows: [&[[u8; 3]]; 2] = [&[RED, BLUE, WHITE], &[BLACK, BLACK, RED]];
+    let mut file = dib(&rows);
+    let png = made(Kind::Dib, &file);
+    assert_eq!(png.form, Form::Png);
+    assert_eq!(dots(&png.data), rows.map(|row| row.iter().copied().map(full).collect::<Vec<_>>()));
+    // It does not say how large it is: so many dots of a screen.
+    assert_eq!(png.size, Some((Length::from_smallest(3 * 9525), Length::from_smallest(2 * 9525))));
+    // As a file of its own.
+    let head = [&b"BM"[..], &[0; 8], &54_u32.to_le_bytes()].concat();
+    assert_eq!(made(Kind::Dib, &[head, file.clone()].concat()), png);
+    // A hundred dots to a centimetre, across only.
+    file[24..28].copy_from_slice(&10_000_u32.to_le_bytes());
+    let (width, height) = made(Kind::Dib, &file).size.unwrap();
+    assert_eq!((width, height), (Length::from_smallest(3 * 3600), Length::from_smallest(2 * 9525)));
+    // The last row is not all there.
+    assert_eq!(lost(Kind::Dib, &file[..file.len() - 4]), [(What::Damage, How::Dropped, 1)]);
+}
+
+#[test]
+fn many_pictures_share_a_budget() {
+    let file = dib(&[&[RED, BLUE, WHITE], &[BLACK, BLACK, RED]]);
+    let limits = Limits { memory: 2000, work: 1000, depth: 10 };
+    let mut budget = Budget::new(&limits);
+    let all = std::iter::from_fn(|| convert_within(Kind::Dib, &file, &mut budget).ok());
+    let count = all.take(1000).count();
+    // What one needs on the way is free for the next, and what comes out is not.
+    let len = made(Kind::Dib, &file).data.len();
+    assert!(count > 3 && count <= 2000 / len, "{count} of {len} bytes");
+}
+
+#[test]
 fn wordperfects_first_graphics() {
     let file = wpg(
         1,
@@ -301,7 +333,7 @@ fn what_is_not_understood_is_told() {
 fn what_is_no_picture() {
     let limits = Limits::default();
     let error = |kind: Kind, data: &[u8]| convert(kind, data, &limits).unwrap_err();
-    for kind in [Kind::Pict, Kind::Wmf, Kind::Wpg] {
+    for kind in [Kind::Dib, Kind::Pict, Kind::Wmf, Kind::Wpg] {
         assert_eq!(error(kind, b""), Error::NotThisFormat);
         assert_eq!(error(kind, &[0x20; 600]), Error::NotThisFormat);
     }

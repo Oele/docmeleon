@@ -1,5 +1,7 @@
 //! What goes from one format of Word to the other.
 
+#![cfg(all(feature = "doc", feature = "docx", feature = "rtf"))]
+
 use docmeleon::core::{How, Length, What};
 use docmeleon::text::{
     Block, CharProps, Document, Inline, InlineKind, ParaProps, Paragraph, Section, TabKind, TabStop,

@@ -51,6 +51,11 @@ impl Budget {
         Ok(())
     }
 
+    /// Pays for the steps that a copy of this has paid for since. The memory that the copy used is free again.
+    pub fn settle(&mut self, copy: &Budget) {
+        self.work = self.work.min(copy.work);
+    }
+
     /// Whether something may be so deep.
     pub fn depth(&self, depth: usize) -> Result<(), Error> {
         if depth as u64 > u64::from(self.depth) { Err(Error::Limit(Limit::Depth)) } else { Ok(()) }
@@ -68,7 +73,11 @@ mod tests {
         assert_eq!(budget.memory(10), Ok(()));
         assert_eq!(budget.memory(1), Err(Error::Limit(Limit::Memory)));
         assert_eq!(budget.work(4), Err(Error::Limit(Limit::Work)));
-        assert_eq!(budget.work(3), Ok(()));
+        let mut copy = budget.clone();
+        assert_eq!((copy.work(1), copy.work(1)), (Ok(()), Ok(())));
+        budget.settle(&copy);
+        assert_eq!(budget.work(2), Err(Error::Limit(Limit::Work)));
+        assert_eq!(budget.work(1), Ok(()));
         assert_eq!((budget.depth(2), budget.depth(3)), (Ok(()), Err(Error::Limit(Limit::Depth))));
     }
 }

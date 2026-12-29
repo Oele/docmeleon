@@ -3,12 +3,34 @@
 use docmeleon_core::{Budget, Error};
 
 use crate::bytes::Bytes;
+use crate::draw::{Blend, Drawing};
 use crate::image::{BLACK, Dot, Dots, Image};
+use crate::shape::{Matrix, Rect};
 
 /// A bitmap, and whether its rows began at the bottom, from where places in it are counted then.
 pub(crate) struct Dib {
     pub(crate) image: Image,
     pub(crate) is_from_below: bool,
+}
+
+/// Draws one that is a picture by itself.
+pub(crate) fn draw(data: &[u8], out: &mut Drawing) -> Result<(), Error> {
+    let data = data.strip_prefix(b"BM").and_then(|file| file.get(12..)).unwrap_or(data);
+    let head = Head::read(data, None).ok_or(Error::NotThisFormat)?;
+    if head.packing % 3 == 0 && head.rows.len() < head.row_len().saturating_mul(head.height) {
+        out.damage();
+    }
+    let sides = [head.width, head.height].map(|dots| dots as f64);
+    out.frame = Rect::of([0.0; 2], sides);
+    out.per_inch = Some(head.per_metre.map(|per| {
+        let per_inch = f64::from(per) * 0.0254;
+        // Many say 0, and some say nonsense. Then they are dots of a screen.
+        if (10.0..=10_000.0).contains(&per_inch) { per_inch } else { 96.0 }
+    }));
+    if let Some(dib) = read(data, None, &mut out.budget)? {
+        out.image(dib.image, Matrix::SAME, Blend::Over)?;
+    }
+    Ok(())
 }
 
 /// Reads one. If its colours are numbers of a palette, `palette` is that. Rows that are not there are black.
@@ -27,7 +49,7 @@ pub(crate) fn read(data: &[u8], palette: Option<&[Dot]>, budget: &mut Budget) ->
         }
         return Ok(Some(Dib { image, is_from_below: true }));
     }
-    let row_len = (width * head.bits).div_ceil(32) * 4;
+    let row_len = head.row_len();
     for (at, row) in head.rows.chunks(row_len).take(height).enumerate() {
         let y = if head.is_from_below { height - 1 - at } else { at };
         match &mut image.dots {
@@ -72,6 +94,8 @@ struct Head<'a> {
     is_from_below: bool,
     bits: usize,
     packing: u32,
+    /// How many dots go in a metre, across and down; 0 if it does not say so.
+    per_metre: [u32; 2],
     /// Where red, green and blue are.
     masks: [u32; 3],
     colors: Vec<Dot>,
@@ -84,6 +108,7 @@ impl<'a> Head<'a> {
         let len = bytes.little_long()? as usize;
         let mut packing = 0;
         let mut count = 0;
+        let mut per_metre = [0; 2];
         let (width, height, bits);
         if len == 12 {
             (width, height) = (i32::from(bytes.little()?), i32::from(bytes.little_signed()?));
@@ -94,7 +119,8 @@ impl<'a> Head<'a> {
             bytes.little()?;
             bits = usize::from(bytes.little()?);
             packing = bytes.little_long()?;
-            bytes.take(12)?;
+            bytes.take(4)?;
+            per_metre = [bytes.little_long()?, bytes.little_long()?];
             count = bytes.little_long()? as usize;
         }
         let is_known =
@@ -137,10 +163,16 @@ impl<'a> Head<'a> {
             is_from_below: height > 0,
             bits,
             packing,
+            per_metre,
             masks,
             colors,
             rows: bytes.rest(),
         })
+    }
+
+    /// How many bytes a row has that is not packed.
+    fn row_len(&self) -> usize {
+        (self.width * self.bits).div_ceil(32) * 4
     }
 
     /// Rows packed as how often a number comes, or numbers as they are after a zero.

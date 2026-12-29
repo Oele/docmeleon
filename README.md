@@ -31,6 +31,9 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 
 Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.
 
+Old documents hold pictures that programs of today do not show. They are kept as they are. When a program asks for it, PICT, WMF, WPG and
+bitmaps of Windows [become PNG, JPEG or SVG](docs/pictures.md).
+
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
 
 ```rust
@@ -44,6 +47,7 @@ let saved = save(&opened.document, Format::Rtf, &Limits::default())?;
 ```
 
 With the program: `docmeleon letter.rtf` says what is in a file, `docmeleon --text letter.rtf` gives its text, and
-`docmeleon letter.rtf new.rtf` converts it.
+`docmeleon letter.rtf new.rtf` converts it. With `--pictures` before the two names, pictures that programs of today do not show in the new format
+become others.
 
 Licence: Apache-2.0.

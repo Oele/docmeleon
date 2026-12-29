@@ -664,7 +664,7 @@ impl Drawing {
     }
 
     /// The file.
-    pub(crate) fn finish(mut self) -> Result<(Converted, Losses), Error> {
+    pub(crate) fn finish(&mut self) -> Result<(Converted, Losses), Error> {
         if self.frame.is_empty() {
             self.frame = self.drawn.filter(|drawn| !drawn.is_empty()).unwrap_or(Rect::of([0.0; 2], [1.0; 2]));
         }
@@ -686,7 +686,10 @@ impl Drawing {
             image.tidy();
             let form = if matches!(image.dots, Dots::Jpeg(_)) { Form::Jpeg } else { Form::Png };
             self.budget.memory(image.width * image.height)?;
-            return Ok((Converted { form, data: png::file(&image, points), size }, self.losses));
+            return Ok((
+                Converted { form, data: png::file(&image, points), size },
+                std::mem::take(&mut self.losses),
+            ));
         }
         let mut out = String::from(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"",
@@ -743,7 +746,7 @@ impl Drawing {
         self.pay(body.len() + out.len())?;
         out.push_str(&body);
         out.push_str("</svg>\n");
-        Ok((Converted { form: Form::Svg, data: out.into_bytes(), size }, self.losses))
+        Ok((Converted { form: Form::Svg, data: out.into_bytes(), size }, std::mem::take(&mut self.losses)))
     }
 }
 

@@ -1,5 +1,5 @@
-//! Pictures of old documents as programs of today show them: QuickDraw's PICT, Windows metafiles (WMF) and WordPerfect's graphics
-//! (WPG) become SVG, or PNG where the picture is nothing but one bitmap.
+//! Pictures of old documents as programs of today show them: QuickDraw's PICT, Windows metafiles (WMF), bitmaps of Windows and
+//! WordPerfect's graphics (WPG) become SVG, or PNG where the picture is nothing but one bitmap.
 //!
 //! What a picture says is said again, and nothing more: lines stay lines, text stays text with the name of its font, and only
 //! bitmaps are bitmaps. What cannot be said is counted in the [`Losses`].
@@ -20,6 +20,8 @@ use docmeleon_core::{Budget, Error, Length, Limits, Losses};
 /// What a picture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
+    /// A bitmap of Windows, with or without the header of a file. It becomes a PNG.
+    Dib,
     /// QuickDraw's, version 1 or 2, with or without the 512 bytes that a file has before it.
     Pict,
     /// A Windows metafile, with or without the header of a file.
@@ -52,11 +54,22 @@ pub struct Converted {
 
 /// Makes a PNG, JPEG or SVG file of a picture.
 pub fn convert(kind: Kind, data: &[u8], limits: &Limits) -> Result<(Converted, Losses), Error> {
-    let mut drawing = draw::Drawing::new(Budget::new(limits));
-    match kind {
-        Kind::Pict => pict::read(data, &mut drawing)?,
-        Kind::Wmf => wmf::read(data, &mut drawing)?,
-        Kind::Wpg => wpg::read(data, &mut drawing)?,
-    }
-    drawing.finish()
+    convert_within(kind, data, &mut Budget::new(limits))
+}
+
+/// The same for one of many pictures, which share a budget. Of that the steps are paid, and the memory of what comes out. What it takes
+/// on the way is free again.
+pub fn convert_within(kind: Kind, data: &[u8], budget: &mut Budget) -> Result<(Converted, Losses), Error> {
+    let mut drawing = draw::Drawing::new(budget.clone());
+    let read = match kind {
+        Kind::Dib => dib::draw(data, &mut drawing),
+        Kind::Pict => pict::read(data, &mut drawing),
+        Kind::Wmf => wmf::read(data, &mut drawing),
+        Kind::Wpg => wpg::read(data, &mut drawing),
+    };
+    let made = read.and_then(|()| drawing.finish());
+    budget.settle(&drawing.budget);
+    let made = made?;
+    budget.memory(made.0.data.len())?;
+    Ok(made)
 }

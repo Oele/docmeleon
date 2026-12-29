@@ -49,6 +49,23 @@ fn converts_and_never_over_a_file() {
 }
 
 #[test]
+fn pictures_that_programs_of_today_do_not_show() {
+    let folder = folder("pictures");
+    let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
+    // QuickDraw's: a square.
+    let pict = "0017000000000014002811013100020002000900 09ff00";
+    std::fs::write(path("a.rtf"), format!(r"{{\rtf1 {{\pict\macpict\picw40\pich20 {pict}}}\par}}")).unwrap();
+    let has = |file: &str, name: &str| {
+        let data = std::fs::read(path(file)).unwrap();
+        data.windows(name.len()).any(|part| part == name.as_bytes())
+    };
+    assert_eq!(run(&[&path("a.rtf"), &path("old.docx")]).status.code(), Some(0));
+    assert_eq!(run(&["--pictures", &path("a.rtf"), &path("new.docx")]).status.code(), Some(0));
+    assert_eq!(["old.docx", "new.docx"].map(|file| has(file, "image1.pict")), [true, false]);
+    assert_eq!(["old.docx", "new.docx"].map(|file| has(file, "image1.svg")), [false, true]);
+}
+
+#[test]
 fn says_what_is_wrong() {
     let folder = folder("wrong");
     let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
