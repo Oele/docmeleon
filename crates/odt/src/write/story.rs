@@ -33,6 +33,8 @@ pub(super) struct Flow {
     pub(super) turn: Option<Turn>,
     /// The number of a note belongs here, by itself.
     needs_number: bool,
+    /// The number stands there already, before a paragraph that does not say so. A later one does, and needs none any more.
+    has_early_number: bool,
     /// What the number of this note is.
     number: String,
     is_endnote: bool,
@@ -220,6 +222,7 @@ impl Writer<'_> {
         }
         if std::mem::replace(&mut flow.needs_number, false) {
             // It has one, whether the document says so or not.
+            flow.has_early_number = true;
             self.lose(What::Note, How::Approximated);
         }
         if let Some(at) = line.space {
@@ -302,7 +305,7 @@ impl Writer<'_> {
                     }
                     has_text
                 }
-                InlineKind::NoteNumber if flow.needs_number => true,
+                InlineKind::NoteNumber if flow.needs_number || flow.has_early_number => true,
                 _ => false,
             };
             if !has_no_look && !is_same {
@@ -410,6 +413,7 @@ impl Writer<'_> {
                 self.number_look(inline, around, flow.is_endnote);
                 return Ok(());
             }
+            InlineKind::NoteNumber if std::mem::replace(&mut flow.has_early_number, false) => return Ok(()),
             InlineKind::NoteNumber => {
                 self.lose(What::Note, if flow.number.is_empty() { How::Dropped } else { How::Replaced });
                 self.text(&flow.number, out, line)?;

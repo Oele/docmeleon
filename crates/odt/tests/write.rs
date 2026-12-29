@@ -293,6 +293,35 @@ fn notes() {
     assert_eq!(written.lost, [(What::Note, How::Approximated)]);
 }
 
+/// Some notes begin with an empty paragraph, and have their number in the next one. In a file it is always in the first.
+#[test]
+fn a_note_has_its_number_once() {
+    let number = || Inline::new(InlineKind::NoteNumber);
+    let of = |all: Vec<Vec<Inline>>| {
+        let inlines = vec![Inline::text("a"), Inline::new(InlineKind::Note(NoteId(0)))];
+        let mut document = document(vec![paragraph(ParaProps::default(), inlines)]);
+        let blocks = all.into_iter().map(|inlines| paragraph(ParaProps::default(), inlines)).collect();
+        document.notes = vec![Note { blocks, ..Note::default() }];
+        let written = written(&document);
+        let (_, body) = written.text.split_once("<text:note-body>").unwrap();
+        (body.split_once("</text:note-body>").unwrap().0.replace('\n', ""), written.lost)
+    };
+    let approximated = (What::Note, How::Approximated);
+    assert_eq!(
+        of(vec![vec![], vec![number(), Inline::text("b")]]),
+        ("<text:p/><text:p>b</text:p>".into(), vec![approximated])
+    );
+    // One that it has beyond that is text.
+    assert_eq!(
+        of(vec![vec![number(), Inline::text("b ")], vec![number()]]),
+        ("<text:p>b<text:s/></text:p><text:p>1</text:p>".into(), vec![(What::Note, How::Replaced)])
+    );
+    assert_eq!(
+        of(vec![vec![], vec![number(), Inline::text("b "), number()]]),
+        ("<text:p/><text:p>b 1</text:p>".into(), vec![(What::Note, How::Replaced), approximated])
+    );
+}
+
 #[test]
 fn fields_and_links() {
     let field = |kind, props| {
