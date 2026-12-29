@@ -309,3 +309,31 @@ fn what_points_at_nothing_is_told() {
     let told = told(&losses);
     assert!(told.contains(&(What::Table, How::Dropped, 1)), "{told:?}");
 }
+
+#[test]
+fn words_that_are_drawn_become_text() {
+    let drawn = b"\x08\0WordArt \x02\x08\0Get\r\nweH\x05\0Arial\0\0".to_vec();
+    let objects = places(&[3, 4], &[&[(0, Byte(2)), (3, Long(5))]]);
+    let one = |drawn: Vec<u8>| {
+        let extra = Extra {
+            parts: &[(b"EOBJ", 0, objects.clone())],
+            streams: &[("Object 5/UWAOleObjData", drawn)],
+            ..PLAIN
+        };
+        let (document, losses) =
+            read(&file(&[(&[], &[("abc", &[]), ("*", &[(0, Byte(2))]), ("d", &[])])], extra));
+        let fonts = paragraph(&document, 0).inlines.iter().map(|inline| inline.props.font.clone());
+        (texts(&document.sections[0].blocks).remove(0), fonts.collect::<Vec<_>>(), told(&losses))
+    };
+    let arial = || Some("Arial".into());
+    assert_eq!(
+        one(drawn.clone()),
+        (
+            "abcGet\nweHd".to_owned(),
+            vec![None, arial(), arial(), arial(), None],
+            vec![(What::Object, How::Approximated, 1)]
+        )
+    );
+    let cut = drawn[..17].to_vec();
+    assert_eq!(one(cut), ("abcd".to_owned(), vec![None], vec![(What::Object, How::Dropped, 1)]));
+}

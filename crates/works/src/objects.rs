@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use docmeleon_core::{Budget, Error, Length, Unit};
 use docmeleon_packing::bitmap::Bitmap;
+use docmeleon_packing::charset;
 use docmeleon_packing::ole::Ole;
 use docmeleon_packing::ole1::{self, Shown};
 use docmeleon_text::PictureKind;
@@ -126,6 +127,24 @@ pub(crate) fn object(ole: &Ole<'_>, storage: &str, budget: &mut Budget) -> Resul
         best = contents(&stream.data, budget)?;
     }
     Ok(best)
+}
+
+/// Words that are drawn as a picture in Works 5 and later: the text, and the name of the font.
+pub(crate) fn words(
+    ole: &Ole<'_>,
+    storage: &str,
+    budget: &mut Budget,
+) -> Result<Option<(String, String)>, Error> {
+    budget.work(100 * ole.names().count())?;
+    let Some(stream) = ole.stream(&format!("{storage}/UWAOleObjData"), budget)? else { return Ok(None) };
+    // Each has its length first. What comes after them says how it is drawn.
+    let counted = |data: &[u8]| -> Option<(String, usize)> {
+        let len = usize::from(word(data, 0)?);
+        Some((charset::decode(charset::WINDOWS_WEST, data.get(2..2 + len)?).into_owned(), 2 + len))
+    };
+    budget.memory(3 * stream.data.len())?;
+    let after = stream.data.strip_prefix(b"\x08\0WordArt \x02").unwrap_or_default();
+    Ok(counted(after).and_then(|(text, len)| Some((text, counted(&after[len..])?.0))))
 }
 
 /// The picture that an object is, in Works 5 and later: a metafile with the 22 bytes before it that programs exchange them with,

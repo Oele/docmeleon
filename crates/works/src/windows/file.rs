@@ -56,6 +56,8 @@ pub struct Parts {
     pub tables: Vec<Table>,
     /// The pictures and what objects look like.
     pub shown: Vec<Shown>,
+    /// The objects that are words, drawn as a picture.
+    pub words: Vec<Words>,
     /// How many places have names.
     pub bookmarks: usize,
     /// How many parts were not whole, or not known.
@@ -154,6 +156,17 @@ pub struct Shown {
     /// Which one it is.
     pub source: Source,
     pub(crate) image: Image,
+}
+
+/// Words that are drawn as a picture.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Words {
+    /// The number of the object.
+    pub number: u32,
+    /// The words. A line ends with 0D 0A.
+    pub text: String,
+    /// The name of the font.
+    pub font: String,
 }
 
 /// Which of the pictures of a file.
@@ -363,9 +376,12 @@ impl<'d> Reader<'d, '_> {
         objects.sort_unstable();
         objects.dedup();
         for number in objects {
-            if let Some(image) = objects::object(ole, &format!("Object {number}"), self.budget)? {
-                self.budget.memory(size_of::<Shown>())?;
+            let storage = format!("Object {number}");
+            self.budget.memory(size_of::<Shown>())?;
+            if let Some(image) = objects::object(ole, &storage, self.budget)? {
                 out.shown.push(Shown { source: Source::Object(number), image });
+            } else if let Some((text, font)) = objects::words(ole, &storage, self.budget)? {
+                out.words.push(Words { number, text, font });
             }
         }
         out.damaged = self.damaged;

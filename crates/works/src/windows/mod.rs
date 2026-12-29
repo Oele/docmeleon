@@ -8,7 +8,7 @@ mod read;
 
 pub use block::{Block, Value};
 pub use file::{
-    Content, File, Font, Object, Paragraph, Parts, Piece, Shown, Source, Story, Style, Table, Version,
+    Content, File, Font, Object, Paragraph, Parts, Piece, Shown, Source, Story, Style, Table, Version, Words,
     is_works, kind,
 };
 pub use read::read;

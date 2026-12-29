@@ -15,7 +15,7 @@ use docmeleon_text::{
 
 use super::block::{Block, Value};
 use super::file::{
-    Content, EMU, File, Font, Object, Paragraph as Read, Shown, Source, Story, Style, Table, object_of,
+    Content, EMU, File, Font, Object, Paragraph as Read, Shown, Source, Story, Style, Table, Words, object_of,
 };
 use crate::objects::Image;
 
@@ -48,6 +48,7 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         frames: parts.frames.into_iter().map(Some).collect(),
         tables: parts.tables.into_iter().map(|table| (table.number, table)).collect(),
         shown: parts.shown.into_iter().map(|Shown { source, image }| (source, image)).collect(),
+        words: parts.words.into_iter().map(|words| (words.number, words)).collect(),
         pictures: HashMap::new(),
         lists: HashMap::new(),
         counter: Counter::new(),
@@ -88,6 +89,7 @@ struct Reader {
     of_tables: HashMap<u32, usize>,
     tables: HashMap<u32, Table>,
     shown: HashMap<Source, Image>,
+    words: HashMap<u32, Words>,
     /// The pictures of the document that these are already.
     pictures: HashMap<Source, PictureId>,
     /// The lists, by what stands before their items.
@@ -465,8 +467,10 @@ impl Reader {
             let mut paragraph = Paragraph::default();
             self.look(&Arc::default(), 0)?;
             self.picture(source, [6, 7].map(|side| length(&frame, side)), &mut paragraph)?;
-            if !paragraph.inlines.is_empty() {
-                self.lose(What::Picture, How::Approximated);
+            if let Some(Inline { kind, .. }) = paragraph.inlines.first() {
+                if matches!(kind, InlineKind::Picture(_)) {
+                    self.lose(What::Picture, How::Approximated);
+                }
                 out.push(TextBlock::Paragraph(paragraph));
             }
         }
@@ -481,6 +485,11 @@ impl Reader {
         to: &mut Paragraph,
     ) -> Result<(), Error> {
         let Some(image) = self.shown.get(&source) else {
+            if let Source::Object(number) = source
+                && let Some(words) = self.words.remove(&number)
+            {
+                return self.drawn(&words, to);
+            }
             self.lose(What::Object, How::Dropped);
             return Ok(());
         };
@@ -501,6 +510,17 @@ impl Reader {
         let side = |at: usize| size[at].filter(|&side| side > Length::ZERO).or(natural[at]);
         let placed = PlacedPicture { width: side(0), height: side(1), ..PlacedPicture::new(picture) };
         self.inline(InlineKind::Picture(placed), to)
+    }
+
+    /// Adds words that are drawn as a picture, as text.
+    fn drawn(&mut self, words: &Words, to: &mut Paragraph) -> Result<(), Error> {
+        self.lose(What::Object, How::Approximated);
+        let look = self.last.clone();
+        self.last.has_signs = windows_font::has_signs(&words.font);
+        self.last.props.font = Some(words.font.as_str().into());
+        self.text(&words.text.replace("\r\n", "\n"), to)?;
+        self.last = look;
+        Ok(())
     }
 
     fn field(&mut self, look: &Block, to: &mut Paragraph) -> Result<(), Error> {
