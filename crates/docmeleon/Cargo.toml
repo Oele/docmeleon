@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["amipro", "clarisworks", "doc", "docx", "dosword", "firstword", "macwrite", "macwrite2", "macwritepro", "odt", "pictures", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
+default = ["amipro", "clarisworks", "doc", "docx", "dosword", "firstword", "macwrite", "macwrite2", "macwritepro", "odt", "pictures", "rtf", "starwriter", "wordperfect", "wordstar", "works", "write", "writenow"]
 # Word's .doc, of 97 to 2003, and to read only that of Word 6 and 95.
 doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
@@ -16,6 +16,8 @@ docx = ["dep:docmeleon-docx"]
 clarisworks = ["dep:docmeleon-clarisworks"]
 # Ami Pro, to read only.
 amipro = ["dep:docmeleon-amipro"]
+# StarWriter (.sdw), which can only be read.
+starwriter = ["dep:docmeleon-starwriter"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -58,6 +60,7 @@ docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
 docmeleon-pictures = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
+docmeleon-starwriter = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }

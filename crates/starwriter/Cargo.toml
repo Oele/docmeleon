@@ -1,0 +1,20 @@
+[package]
+name = "docmeleon-starwriter"
+description = "Reads the documents of StarWriter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-packing.workspace = true
+docmeleon-text.workspace = true
+miniz_oxide.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true

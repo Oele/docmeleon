@@ -54,6 +54,8 @@ use docmeleon_packing::mac_file::{self, DataFork};
 pub use docmeleon_pictures as pictures;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
+#[cfg(feature = "starwriter")]
+pub use docmeleon_starwriter as starwriter;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 use docmeleon_text::PictureKind;
@@ -93,6 +95,9 @@ pub enum Format {
     /// Ami Pro, versions 1 to 3, which can be read only.
     #[cfg(feature = "amipro")]
     AmiPro,
+    /// StarWriter 2, and StarWriter in StarOffice 3 to 5, which can be read only.
+    #[cfg(feature = "starwriter")]
+    StarWriter,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -180,6 +185,8 @@ impl Format {
         Format::ClarisWorks,
         #[cfg(feature = "amipro")]
         Format::AmiPro,
+        #[cfg(feature = "starwriter")]
+        Format::StarWriter,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -237,6 +244,8 @@ impl Format {
             Format::ClarisWorks => "ClarisWorks and AppleWorks",
             #[cfg(feature = "amipro")]
             Format::AmiPro => "Ami Pro",
+            #[cfg(feature = "starwriter")]
+            Format::StarWriter => "StarWriter",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -289,6 +298,8 @@ impl Format {
             Format::ClarisWorks => "cwk",
             #[cfg(feature = "amipro")]
             Format::AmiPro => "sam",
+            #[cfg(feature = "starwriter")]
+            Format::StarWriter => "sdw",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -349,6 +360,8 @@ impl Format {
             Format::AmiPro => false,
             #[cfg(feature = "firstword")]
             Format::FirstWord => false,
+            #[cfg(feature = "starwriter")]
+            Format::StarWriter => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -411,6 +424,10 @@ impl Format {
             }
             #[cfg(feature = "amipro")]
             Format::AmiPro => Match::No,
+            #[cfg(feature = "starwriter")]
+            Format::StarWriter if docmeleon_starwriter::is_starwriter(data) => Match::Sure,
+            #[cfg(feature = "starwriter")]
+            Format::StarWriter => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -622,6 +639,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_amipro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "starwriter")]
+        Format::StarWriter => {
+            let (document, losses) = docmeleon_starwriter::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -738,6 +760,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::ClarisWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "amipro")]
         Format::AmiPro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "starwriter")]
+        Format::StarWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

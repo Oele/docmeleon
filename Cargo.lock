@@ -38,6 +38,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-pictures",
  "docmeleon-rtf",
+ "docmeleon-starwriter",
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-wordperfect",
@@ -190,6 +191,17 @@ dependencies = [
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-word",
+]
+
+[[package]]
+name = "docmeleon-starwriter"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+ "miniz_oxide",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Format | Reads | Writes | |
 |---|---|---|---|
 | 1st Word and 1st Word Plus | yes | no | [about it](docs/firstword.md) |
+| StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
 | Ami Pro | yes | no | [about it](docs/amipro.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
