@@ -16,7 +16,7 @@ use super::{NumberLook, Writer, raise_at};
 use crate::field::{self, Known};
 use crate::file::Part;
 use crate::picture;
-use crate::read::number_name;
+use crate::read::{USUAL, number_name};
 use crate::units::length_text;
 
 /// A stretch of text in which lists are counted by themselves.
@@ -24,6 +24,8 @@ use crate::units::length_text;
 pub(super) struct Flow {
     /// A page can end in it.
     pub(super) has_pages: bool,
+    /// It is a note, a header or a footer.
+    is_aside: bool,
     pub(super) counter: Counter,
     /// The list that is open, and how many levels of it are.
     pub(super) open: Option<(ListId, usize)>,
@@ -44,6 +46,11 @@ impl Flow {
     /// The text itself.
     pub(super) fn on_pages() -> Flow {
         Flow { has_pages: true, ..Flow::default() }
+    }
+
+    /// A header or a footer.
+    pub(super) fn aside() -> Flow {
+        Flow { is_aside: true, ..Flow::default() }
     }
 }
 
@@ -188,7 +195,12 @@ impl Writer<'_> {
         }
         let around = self.around(piece);
 
-        let name = self.name_of(style, StyleKind::Paragraph).map(str::to_owned);
+        let mut name = self.name_of(style, StyleKind::Paragraph).map(str::to_owned);
+        if name.is_none() && flow.is_aside && at.outline_level.unwrap_or(0) == 0 {
+            // LibreOffice would give it a style of its own for notes, headers or footers, with other tab stops, indents and sizes.
+            name = Some(USUAL.to_owned());
+            self.needs_usual = true;
+        }
         let mut own = style_for("paragraph");
         let empty = own.len();
         if let Some(turn) = flow.turn.take() {
@@ -556,7 +568,8 @@ impl Writer<'_> {
         }
         out.text(&shown).end();
         out.start("text:note-body");
-        let mut flow = Flow { needs_number: true, number: shown, is_endnote, ..Flow::default() };
+        let mut flow =
+            Flow { needs_number: true, number: shown, is_endnote, is_aside: true, ..Flow::default() };
         self.blocks(&note.blocks, out, &mut flow)?;
         out.end().end();
         Ok(())

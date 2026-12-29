@@ -209,8 +209,14 @@ impl<'a> Reader<'a> {
                 (Of::Style, "style") => {
                     let Some(at) = family else { continue };
                     let family = [Family::Paragraph, Family::Text].into_iter().find(|f| *f as usize == at);
-                    if let Some(family) = family.filter(|_| is_common && !set.styles[at].contains_key(&name))
-                    {
+                    // One that says nothing but that it comes after itself is there for its name only: see the writer.
+                    let is_nothing = at == Family::Paragraph as usize
+                        && name == USUAL
+                        && node.get("next-style-name") == Some(USUAL)
+                        && node.children.is_empty()
+                        && node.attributes.len() == 3;
+                    let is_new = is_common && !is_nothing && !set.styles[at].contains_key(&name);
+                    if let Some(family) = family.filter(|_| is_new) {
                         self.sheet.order.push((family, name.clone()));
                     }
                     set.styles[at].insert(name, Rc::new(node));

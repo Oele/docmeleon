@@ -143,6 +143,18 @@ impl Writer<'_> {
         Ok(out.finish())
     }
 
+    /// The usual style, if the document has none of that name. It says nothing, and by what comes after it the reader knows that it
+    /// is not the document's.
+    pub(super) fn usual_style(&self) -> String {
+        let mut out = Tags::default();
+        let mut styles = self.document.styles.iter().zip(&self.names);
+        if !styles.any(|(style, name)| style.kind == StyleKind::Paragraph && name == USUAL) {
+            out.start("style:style").say("style:name", USUAL).say("style:family", "paragraph");
+            out.say("style:next-style-name", USUAL).end().line();
+        }
+        out.finish()
+    }
+
     /// What is said of notes: how they are counted, and how their numbers look. To be asked when all text is written.
     pub(super) fn note_styles(&mut self) -> String {
         let document = self.document;

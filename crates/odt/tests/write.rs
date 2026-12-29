@@ -288,7 +288,7 @@ fn notes() {
     let written = written(&document);
     let note = |id, class, citation, text| {
         format!(
-            "<text:note text:id=\"note{id}\" text:note-class=\"{class}\"><text:note-citation{citation}</text:note-citation><text:note-body><text:p>{text}</text:p></text:note-body></text:note>"
+            "<text:note text:id=\"note{id}\" text:note-class=\"{class}\"><text:note-citation{citation}</text:note-citation><text:note-body><text:p text:style-name=\"Standard\">{text}</text:p></text:note-body></text:note>"
         )
     };
     let (one, two) = (note(1, "footnote", ">3", "b"), note(2, "endnote", " text:label=\"*\">*", "c"));
@@ -309,7 +309,14 @@ fn a_note_has_its_number_once() {
         document.notes = vec![Note { blocks, ..Note::default() }];
         let written = written(&document);
         let (_, body) = written.text.split_once("<text:note-body>").unwrap();
-        (body.split_once("</text:note-body>").unwrap().0.replace('\n', ""), written.lost)
+        (
+            body.split_once("</text:note-body>")
+                .unwrap()
+                .0
+                .replace('\n', "")
+                .replace(" text:style-name=\"Standard\"", ""),
+            written.lost,
+        )
     };
     let approximated = (What::Note, How::Approximated);
     assert_eq!(
@@ -397,7 +404,12 @@ fn pages() {
         .collect();
     // The page on which it begins is a left one, those after it are of all kinds.
     assert_eq!(names, ["Standard", "Page_2", "Page_2_after"]);
-    assert_eq!(masters.matches("<style:header><text:p>h</text:p></style:header>").count(), 3);
+    assert_eq!(
+        masters
+            .matches("<style:header><text:p text:style-name=\"Standard\">h</text:p></style:header>")
+            .count(),
+        3
+    );
     assert!(written.styles.contains("style:page-usage=\"left\""));
 }
 
@@ -626,4 +638,23 @@ fn letters_closer_in_pairs() {
         .map(|inline| is_closer(now.chars_at(&inline.props, inline.style, paragraph.style)))
         .collect();
     assert_eq!(runs, [Some(false), Some(true), Some(false)]);
+}
+
+/// LibreOffice gives paragraphs of notes, headers and footers that name no style one of its own, with other tab stops and sizes.
+#[test]
+fn text_beside_the_main_one_names_the_usual_style() {
+    let bold = CharProps { bold: Some(true), ..CharProps::default() };
+    let own = ParaProps { alignment: Some(Alignment::Center), ..ParaProps::default() };
+    let mut document = document(vec![plain("a")]);
+    document.sections[0].footers.other = Some(vec![plain("b"), paragraph(own, vec![Inline::text("c")])]);
+    let first = written(&document);
+    assert_eq!(first.text, "<text:p>a</text:p>");
+    let usual = "<style:style style:name=\"Standard\" style:family=\"paragraph\" style:next-style-name=\"Standard\"/>";
+    assert_eq!(first.styles.matches(usual).count(), 1);
+    assert!(first.styles.contains("<text:p text:style-name=\"Standard\">b</text:p>"));
+    assert!(first.styles.contains("style:parent-style-name=\"Standard\""));
+    // A style of the document that has the name is not made again.
+    let style = Style { name: "Standard".into(), chars: bold, ..Style::default() };
+    document.styles.push(style);
+    assert_eq!(written(&document).styles.matches("style:name=\"Standard\" style:family").count(), 1);
 }

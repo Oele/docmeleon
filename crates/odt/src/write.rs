@@ -56,6 +56,7 @@ pub fn write(document: &Document, limits: &Limits) -> Result<(File, Losses), Err
         plain_paras: document.default_paras.over(&props::plain_paras()),
         names: Vec::new(),
         has_usual: [false; 11],
+        needs_usual: false,
         list_names: Vec::new(),
         list_looks: HashMap::new(),
         fonts: Vec::new(),
@@ -117,6 +118,8 @@ struct Writer<'a> {
     names: Vec<String>,
     /// Whether there are styles that programs give to paragraphs without one: to text, and to headings by their level.
     has_usual: [bool; 11],
+    /// Whether the usual style for text was named where the document names none.
+    needs_usual: bool,
     list_names: Vec<String>,
     /// The names of the styles for characters that say how labels look, by the list and its level.
     list_looks: HashMap<(ListId, usize), String>,
@@ -179,6 +182,9 @@ impl Writer<'_> {
             self.losses.add(What::Note, How::Dropped, Place::Document);
         }
         common.push_str(&self.note_styles());
+        if self.needs_usual {
+            common.push_str(&self.usual_style());
+        }
         let all =
             self.document.own.iter().chain(self.document.sections.iter().flat_map(|section| &section.own));
         for _ in all.filter(|own| own.format != "odt") {

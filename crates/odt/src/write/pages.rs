@@ -262,7 +262,7 @@ impl<'a> Writer<'a> {
                 out.start(name).line();
                 self.paid = out.len();
                 // Pages without one have an empty one, where others have one.
-                self.blocks(blocks.unwrap_or_default(), out, &mut Flow::default())?;
+                self.blocks(blocks.unwrap_or_default(), out, &mut Flow::aside())?;
                 out.end().line();
             }
         }
