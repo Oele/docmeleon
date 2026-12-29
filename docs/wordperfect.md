@@ -68,7 +68,7 @@ The room between two paragraphs is that below a hard return. Where a document le
 
 A line below a paragraph without text is drawn, in black or grey. Other lines and colours around paragraphs are left out, and told.
 
-Hidden text is shown. Left out are backgrounds of text, the space between letters, languages that WordPerfect does not know, text from right to left, and pictures that are not WPG.
+Hidden text is shown. Left out are backgrounds of text, the space between letters, languages that WordPerfect does not know, text from right to left, and pictures that are not WPG. What is cut off of a picture is kept by how much larger it is than its box, in hundredths, and how far it is moved, so that it comes back within a hundredth of the size.
 Raised and lowered text becomes superscript and subscript. A character that WordPerfect has not is a `?`, or a bullet if it is the sign before an item of a list; signs of the fonts Symbol and Wingdings become the characters that they show. A space of another width is a space, and what is not seen, such as the sign that joins two letters, is left out.
 
 How high things are is known only to a program that lays text out, so three things are estimates:
