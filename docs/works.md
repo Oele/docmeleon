@@ -1,7 +1,7 @@
 # Microsoft Works 1 to 4 for the Macintosh
 
 Works was a word processor, a spreadsheet, a database and, from version 3 on, a drawing program in one. This library reads the documents of the word processor, and does not write them. It knows the files of the other three, and `open` says
-of them that there is no text in them (`Error::NoText`).
+of them that there is no text in them (`Error::NoText`). The files of Works for DOS and for Windows are other formats: [works-windows.md](works-windows.md).
 
 There is no open description of these formats. What stands below was found by looking at 611 documents, and by changing one thing at a time in some of them and seeing what LibreOffice makes of that. Two parts
 are of the Macintosh itself, and stand in Apple's books: the print record and the records of TextEdit. The sources are in [PROVENANCE.md](../PROVENANCE.md).
