@@ -83,9 +83,40 @@ fn says_what_is_wrong() {
         assert_eq!(done.status.code(), Some(status), "{args:?}");
         assert!(done.stdout.is_empty() && !done.stderr.is_empty(), "{args:?}");
     }
+    let formats = [
+        "doc   Word 97 to 2003",
+        "doc   Word 6 and 95, to read only",
+        "doc   Word 1 and 2 for Windows, to read only",
+        "doc   Word 3 to 5 for the Macintosh, to read only",
+        "docx  Word 2007 and later",
+        "cwk   ClarisWorks and AppleWorks, to read only",
+        "sam   Ami Pro, to read only",
+        "awp   AppleWorks for the Apple II, to read only",
+        "sdw   StarWriter, to read only",
+        "602   Text602, to read only",
+        "wd5   Word for DOS",
+        "doc   Word 1 for the Macintosh, to read only",
+        "mw    MacWrite 1 to 5",
+        "mw2   MacWrite II, to read only",
+        "mwp   MacWrite Pro, to read only",
+        "doc   1st Word, to read only",
+        "odt   OpenDocument text",
+        "rtf   Rich Text Format",
+        "txt   SimpleText and TeachText, to read only",
+        "wps   Works for the Macintosh, to read only",
+        "wps   Works for DOS, and 2 to 4 for Windows, to read only",
+        "wps   Works 5 and later for Windows, to read only",
+        "wp4   WordPerfect 4, to read only",
+        "wpm   WordPerfect 2 and 3 for the Macintosh, to read only",
+        "wp5   WordPerfect 5.0 and 5.1",
+        "wpd   WordPerfect 6 and later",
+        "ws    WordStar",
+        "wri   Windows Write",
+        "wn    WriteNow 3 and 4",
+        "wn2   WriteNow 1 and 2",
+    ];
     assert_eq!(
-        run(&["--formats"]).stdout,
-        b"doc   Word 97 to 2003\ndoc   Word 6 and 95, to read only\ndoc   Word 1 and 2 for Windows, to read only\ndoc   Word 3 to 5 for the Macintosh, to read only\ndocx  Word 2007 and later\ncwk   ClarisWorks and AppleWorks, to read only\nsam   Ami Pro, to read only\nsdw   StarWriter, to read only\n602   Text602, to read only\nwd5   Word for DOS\ndoc   Word 1 for the Macintosh, to read only\n\
-          mw    MacWrite 1 to 5\nmw2   MacWrite II, to read only\nmwp   MacWrite Pro, to read only\ndoc   1st Word, to read only\nodt   OpenDocument text\nrtf   Rich Text Format\ntxt   SimpleText and TeachText, to read only\nwps   Works for the Macintosh, to read only\nwps   Works for DOS, and 2 to 4 for Windows, to read only\nwps   Works 5 and later for Windows, to read only\nwp4   WordPerfect 4, to read only\nwpm   WordPerfect 2 and 3 for the Macintosh, to read only\nwp5   WordPerfect 5.0 and 5.1\nwpd   WordPerfect 6 and later\nws    WordStar\nwri   Windows Write\nwn    WriteNow 3 and 4\nwn2   WriteNow 1 and 2\n"
+        String::from_utf8_lossy(&run(&["--formats"]).stdout),
+        formats.map(|format| format!("{format}\n")).concat()
     );
 }

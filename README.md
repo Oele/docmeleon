@@ -11,8 +11,8 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Format | Reads | Writes | |
 |---|---|---|---|
 | 1st Word and 1st Word Plus | yes | no | [about it](docs/firstword.md) |
-| StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
 | Ami Pro | yes | no | [about it](docs/amipro.md) |
+| AppleWorks 1 to 5 for the Apple II, III E-Z Pieces | yes | no | [about it](docs/appleworks.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
@@ -20,6 +20,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
+| StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
 | Text602 for DOS (.602) | yes | no | [about it](docs/text602.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
 | Word 1 and 2 for Windows (.doc) | yes | no | [about it](docs/winword.md) |

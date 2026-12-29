@@ -28,6 +28,8 @@ use std::borrow::Cow;
 pub use convert::convert_pictures;
 #[cfg(feature = "amipro")]
 pub use docmeleon_amipro as amipro;
+#[cfg(feature = "appleworks")]
+pub use docmeleon_appleworks as appleworks;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -99,6 +101,10 @@ pub enum Format {
     /// Ami Pro, versions 1 to 3, which can be read only.
     #[cfg(feature = "amipro")]
     AmiPro,
+    /// AppleWorks for the Apple II, versions 1 to 5, and III E-Z Pieces; they are read only. The program of that name for the Macintosh
+    /// is that of `ClarisWorks`.
+    #[cfg(feature = "appleworks")]
+    AppleWorks,
     /// StarWriter 2, and StarWriter in StarOffice 3 to 5, which can be read only.
     #[cfg(feature = "starwriter")]
     StarWriter,
@@ -195,6 +201,8 @@ impl Format {
         Format::ClarisWorks,
         #[cfg(feature = "amipro")]
         Format::AmiPro,
+        #[cfg(feature = "appleworks")]
+        Format::AppleWorks,
         #[cfg(feature = "starwriter")]
         Format::StarWriter,
         #[cfg(feature = "text602")]
@@ -258,6 +266,8 @@ impl Format {
             Format::ClarisWorks => "ClarisWorks and AppleWorks",
             #[cfg(feature = "amipro")]
             Format::AmiPro => "Ami Pro",
+            #[cfg(feature = "appleworks")]
+            Format::AppleWorks => "AppleWorks for the Apple II",
             #[cfg(feature = "starwriter")]
             Format::StarWriter => "StarWriter",
             #[cfg(feature = "text602")]
@@ -316,6 +326,8 @@ impl Format {
             Format::ClarisWorks => "cwk",
             #[cfg(feature = "amipro")]
             Format::AmiPro => "sam",
+            #[cfg(feature = "appleworks")]
+            Format::AppleWorks => "awp",
             #[cfg(feature = "starwriter")]
             Format::StarWriter => "sdw",
             #[cfg(feature = "text602")]
@@ -388,6 +400,8 @@ impl Format {
             Format::StarWriter => false,
             #[cfg(feature = "text602")]
             Format::Text602 => false,
+            #[cfg(feature = "appleworks")]
+            Format::AppleWorks => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -450,6 +464,10 @@ impl Format {
             }
             #[cfg(feature = "amipro")]
             Format::AmiPro => Match::No,
+            #[cfg(feature = "appleworks")]
+            Format::AppleWorks if docmeleon_appleworks::is_appleworks(data) => Match::Sure,
+            #[cfg(feature = "appleworks")]
+            Format::AppleWorks => Match::No,
             #[cfg(feature = "starwriter")]
             Format::StarWriter if docmeleon_starwriter::is_starwriter(data) => Match::Sure,
             #[cfg(feature = "starwriter")]
@@ -685,6 +703,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_amipro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "appleworks")]
+        Format::AppleWorks => {
+            let (document, losses) = docmeleon_appleworks::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "starwriter")]
         Format::StarWriter => {
             let (document, losses) = docmeleon_starwriter::open(data, limits)?;
@@ -816,6 +839,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::ClarisWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "amipro")]
         Format::AmiPro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "appleworks")]
+        Format::AppleWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "starwriter")]
         Format::StarWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "text602")]
