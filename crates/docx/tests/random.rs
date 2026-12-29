@@ -5,12 +5,23 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use docmeleon_core::{Color, Error, Length, Limits, Unit};
-use docmeleon_docx::{File, open, save};
-use docmeleon_testing::{Has, Random, damage, document, look};
+use docmeleon_core::{Color, Error, Length, Limits, Losses, Unit};
+use docmeleon_docx::{File, open};
+use docmeleon_testing::{Has, Random, check_xml, damage, document, look};
 use docmeleon_text::*;
 
 const HAS: Has = Has { nested_tables: true, notes: true, today: true, kerning_from: true, other_fonts: true };
+
+/// Writes a document, and looks whether every program can open what comes of it.
+fn save(document: &Document, limits: &Limits) -> Result<(Vec<u8>, Losses), Error> {
+    let saved = docmeleon_docx::save(document, limits)?;
+    let file = File::parse(&saved.0, limits)?;
+    for name in file.names(limits)?.iter().filter(|name| name.ends_with(".xml") || name.ends_with(".rels")) {
+        let part = file.part(name, limits)?.unwrap();
+        check_xml(std::str::from_utf8(&part).unwrap()).unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+    Ok(saved)
+}
 
 fn plain() -> (CharProps, ParaProps) {
     let zero = Some(Length::ZERO);

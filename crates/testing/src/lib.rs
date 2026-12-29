@@ -4,10 +4,12 @@
 mod damage;
 mod document;
 mod look;
+mod xml;
 
 pub use damage::damage;
 pub use document::{Has, document};
 pub use look::look;
+pub use xml::check_xml;
 
 /// Chance that can be had again: the same seed gives the same numbers.
 #[derive(Clone, Debug)]

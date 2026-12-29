@@ -5,14 +5,26 @@ mod tame;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use docmeleon_core::{Error, Limits};
-use docmeleon_odt::{File, open, save};
-use docmeleon_testing::{Has, Random, damage, document, look};
+use docmeleon_core::{Error, Limits, Losses};
+use docmeleon_odt::{File, open};
+use docmeleon_testing::{Has, Random, check_xml, damage, document, look};
 use docmeleon_text::*;
 use tame::{letters, plain, tame};
 
 const HAS: Has =
     Has { nested_tables: true, notes: true, today: true, kerning_from: false, other_fonts: false };
+
+/// Writes a document, and looks whether every program can open what comes of it.
+fn save(document: &Document, limits: &Limits) -> Result<(Vec<u8>, Losses), Error> {
+    let saved = docmeleon_odt::save(document, limits)?;
+    for part in
+        File::parse(&saved.0, limits)?.parts(limits)?.iter().filter(|part| part.name.ends_with(".xml"))
+    {
+        let xml = std::str::from_utf8(&part.data).unwrap();
+        check_xml(xml).unwrap_or_else(|error| panic!("{}: {error}", part.name));
+    }
+    Ok(saved)
+}
 
 /// Things that mean something, where they do not belong.
 const PIECES: &[&[u8]] = &[

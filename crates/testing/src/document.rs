@@ -22,7 +22,7 @@ pub struct Has {
     pub other_fonts: bool,
 }
 
-const FONTS: [&str; 5] = ["Geneva", "Times New Roman", "Symbol", "Ünï {x}", "7 Up"];
+const FONTS: [&str; 5] = ["Geneva", "Times New Roman", "Symbol", "Ünï {x}", "7<&>Up"];
 const LANGUAGES: [&str; 4] = ["nl-NL", "en-GB", "de-DE", "ja-JP"];
 const TEXTS: [&str; 16] = [
     "a",
@@ -146,7 +146,7 @@ impl Maker<'_> {
             let before: Vec<StyleId> = self.styles(kind);
             let is_paragraph = kind == StyleKind::Paragraph;
             let style = Style {
-                name: format!("{}{i}", self.random.of(&["Heading ", "7", "Ü{", "\\x"])),
+                name: format!("{}{i}", self.random.of(&["Heading ", "7", "Ü{<&>", "\\x"])),
                 kind,
                 based_on: if before.is_empty() { None } else { self.random.maybe(2, |r| r.of(&before)) },
                 next: if before.is_empty() || !is_paragraph {
@@ -405,7 +405,7 @@ impl Maker<'_> {
             }
             11 if self.has.today => {
                 self.places += 1;
-                let name: Arc<str> = format!("place{}", self.places).into();
+                let name: Arc<str> = format!("{}{}", self.random.of(&["place", "a<&>'"]), self.places).into();
                 self.open.push(name.clone());
                 InlineKind::Bookmark(Bookmark::Start(name))
             }
@@ -443,7 +443,7 @@ impl Maker<'_> {
             2 => FieldKind::SectionNumber,
             3 => FieldKind::Date,
             4 => FieldKind::Time,
-            5 => FieldKind::Link("https://example.org/?q={a}\\ü".to_owned()),
+            5 => FieldKind::Link("https://example.org/?q={a}&r=\\ü".to_owned()),
             6 => FieldKind::Link("#here".to_owned()),
             _ => FieldKind::Word("DATE \\@ \"d MMMM\"".to_owned()),
         };

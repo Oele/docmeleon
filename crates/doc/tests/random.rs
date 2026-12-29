@@ -248,7 +248,7 @@ fn numbers_as_text(inlines: &mut [Inline], mark: &Arc<str>, first: Option<usize>
 fn places(all: &mut [Inline]) {
     let name = |inline: &Inline| match &inline.kind {
         InlineKind::Bookmark(Bookmark::Start(name) | Bookmark::End(name)) => {
-            name.strip_prefix("place").and_then(|n| n.parse::<usize>().ok())
+            name.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<usize>().ok()
         }
         _ => None,
     };

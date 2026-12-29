@@ -296,7 +296,9 @@ impl<'a> Writer<'a> {
                     self.lose(What::Bookmark, How::Approximated);
                 }
                 self.story.open.push((name.clone(), id));
-                put!(self.part.text, "<w:bookmarkStart w:id=\"{id}\" w:name=\"{own}\"/>");
+                put!(self.part.text, "<w:bookmarkStart w:id=\"{id}\"");
+                attribute(&mut self.part.text, "w:name", &own);
+                self.part.text.push_str("/>");
             }
             Bookmark::End(name) => {
                 self.budget.work(self.story.open.len())?;
