@@ -61,6 +61,8 @@ pub use docmeleon_starwriter as starwriter;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 use docmeleon_text::PictureKind;
+#[cfg(feature = "text602")]
+pub use docmeleon_text602 as text602;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
 #[cfg(feature = "wordstar")]
@@ -100,6 +102,9 @@ pub enum Format {
     /// StarWriter 2, and StarWriter in StarOffice 3 to 5, which can be read only.
     #[cfg(feature = "starwriter")]
     StarWriter,
+    /// Text602 for DOS, from Czechoslovakia; it is read only.
+    #[cfg(feature = "text602")]
+    Text602,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -192,6 +197,8 @@ impl Format {
         Format::AmiPro,
         #[cfg(feature = "starwriter")]
         Format::StarWriter,
+        #[cfg(feature = "text602")]
+        Format::Text602,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -253,6 +260,8 @@ impl Format {
             Format::AmiPro => "Ami Pro",
             #[cfg(feature = "starwriter")]
             Format::StarWriter => "StarWriter",
+            #[cfg(feature = "text602")]
+            Format::Text602 => "Text602",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -309,6 +318,8 @@ impl Format {
             Format::AmiPro => "sam",
             #[cfg(feature = "starwriter")]
             Format::StarWriter => "sdw",
+            #[cfg(feature = "text602")]
+            Format::Text602 => "602",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -375,6 +386,8 @@ impl Format {
             Format::SimpleText => false,
             #[cfg(feature = "starwriter")]
             Format::StarWriter => false,
+            #[cfg(feature = "text602")]
+            Format::Text602 => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -441,6 +454,10 @@ impl Format {
             Format::StarWriter if docmeleon_starwriter::is_starwriter(data) => Match::Sure,
             #[cfg(feature = "starwriter")]
             Format::StarWriter => Match::No,
+            #[cfg(feature = "text602")]
+            Format::Text602 if docmeleon_text602::is_text602(data) => Match::Sure,
+            #[cfg(feature = "text602")]
+            Format::Text602 => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -673,6 +690,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_starwriter::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "text602")]
+        Format::Text602 => {
+            let (document, losses) = docmeleon_text602::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -796,6 +818,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::AmiPro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "starwriter")]
         Format::StarWriter => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "text602")]
+        Format::Text602 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

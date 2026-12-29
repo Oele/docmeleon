@@ -12,7 +12,6 @@ publish = false
 [workspace.dependencies]
 docmeleon = { path = "crates/docmeleon" }
 docmeleon-amipro = { path = "crates/amipro" }
-docmeleon-starwriter = { path = "crates/starwriter" }
 docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
 docmeleon-doc = { path = "crates/doc" }
@@ -27,8 +26,10 @@ docmeleon-packing = { path = "crates/packing" }
 docmeleon-pictures = { path = "crates/pictures" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-simpletext = { path = "crates/simpletext" }
+docmeleon-starwriter = { path = "crates/starwriter" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
+docmeleon-text602 = { path = "crates/text602" }
 docmeleon-word = { path = "crates/word" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordstar = { path = "crates/wordstar" }

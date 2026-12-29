@@ -10,6 +10,9 @@ pub const MAC_ROMAN: u16 = 10_000;
 /// The set of Windows in the West.
 pub const WINDOWS_WEST: u16 = 1252;
 
+/// ISO 8859-2, the set of Unix and the web in Central Europe.
+pub const ISO_LATIN_2: u16 = 28_592;
+
 /// What stands for a character that is not known.
 pub const UNKNOWN: char = char::REPLACEMENT_CHARACTER;
 
@@ -31,6 +34,7 @@ fn encoding(page: u16) -> Option<&'static Encoding> {
         1258 => encoding_rs::WINDOWS_1258,
         MAC_ROMAN => encoding_rs::MACINTOSH,
         10_007 => encoding_rs::X_MAC_CYRILLIC,
+        ISO_LATIN_2 => encoding_rs::ISO_8859_2,
         65_001 => encoding_rs::UTF_8,
         _ => return None,
     })
