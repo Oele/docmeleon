@@ -225,7 +225,7 @@ fn looks_of_paragraphs() {
         paragraphs[2],
         ParaProps {
             alignment: Some(Alignment::Right),
-            line_spacing: Some(LineSpacing::Exactly(Length::points(14))),
+            line_spacing: Some(LineSpacing::AtLeast(Length::points(14))),
             above: Some(Length::points(6)),
             below: Some(Length::points(3)),
             ..ParaProps::default()
@@ -357,18 +357,13 @@ fn notes() {
 #[test]
 fn pictures() {
     let mut main = story(b"\x04 and \x04\r\x04");
-    main.rulers = vec![(1, 8), (0, 1)];
     main.pictures = vec![([30, 40], vec![1; 700]), ([10, 20], vec![2; 5]), ([0, 0], vec![3; 5])];
     for in_rows in [false, true] {
-        let mut made = Made { in_rows, ..Made::new(main.clone()) };
-        made.rulers.push(ruler(&[(18, &points(10.0)), (30, &[0; 4])]));
+        let made = Made { in_rows, ..Made::new(main.clone()) };
         let (document, losses) = read(&made);
         assert_eq!(texts(&document.sections[0].blocks), ["<picture 0> and <picture 1>", ""]);
         let sizes = main_paragraph_pictures(&document);
         assert_eq!(sizes, [(40, 30, vec![1; 700]), (20, 10, vec![2; 5])]);
-        // So that the pictures show.
-        let spacing = main_props(&document)[0].line_spacing;
-        assert_eq!(spacing, Some(LineSpacing::AtLeast(Length::points(10))));
         let lost: Vec<_> = losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect();
         assert_eq!(lost, [(What::Picture, How::Dropped, 1)]);
     }

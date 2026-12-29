@@ -1,7 +1,7 @@
 # MacWrite II
 
 What a document of MacWrite II is made of, Claris' word processor of 1989 for the Macintosh, and what this library makes of it. It shares its name with MacWrite 1 to 5 (see [macwrite.md](macwrite.md)), and nothing of their
-format. MacWrite Pro has a format of its own again.
+format. [MacWrite Pro](macwritepro.md) has a format of its own again.
 
 There is no open description of the format. What follows was worked out from documents of the time, from what WriteNow and LibreOffice make of them, and from files in which one value was changed. The sources are in
 [PROVENANCE.md](../PROVENANCE.md). Places are in bytes from the start of the block or the entry; numbers are big-endian; a *length* is in points, in four bytes of which the last two are behind the point.
@@ -65,7 +65,7 @@ The colours are 0 white, 1 black, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta and 
 | 4, 5 | Lines together; together with the next paragraph |
 | 6, 10, 14 | The left edge, the first line from there, and the right edge from that of the column |
 | 18, 22, 26 | The room from line to line, above and below, as lengths |
-| 30, 34, 38 | What those three are in: 0 points, −1 lines. From line to line 0 lines is single, and 0.5 one and a half |
+| 30, 34, 38 | What those three are in: 0 points, −1 lines. From line to line 0 lines is single, and 0.5 one and a half. In points it is the least there is: in one document a header with 16 points between its lines is 2 points higher where one of them is in 14 points |
 | 42 | Twenty tab stops of 8 bytes, of which the first with the place −1 ends the list. Behind it stands anything |
 
 A tab stop has the kind (0 left, 1 in the middle, 2 right, 3 at a character), the character that fills the room before it (a space for none), its place from the left edge of the column as a length, and the character for kind 3. Where there is no stop, there is one every half inch.
@@ -125,8 +125,7 @@ A date whose value is not 0 is one that does not change: the value is then the m
 - **Looks:** the font and the size that most of the text has are those of the document, and the others say where they differ. The colours are those of the Macintosh's screen. Letters that stand higher or lower go up or down by a third of their
   size; how far MacWrite II moves them is not known. All small letters are left as they are, and that is told. The looks with a name become styles that nothing uses.
 - **Fonts:** one without a name is known by its number, or becomes Geneva, and that is told. Text in Symbol and Zapf Dingbats keeps its codes, at U+F000 and up.
-- **Paragraphs:** a break is no paragraph by itself; the next one starts the page or the column. Room above and below in lines becomes 1.2 times the size of the letters for each line, and that is told. An exact room between lines is the least room where there is a picture in the
-  paragraph, as programs of today would cut that off.
+- **Paragraphs:** a break is no paragraph by itself; the next one starts the page or the column. Room above and below in lines becomes 1.2 times the size of the letters for each line, and that is told.
 - **Tabs** at another character than a point or a comma, and room filled with another character than those that documents of today have, become the nearest thing, and that is told.
 - **Pages:** header and footer make the margins as large as they are high. If the document's first page has an even number, the headers of left and right pages change places, as a document of today goes by the number.
 - **Notes** have only their order in common with their marks: the first mark is that of the first text.

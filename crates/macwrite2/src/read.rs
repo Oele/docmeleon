@@ -393,13 +393,6 @@ impl Reader<'_> {
         let (lines, loses) = (paras.lines, paras.loses);
         paragraph.props = paras.props.clone();
         let props = &mut paragraph.props;
-        let is_picture = |inline: &Inline| matches!(inline.kind, InlineKind::Picture(_));
-        if let Some(LineSpacing::Exactly(height)) = props.line_spacing
-            && paragraph.inlines.iter().any(is_picture)
-        {
-            // Else a program of today shows only a strip of the picture.
-            props.line_spacing = Some(LineSpacing::AtLeast(height));
-        }
         if lines != [None; 2] {
             // A line is a fifth higher than its letters.
             let first = paragraph.inlines.first().map_or(&paragraph.mark, |first| &first.props);
@@ -625,7 +618,8 @@ fn paras(ruler: &Ruler) -> Paras {
         above,
         below,
         line_spacing: match ruler.spacing {
-            Room::Length(height) => (height > Length::ZERO).then_some(LineSpacing::Exactly(height)),
+            // Higher letters get more.
+            Room::Length(height) => (height > Length::ZERO).then_some(LineSpacing::AtLeast(height)),
             Room::Lines(more) => {
                 let lines = u32::try_from((1 << 16) + i64::from(more)).unwrap_or(0);
                 (more != 0 && lines > 0).then_some(LineSpacing::Multiple(Lines::new(lines, 1 << 16)))
