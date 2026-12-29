@@ -373,8 +373,14 @@ impl Reader<'_> {
                 }
                 if note == Some(at) {
                     self.marked.remove(&at);
-                    let until = to.min(at + LONGEST_MARK);
-                    let mark: Vec<u16> = (at..until).map(|at| stretch.unit(self.records, at)).collect();
+                    // How long a mark is no file says: it ends where the looks change, a space stands or the next one starts.
+                    let next = self.marked.range(at..to).next().copied().unwrap_or(to);
+                    let until = next.min(at + LONGEST_MARK);
+                    let mut mark: Vec<u16> = (at..until).map(|at| stretch.unit(self.records, at)).collect();
+                    let is_space = |unit: &u16| matches!(unit, 0x09 | 0x20 | 0xa0);
+                    let before = mark.iter().take_while(|unit| is_space(unit)).count();
+                    mark.truncate(before + mark[before..].iter().take_while(|unit| !is_space(unit)).count());
+                    let until = at + mark.len() as u32;
                     let mark = String::from_utf16_lossy(&mark);
                     let mark = mark.trim_matches(|c: char| c.is_control());
                     if !self.at.run.marks.is_gone {

@@ -416,6 +416,24 @@ fn headers_notes_fields_and_places() {
 }
 
 #[test]
+fn notes_with_marks_of_their_own() {
+    // No looks change behind the marks, as in the sources of help files: each one ends at a space, or where the next one starts.
+    for version in 1..=2 {
+        let mut made = Made::new(version, vec![part(b"#$ Index\r\n# one\r\n$ two\r\n", &[])]);
+        made.lengths = Some([10, 14, 0, 0, 0]);
+        let marks =
+            if version == 1 { longs([0, 1, 10]) } else { [longs([0, 1, 10]), words([0, 0])].concat() };
+        made.tables = vec![(2, marks), (3, longs([0, 7, 14, 15]))];
+        let (document, losses) = made.open();
+        assert!(losses.is_empty(), "{version}: {losses:?}");
+        assert_eq!(all_text(&document), "<note 0><note 1> Index");
+        let marks: Vec<_> = document.notes.iter().map(|note| note.mark.as_deref()).collect();
+        assert_eq!(marks, [Some("#"), Some("$")]);
+        assert_eq!(text(&document.notes[1].blocks), "<number> two");
+    }
+}
+
+#[test]
 fn pages_of_sections() {
     // In Word 2 each section says how large its pages are and what their margins are.
     let sizes =
