@@ -42,6 +42,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-clarisworks"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-cli"
 version = "0.0.0"
 dependencies = [
