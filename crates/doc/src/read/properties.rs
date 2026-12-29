@@ -13,9 +13,10 @@ use docmeleon_word::read::paras::{Paras, Side, Tabs};
 use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::{Lost, mirrored};
 
+use super::old_lists::Look;
 use crate::bytes::{long, short, word};
 use crate::names::{border_kind, color_of, pattern, tab_of, underline};
-use crate::prl::Prl;
+use crate::prl::{OLD_NUMBER, Prl};
 use crate::records::Records;
 
 /// The fonts of a file.
@@ -297,9 +298,25 @@ fn language_of(number: u16) -> Option<Arc<str>> {
 pub(super) struct ItemOf {
     pub(super) list: Option<u16>,
     pub(super) level: Option<u8>,
+    /// What stands before it, in a file that has no lists.
+    pub(super) look: Option<Look>,
 }
 
 impl ItemOf {
+    /// Whether it says anything that a file with lists goes by.
+    pub(super) fn is_of_list(&self) -> bool {
+        self.list.is_some() || self.level.is_some()
+    }
+
+    /// This with what the other says where this one says nothing.
+    pub(super) fn over(&self, below: &ItemOf) -> ItemOf {
+        ItemOf {
+            list: self.list.or(below.list),
+            level: self.level.or(below.level),
+            look: self.look.or(below.look),
+        }
+    }
+
     /// The list, if it is one, counted from 1. The number 0 says that there is none, and so does one of old numbers.
     pub(super) fn list(&self) -> Option<u16> {
         self.list.filter(|list| (1..0xf801).contains(list))
@@ -394,6 +411,7 @@ pub(super) fn read_paras<'b>(
             0xc64d => props.background = shade(prl.operand).or(props.background),
             0x460b => place.item.list = Some(prl.word()),
             0x260a => place.item.level = Some(prl.byte()),
+            OLD_NUMBER => place.item.look = Look::read(prl.operand).or(place.item.look),
             0x2416 => is_in_table = on,
             0x2417 => place.ends_row = on,
             0x6649 => depth = Some(prl.long()),

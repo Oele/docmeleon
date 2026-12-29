@@ -6,7 +6,8 @@ use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::paras::{Paras, without_list};
 use docmeleon_word::read::signs::{by_code, sign_of_byte};
 
-use super::properties::{ItemOf, Marks, Place, read_chars, read_paras, with_long_ones};
+use super::old_lists::{Asked, Maker};
+use super::properties::{Marks, Place, read_chars, read_paras, with_long_ones};
 use super::text::{ParaAt, Stretch};
 use super::{Reader, styles};
 use crate::prl::prls;
@@ -108,14 +109,14 @@ impl Reader<'_> {
             self.lost.push((What::ParagraphFormat, How::Dropped));
         }
 
+        let is_heading = full.is_heading;
         let mut item = full.item.clone();
+        item.look = place.item.look.or(item.look);
         let mut said = own;
-        if place.item != ItemOf::default() {
+        if place.item.is_of_list() {
             let is_other = place.item.list.is_some() && place.item.list != item.list;
-            item = ItemOf {
-                level: place.item.level.or(item.level.filter(|_| !is_other)),
-                list: place.item.list.or(item.list),
-            };
+            item.level = place.item.level.or(item.level.filter(|_| !is_other));
+            item.list = place.item.list.or(item.list);
             match item.list() {
                 Some(list) => {
                     if let Some(level) = self.lists.level(list, usize::from(item.level.unwrap_or(0))) {
@@ -154,7 +155,21 @@ impl Reader<'_> {
                 mark = run.own.props.over(&unsaid).over(&self.sheet.beside_style(run.style));
             }
         }
-        let mut label = None;
+        let (mut label, mut start) = (None, None);
+        if records.fib.is_old() && !joins {
+            let mut maker = Maker {
+                records,
+                fonts: &self.fonts,
+                made: &mut self.document.lists,
+                lost: &mut self.lost,
+                budget: &mut self.budget,
+            };
+            let asked =
+                Asked { level: item.level, look: item.look.as_ref(), is_heading, column: self.at.column() };
+            let found = self.lists.old_item(&mut self.at.counts, asked, &mut maker)?;
+            (item.list, start) = (found.map(|found| found.list), found.and_then(|found| found.start));
+            item.level = found.map(|found| found.level);
+        }
         if let Some(list) = item.list().filter(|_| !joins) {
             let language = self.document.default_chars.language.clone();
             let level = usize::from(item.level.unwrap_or(0));
@@ -162,6 +177,7 @@ impl Reader<'_> {
                 &mut self.at.counts,
                 list,
                 level,
+                start,
                 &mut self.document.lists,
                 language.as_deref(),
                 &mut self.budget,
@@ -347,10 +363,7 @@ impl Reader<'_> {
 /// What two rows of changes say of where a paragraph is, the second after the first.
 fn merged(first: Place, second: Place) -> Place {
     Place {
-        item: ItemOf {
-            list: second.item.list.or(first.item.list),
-            level: second.item.level.or(first.item.level),
-        },
+        item: second.item.over(&first.item),
         depth: first.depth.max(second.depth),
         ends_cell: first.ends_cell || second.ends_cell,
         ends_row: first.ends_row || second.ends_row,

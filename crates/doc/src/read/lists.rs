@@ -14,6 +14,7 @@ use docmeleon_word::read::paras::Paras;
 use docmeleon_word::read::signs::sign_of_byte;
 use docmeleon_word::{LEVELS, Lost};
 
+use super::old_lists::{OldCounts, OldLists};
 use super::properties::{Fonts, read_chars, read_paras};
 use crate::names::number_kind;
 use crate::prl::prls;
@@ -31,15 +32,15 @@ struct Looks {
 }
 
 #[derive(Debug, Default)]
-struct Numbered {
-    looks: i32,
-    starts: [Option<u32>; LEVELS],
-    levels: [Option<Rc<Known>>; LEVELS],
+pub(super) struct Numbered {
+    pub(super) looks: i32,
+    pub(super) starts: [Option<u32>; LEVELS],
+    pub(super) levels: [Option<Rc<Known>>; LEVELS],
 }
 
 /// Which list of the model one is: by its looks, or by itself if it has levels of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Key {
+pub(super) enum Key {
     Looks(i32),
     Itself(u16),
 }
@@ -55,9 +56,11 @@ impl Numbered {
 #[derive(Debug, Default)]
 pub(super) struct Lists {
     looks: HashMap<i32, Looks>,
-    lists: Vec<Numbered>,
+    pub(super) lists: Vec<Numbered>,
     /// Those that are in the document.
-    made: HashMap<Key, ListId>,
+    pub(super) made: HashMap<Key, ListId>,
+    /// Those that were made of the numbers in a file of Word 6 or 95, which has none.
+    pub(super) old: OldLists,
 }
 
 /// How far the lists have come in a text.
@@ -68,6 +71,18 @@ pub(super) struct Counts {
     begun: HashSet<(u16, usize)>,
     /// The same as a program counts that has the document.
     counter: Counter,
+    pub(super) old: OldCounts,
+}
+
+impl Counts {
+    /// The number of the last item of a level, if none of a level around it came after that.
+    pub(super) fn last(&self, looks: i32, at: usize) -> Option<u32> {
+        self.counts.get(&looks)?[at]
+    }
+
+    pub(super) fn forget(&mut self, looks: i32) {
+        self.counts.remove(&looks);
+    }
 }
 
 impl Lists {
@@ -81,7 +96,8 @@ impl Lists {
         let mut known = |own: &LevelOf, at: usize, budget: &mut Budget| -> Result<Rc<Known>, Error> {
             budget.memory(size_of::<Known>() + 8 * own.text.len())?;
             budget.work(own.said[0].len() + own.said[1].len())?;
-            Ok(Rc::new(level(own, at, records, fonts, lost)))
+            let said = [0, 1].map(|which| records.table.get(own.said[which].clone()).unwrap_or_default());
+            Ok(Rc::new(level(own, at, said, fonts, lost)))
         };
         for list in &records.lists {
             budget.memory(size_of::<Looks>())?;
@@ -116,7 +132,7 @@ impl Lists {
         own.or_else(|| self.looks.get(&list.looks)?.levels.get(at)?.as_ref())
     }
 
-    fn levels(&self, list: u16) -> Levels<'_> {
+    pub(super) fn levels(&self, list: u16) -> Levels<'_> {
         std::array::from_fn(|at| self.level(list, at).map(|level| &**level))
     }
 
@@ -144,12 +160,15 @@ impl Lists {
         Ok(Some(new))
     }
 
-    /// Counts an item. Which one it is, and what Word shows before it but for how that looks.
+    /// Counts an item. Which one it is, and what Word shows before it but for how that looks. `start` is its number if something else
+    /// than the list says that.
+    #[expect(clippy::too_many_arguments, reason = "the item and what it is counted with")]
     pub(super) fn count(
         &mut self,
         counts: &mut Counts,
         number: u16,
         at: usize,
+        start: Option<u32>,
         made: &mut Vec<List>,
         language: Option<&str>,
         budget: &mut Budget,
@@ -162,7 +181,7 @@ impl Lists {
         budget.work(LEVELS * LEVELS)?;
         budget.memory(16)?;
         let is_first = counts.begun.insert((number, at));
-        let start = numbered.starts[at].filter(|_| is_first);
+        let start = start.or(numbered.starts[at].filter(|_| is_first));
         let so_far = counts.counts.entry(numbered.looks).or_default();
         let counted = lists::count(&self.levels(number), so_far, at, start, language);
         let Some((n, text)) = counted else { return Ok(None) };
@@ -172,10 +191,10 @@ impl Lists {
     }
 }
 
-fn level(own: &LevelOf, at: usize, records: &Records, fonts: &Fonts, lost: &mut Lost) -> Known {
-    let said = |which: usize| records.table.get(own.said[which].clone()).unwrap_or_default();
-    let (paras, _) = read_paras(prls(said(0)), &Paras::default(), lost);
-    let (chars, _) = read_chars(prls(said(1)), &Chars::default(), fonts, lost);
+/// A level of a list, with what is said of its paragraphs and of what stands before them.
+pub(super) fn level(own: &LevelOf, at: usize, said: [&[u8]; 2], fonts: &Fonts, lost: &mut Lost) -> Known {
+    let (paras, _) = read_paras(prls(said[0]), &Paras::default(), lost);
+    let (chars, _) = read_chars(prls(said[1]), &Chars::default(), fonts, lost);
     let is_bullet = own.kind == BULLET;
     let kind = if is_bullet { Some(NumberKind::default()) } else { number_kind(own.kind.into()) };
     if kind.is_none() {

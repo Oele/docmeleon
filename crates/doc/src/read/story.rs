@@ -107,6 +107,14 @@ pub(super) struct At {
     open_fields: Vec<u32>,
 }
 
+impl At {
+    /// The column that the open cell is in; none outside of tables.
+    pub(super) fn column(&self) -> Option<usize> {
+        let around = self.stories.len().checked_sub(2)?;
+        Some(self.stories[around].table.as_ref()?.cells.len())
+    }
+}
+
 /// A paragraph with how deep it is in tables, and whether it ends a cell or a row there.
 struct Nested {
     para: ParaAt,

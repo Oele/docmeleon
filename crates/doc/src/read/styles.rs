@@ -11,6 +11,7 @@ use docmeleon_word::read::paras::Paras;
 use docmeleon_word::read::styles::{Look, break_circles, in_order, unsaid, unsaid_paras};
 
 use super::lists::Lists;
+use super::old_lists::{Asked, Maker};
 use super::properties::{Fonts, ItemOf, read_chars, read_paras, with_long_ones};
 use super::tables::TableStyles;
 use crate::names::{NO_STYLE, name_of, shown_name};
@@ -28,6 +29,8 @@ pub(super) struct Full {
     /// The same without what the levels of lists say.
     pub(super) bare: Paras,
     pub(super) item: ItemOf,
+    /// It is one of Word's own for headings, or made of one.
+    pub(super) is_heading: bool,
 }
 
 /// Text in a paragraph style and a character style, with the number of what a table says of it, in letters of a script.
@@ -164,27 +167,43 @@ impl Sheet {
             for said in with_long_ones(records, said(1)) {
                 let (more, place) = read_paras(prls(said), &under.paras, lost);
                 own = more.over(&own);
-                item = ItemOf { list: place.item.list.or(item.list), level: place.item.level.or(item.level) };
+                item = place.item.over(&item);
             }
             // Word's own headings have their level by what they are.
             if let level @ 1..=9 = number {
                 own.props.outline_level = Some(level as u8);
             }
             let mut said = own.clone();
-            full.item = under.item.clone();
-            if item != ItemOf::default() {
-                full.item =
-                    ItemOf { list: item.list.or(under.item.list), level: item.level.or(under.item.level) };
-                if let Some(list) = full.item.list() {
-                    let of_style = lists.level_of_style(list, number as u16).map(|level| level as u8);
-                    let level = item.level.or(of_style).or(full.item.level).unwrap_or(0);
-                    full.item.level = Some(level);
-                    // What the level says of paragraphs comes before what the style does.
-                    if let Some(of) = lists.level(list, usize::from(level)) {
-                        said = own.over(&of.paras);
-                        let made = lists.list(list, &mut document.lists, budget)?;
-                        style.item = made.map(|list| Item { list, level, start: None });
-                    }
+            full.item = item.over(&under.item);
+            full.is_heading = under.is_heading || matches!(number, 1..=9);
+            // What the level says of paragraphs comes before what the style does.
+            if let Some(list) = full.item.list().filter(|_| item.is_of_list()) {
+                let of_style = lists.level_of_style(list, number as u16).map(|level| level as u8);
+                let level = item.level.or(of_style).or(full.item.level).unwrap_or(0);
+                full.item.level = Some(level);
+                if let Some(of) = lists.level(list, usize::from(level)) {
+                    said = own.over(&of.paras);
+                    let made = lists.list(list, &mut document.lists, budget)?;
+                    style.item = made.map(|list| Item { list, level, start: None });
+                }
+            }
+            if records.fib.is_old() {
+                let asked = Asked {
+                    level: full.item.level,
+                    look: full.item.look.as_ref(),
+                    is_heading: full.is_heading,
+                    column: None,
+                };
+                let mut maker = Maker {
+                    records,
+                    fonts,
+                    made: &mut document.lists,
+                    lost: &mut *lost,
+                    budget: &mut *budget,
+                };
+                if let Some(found) = lists.old_item_of_style(asked, &mut maker)? {
+                    let list = lists.list(found.list, &mut document.lists, budget)?;
+                    style.item = list.map(|list| Item { list, level: found.level, start: None });
                 }
             }
             budget.memory(4 * size_of::<TabStop>() * (said.tab_count() + under.paras.tab_count()))?;

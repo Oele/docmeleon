@@ -2,6 +2,7 @@
 
 mod info;
 mod lists;
+mod old_lists;
 mod old_pictures;
 mod paragraphs;
 mod pictures;

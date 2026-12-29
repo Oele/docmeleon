@@ -116,6 +116,22 @@ pub(crate) fn records<'a>(
     Ok(records)
 }
 
+/// Letters that each have a byte outside of the text, in the character set of a font or that of the file.
+pub(crate) fn letters_of(records: &Records, font: Option<u16>, bytes: &[u8]) -> Vec<u16> {
+    let is_of_mac = word(&records.main, 0x14) == Some(MAC);
+    let mut letters = Letters::new(word(&records.main, 6).unwrap_or(0), is_of_mac);
+    let font = font.and_then(|font| records.fonts.get(usize::from(font)));
+    letters.pages.push(font.and_then(|font| page_of_font(font.charset, &font.name, is_of_mac)));
+    let mut out = Vec::new();
+    letters.put(bytes, false, LetterLook::default(), &mut out);
+    out.as_chunks().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect()
+}
+
+/// The character set of a font. Some have no number for it, and a name that tells: "Arial Cyr".
+fn page_of_font(charset: u8, name: &str, is_of_mac: bool) -> Option<u16> {
+    if charset == 0 && !is_of_mac { windows_font::character_set(name) } else { page_of_charset(charset) }
+}
+
 impl Maker<'_> {
     /// Where a table of the old file is in its stream, as far as it is there.
     fn whole(&mut self, which: usize) -> Range<usize> {
@@ -178,18 +194,14 @@ impl Maker<'_> {
             at += 1 + size;
             budget.memory(size_of::<Font>())?;
             let [says, _, _, charset, other] = font.first_chunk().copied().unwrap_or_default();
-            let mut own = page_of_charset(charset);
-            let page = own.unwrap_or(self.letters.usual);
+            let page = page_of_charset(charset).unwrap_or(self.letters.usual);
             let name = |from: usize| {
                 let bytes = font.get(5 + from..).unwrap_or_default();
                 let len = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
                 charset::decode(page, &bytes[..len]).trim().to_owned()
             };
             let (own_name, other) = (name(0), if other > 0 { name(other.into()) } else { String::new() });
-            // Some have no number for the letters, and a name that tells: "Arial Cyr".
-            if charset == 0 && page != charset::MAC_ROMAN {
-                own = windows_font::character_set(&own_name);
-            }
+            let own = page_of_font(charset, &own_name, page == charset::MAC_ROMAN);
             self.letters.pages.push(own);
             self.records.fonts.push(Font {
                 name: own_name,

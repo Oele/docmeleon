@@ -75,6 +75,41 @@ What a code changes, and what it can be changed to, is as in Word 97, but for th
 
 The settings know the switches for the layout that are up to 0x000800, and 0x010000, 0x020000, 0x040000, 0x080000 and 0x200000; the others came later. Text was always measured as the printer has it, which later versions have a switch for.
 
+## Numbers of paragraphs
+
+There are no lists. A paragraph or its style says on which level it is (0x0D) and what its number looks like (0x0C, 52 bytes, as in Word 97 but with a byte for each letter), and nothing says which numbers
+belong together. This library makes lists of them, one for each look, and an item says its number where the list goes on otherwise.
+
+| Level | What it is |
+|---|---|
+| 0 | No number, also where the style has one |
+| 1 to 9 | A level of headings or of a list with levels. It can have the numbers of the levels around it before its own, each with its own text around it |
+| 10 | A number by itself |
+| 11 | A sign, whatever kind of number is said beside it |
+| 12 | Nothing is shown, and the count goes on behind it |
+
+When a count goes on, and how that is known:
+
+- A paragraph without a number ends a count, also an empty one, and the next one starts at the first number that it says itself. If the count
+  goes on, what it says as its first number holds nothing. In files Word keeps such a first number where a list was taken up again, and
+  it is the one that comes out by this rule.
+- Signs do not end a count. One text says "steps 1 and 2 above" of items with five signs between them.
+- A number that looks otherwise, by its kind or the text around it, starts a new count: "1.", "a)", "b)", "2)", where the last one says that it starts
+  at 2. Other letters make no difference.
+- Headings, which are the styles for them and those made of these, are counted through the whole text: 53 references and a contents page
+  with 36 lines that Word filled in itself have the same numbers as this library gives. A section can say that they start again; that is in the
+  description, and no file at hand does it.
+- Other paragraphs with levels end at one without a number, as simple ones do. That is a guess from five lists in one file.
+- In a table numbers go down the columns, as the description of RTF says, and no file at hand has them there. With numbers in more than one
+  column Word would go on from the one into the next; here each column starts at its own first number, and that is told.
+- In a file of Word 6 the text around the number of a level stood four bytes too early. That is understood.
+
+A number in the middle or at the end of its room stands at the start of it here, and that is told. What follows is a tab if the text starts at a
+distance from the start of the number, and a space if it does so from its end. The paragraph says itself where it stands.
+
+LibreOffice 26.2 counts otherwise in places, against the text of the documents: it starts again after signs, goes on where the look changes or
+where the number is in the style, shows numbers where a level has signs, and numbers headings whose style says that they have none.
+
 ## Pictures, objects and drawings
 
 - **Pictures** stand in the stream with the text, at the place that the character says. The head is that of Word 97, but it ends after 58 bytes, as each of its four lines has two bytes and not four. Then comes the picture as it is: a

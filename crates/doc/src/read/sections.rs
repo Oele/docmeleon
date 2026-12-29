@@ -27,6 +27,9 @@ fn again(number: u16) -> NumbersAgain {
     }
 }
 
+/// Where the numbers of levels that a section has in an old file say that those of headings start again.
+const OLD_RESTART: usize = 144;
+
 /// What a section says of its columns.
 #[derive(Default)]
 struct ColumnsOf {
@@ -83,6 +86,10 @@ impl Reader<'_> {
         let (mut is_restarted, mut start) = (false, None);
         let mut lost = Lost::new();
         let mut is_approximated = false;
+        // In files without lists a section can say that the numbers of headings start again.
+        self.main_counts.old.begin_section(
+            prls(said).any(|prl| prl.code == 0xd202 && prl.operand.get(OLD_RESTART) == Some(&1)),
+        );
         for prl in prls(said) {
             let on = prl.byte() != 0;
             let twips = Length::twips(prl.word().into());
