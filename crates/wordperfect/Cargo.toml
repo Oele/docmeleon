@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-wordperfect"
-description = "Reads and writes the documents of WordPerfect 5.0 and later, and reads those of 4"
+description = "Reads and writes the documents of WordPerfect 5.0 and later, and reads those of 4 and those of WordPerfect for the Macintosh"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

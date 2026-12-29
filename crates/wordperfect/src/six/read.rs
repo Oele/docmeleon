@@ -516,8 +516,7 @@ impl<'p> Reader<'p> {
                         return Ok(None);
                     }
                 };
-                story.open.has_text = true;
-                self.out.put(story, kind)?;
+                self.out.show(story, kind)?;
                 return Ok(Some(Skip::Shown(0xda, which + 1)));
             }
             (0xda, 0x0d) => self.number_ends(story),
@@ -964,8 +963,7 @@ impl<'p> Reader<'p> {
                         self.out.lose(What::Picture, How::Approximated);
                     }
                     let placed = new.lies.place(picture, new.size, Sides::default());
-                    story.open.has_text = true;
-                    self.out.put(story, InlineKind::Picture(placed))?;
+                    self.out.show(story, InlineKind::Picture(placed))?;
                 }
                 None => self.out.lose(What::Picture, How::Dropped),
             },

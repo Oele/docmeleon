@@ -19,9 +19,11 @@ pub(crate) struct Definition {
     pub(crate) shade: u8,
     /// How many rows are shown again on each page.
     pub(crate) headings: usize,
-    /// The lines of cells that say none, in WordPerfect 6 and later, those around the table, and what is behind the cells.
-    pub(crate) line: Option<Border>,
-    pub(crate) around: Sides<Option<Border>>,
+    /// The lines of cells that say none, where cells say that: those from left to right and those down, those around the table if
+    /// that has others, and what is behind the cells.
+    pub(crate) across: Option<Border>,
+    pub(crate) down: Option<Border>,
+    pub(crate) around: Sides<Option<Option<Border>>>,
     pub(crate) fill: Color,
 }
 
@@ -59,7 +61,7 @@ pub(crate) struct NewRow {
     pub(crate) cells: Vec<Cell>,
 }
 
-/// What a cell of WordPerfect 6 says of the lines around it.
+/// What a cell says of the lines around it, in all but WordPerfect 5.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CellLines {
     /// The first of its columns, and the one after them.
@@ -71,14 +73,19 @@ pub(crate) struct CellLines {
     pub(crate) sides: Sides<Option<Option<Border>>>,
 }
 
+/// What a cell says of a line at one of its sides, if there is a cell.
+type Side = Option<Option<Option<Border>>>;
+
 /// A table that is not done yet.
 pub(crate) struct TableFrame {
     pub(crate) definition: Rc<Definition>,
     /// The left edge of the text around it.
     edge: i32,
     rows: Vec<Row>,
-    /// What the cells of these rows say of their lines, if they are of WordPerfect 6.
+    /// What the cells of these rows say of their lines, if they do.
     lines: Vec<Vec<CellLines>>,
+    /// Of each column, how many rows below this one the cell in it takes too, where such rows do not say it.
+    below: Vec<u16>,
     pub(crate) row: NewRow,
     /// The cell that the text is in now, and the first of its columns.
     cell: Option<(usize, Cell)>,
@@ -97,6 +104,7 @@ impl TableFrame {
             edge,
             rows: Vec::new(),
             lines: Vec::new(),
+            below: Vec::new(),
             row: NewRow::default(),
             cell: None,
         }
@@ -160,6 +168,51 @@ impl TableFrame {
         self.cell = Some((from, cell));
     }
 
+    /// The cell that is open.
+    pub(crate) fn cell(&mut self) -> Option<&mut Cell> {
+        self.cell.as_mut().map(|(_, cell)| cell)
+    }
+
+    /// The cell that was started last takes so many columns more, and so many rows below this one.
+    pub(crate) fn grow(&mut self, columns: u16, rows: u16) {
+        let Some((from, cell)) = &mut self.cell else { return };
+        let to = (*from + 1 + usize::from(columns)).min(self.definition.columns.len()).max(*from + 1);
+        cell.width = length(self.definition.width(*from, to - *from));
+        if rows > 0 {
+            cell.join = CellJoin::First;
+            self.below.resize(self.below.len().max(to), 0);
+            self.below[*from..to].fill(rows);
+        }
+        self.row.columns = to;
+        if let Some(lines) = self.row.lines.last_mut() {
+            lines.to = to;
+        }
+    }
+
+    /// Puts the cells in the row that are below others and that the file does not have, up to the next column without one. It gives
+    /// how many that were.
+    pub(crate) fn cover(&mut self) -> usize {
+        let mut count = 0;
+        loop {
+            let from = self.row.columns;
+            if self.below.get(from).is_none_or(|&rows| rows == 0) {
+                return count;
+            }
+            let above = self.lines.last().and_then(|row| row.iter().find(|cell| cell.from == from));
+            let to = above.map_or(from + 1, |cell| cell.to).min(self.below.len()).max(from + 1);
+            self.below[from..to].iter_mut().for_each(|rows| *rows = rows.saturating_sub(1));
+            self.row.cells.push(Cell {
+                width: length(self.definition.width(from, to - from)),
+                join: CellJoin::WithAbove,
+                blocks: vec![Block::Paragraph(Paragraph::default())],
+                ..Cell::default()
+            });
+            self.row.lines.push(CellLines { from, to, is_below: true, sides: Sides::default() });
+            self.row.columns = to;
+            count += 1;
+        }
+    }
+
     pub(crate) fn end(mut self) -> Table {
         for (r, row) in self.rows.iter_mut().enumerate() {
             let Some(lines) = self.lines.get(r) else { break };
@@ -171,22 +224,26 @@ impl TableFrame {
                 let beside = |i: Option<usize>| i.and_then(|i| lines.get(i));
                 let (left, right) = (beside(i.checked_sub(1)), beside(Some(i + 1)));
                 // WordPerfect goes by what the cell says that is right of a line, or below it.
-                let line =
-                    |second: Option<Option<Option<Border>>>, first: Option<Option<Option<Border>>>, outer| {
-                        let edge = if second.is_none() || first.is_none() { outer } else { None };
-                        second.flatten().or(first.flatten()).unwrap_or(edge.or(table.line))
-                    };
-                let sides = &table.around;
+                let line = |second: Side, first: Side, outer: Option<Option<Border>>, inner| {
+                    let edge = if second.is_none() || first.is_none() { outer } else { None };
+                    second.flatten().or(first.flatten()).or(edge).unwrap_or(inner)
+                };
+                let (sides, across, down) = (&table.around, table.across, table.down);
+                let of = |cell: &CellLines| cell.sides;
                 cell.borders = Sides {
-                    left: line(Some(own.sides.left), left.map(|cell| cell.sides.right), sides.left),
-                    right: line(right.map(|cell| cell.sides.left), Some(own.sides.right), sides.right),
+                    left: line(Some(own.sides.left), left.map(|cell| cell.sides.right), sides.left, down),
+                    right: line(right.map(|cell| cell.sides.left), Some(own.sides.right), sides.right, down),
                     top: own.along(above, |own, above| match own.is_below {
                         true => None,
-                        false => line(Some(own.sides.top), above.map(|cell| cell.sides.bottom), sides.top),
+                        false => {
+                            line(Some(own.sides.top), above.map(|cell| of(cell).bottom), sides.top, across)
+                        }
                     }),
                     bottom: own.along(below, |own, below| match below {
                         Some(below) if below.is_below => None,
-                        _ => line(below.map(|cell| cell.sides.top), Some(own.sides.bottom), sides.bottom),
+                        _ => {
+                            line(below.map(|cell| of(cell).top), Some(own.sides.bottom), sides.bottom, across)
+                        }
                     }),
                 };
             }

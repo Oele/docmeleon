@@ -212,10 +212,16 @@ impl Open {
 
     /// Takes the tabs away that come before an indent: the indent says where the text starts.
     pub(crate) fn clear_start(&mut self) {
-        if !self.has_text {
-            self.inlines.clear();
-            self.jumps.clear();
+        if self.has_text {
+            return;
         }
+        // What has no place of its own stays: a link or a bookmark that starts here.
+        let is_tab = |inline: &&Inline| inline.kind == InlineKind::Tab;
+        for place in [&mut self.link, &mut self.date].into_iter().flatten() {
+            *place -= self.inlines.iter().take(*place).filter(is_tab).count();
+        }
+        self.inlines.retain(|inline| !is_tab(&inline));
+        self.jumps.clear();
     }
 
     /// Puts all that came after the start of a date in the date.
@@ -246,6 +252,26 @@ impl Open {
     pub(crate) fn len_from(&self, from: usize) -> usize {
         let of = |inline: &Inline| if let InlineKind::Text(text) = &inline.kind { text.len() } else { 0 };
         self.inlines.get(from..).unwrap_or_default().iter().map(of).sum()
+    }
+
+    /// Whether it is one line, as in a table of contents, of which the text before the first tab is so short that the tab would go
+    /// so much further than where the line starts, and no further: programs have a stop where the lines below the first one start.
+    fn has_short_start(&self, hang: i32, size: u16) -> bool {
+        fn letters(inlines: &[Inline]) -> usize {
+            let of = |inline: &Inline| match &inline.kind {
+                InlineKind::Text(text) => text.chars().count(),
+                InlineKind::Field(field) => letters(&field.result),
+                _ => 0,
+            };
+            inlines.iter().map(of).sum()
+        }
+        // Text that is longer has more lines, even if the file does not say where they end.
+        const ONE_LINE: usize = 100;
+        let Some(jump) = self.jumps.first().filter(|_| self.lines == 0) else { return false };
+        let before = letters(self.inlines.get(..jump.at).unwrap_or_default());
+        // The size is in 3600ths of an inch, and letters are about half as wide.
+        let em = i32::from(size) / 3;
+        letters(&self.inlines) <= ONE_LINE && before as i32 * em / 2 <= hang + em
     }
 
     /// Ends a line, if there is something in it.
@@ -308,8 +334,15 @@ pub(crate) fn paragraph(
     let place = |x: i32| x - shift;
 
     let indents = state.more.indents;
-    let left = open.left.map_or(margins[0] + indents[0], place);
+    let mut left = open.left.map_or(margins[0] + indents[0], place);
     let start = open.start.map_or(margins[0] + indents[0] + state.more.first_line, place);
+    if start < left
+        && open.jumps.first().is_some_and(|jump| jump.is_between && place(jump.target) > left)
+        && open.has_short_start(left - start, state.font.size)
+    {
+        // There are no lines below the first one.
+        left = start;
+    }
     let mut props = state.paras();
     props.left = Some(length(left - edges[0]));
     props.right = Some(length(edges[1] - margins[1] + indents[1] + open.right));

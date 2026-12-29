@@ -129,6 +129,9 @@ pub enum Format {
     /// WordPerfect, versions 4.0 to 4.2, which can be read only.
     #[cfg(feature = "wordperfect")]
     WordPerfect4,
+    /// WordPerfect for the Macintosh, versions 2 and 3, which can be read only.
+    #[cfg(feature = "wordperfect")]
+    MacWordPerfect,
     /// WordPerfect, versions 5.0 and 5.1. What is saved is of version 5.1.
     #[cfg(feature = "wordperfect")]
     WordPerfect5,
@@ -202,6 +205,8 @@ impl Format {
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4,
         #[cfg(feature = "wordperfect")]
+        Format::MacWordPerfect,
+        #[cfg(feature = "wordperfect")]
         Format::WordPerfect5,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect6,
@@ -257,6 +262,8 @@ impl Format {
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "WordPerfect 4",
             #[cfg(feature = "wordperfect")]
+            Format::MacWordPerfect => "WordPerfect 2 and 3 for the Macintosh",
+            #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "WordPerfect 5.0 and 5.1",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect6 => "WordPerfect 6 and later",
@@ -303,6 +310,8 @@ impl Format {
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "wp4",
             #[cfg(feature = "wordperfect")]
+            Format::MacWordPerfect => "wpm",
+            #[cfg(feature = "wordperfect")]
             Format::WordPerfect5 => "wp5",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect6 => "wpd",
@@ -326,6 +335,8 @@ impl Format {
             Format::MacWord1 => false,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => false,
+            #[cfg(feature = "wordperfect")]
+            Format::MacWordPerfect => false,
             #[cfg(feature = "macwrite2")]
             Format::MacWrite2 => false,
             #[cfg(feature = "works")]
@@ -442,6 +453,10 @@ impl Format {
             Format::WordPerfect4 if wordperfect::four::is_wordperfect(data) => Match::Maybe,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => Match::No,
+            #[cfg(feature = "wordperfect")]
+            Format::MacWordPerfect if wordperfect::mac::is_wordperfect(data) => Match::Sure,
+            #[cfg(feature = "wordperfect")]
+            Format::MacWordPerfect => Match::No,
             #[cfg(feature = "wordperfect")]
             // One with a password is one as well, and says so when it is opened.
             Format::WordPerfect5 => match wordperfect::File::parse(data) {
@@ -666,6 +681,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordperfect")]
+        Format::MacWordPerfect => {
+            let (document, losses) = docmeleon_wordperfect::mac::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (document, losses) = docmeleon_wordperfect::open(data, limits)?;
             Ok(Opened { format, document, losses })
@@ -748,6 +768,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Works | Format::PcWorks | Format::Works5 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordperfect")]
+        Format::MacWordPerfect => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect5 => {
             let (data, losses) = docmeleon_wordperfect::save(document, limits)?;

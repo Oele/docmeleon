@@ -215,9 +215,8 @@ impl Reader {
 
     /// Puts a number that the program works out.
     fn number(&mut self, kind: InlineKind, story: &mut Story) -> Result<(), Error> {
-        story.open.has_text = true;
         let was = self.raise(story);
-        self.out.put(story, kind)?;
+        self.out.show(story, kind)?;
         (story.state.attributes, story.dress) = (was, None);
         self.now.at = Some(self.at(story).saturating_add(self.now.columns(1)));
         Ok(())
@@ -421,8 +420,7 @@ impl Reader {
                 let format = data.split(|&byte| byte == 0).next().unwrap_or_default();
                 let is_date = format.iter().any(|byte| (b'1'..=b'6').contains(byte));
                 let kind = if is_date || format.is_empty() { FieldKind::Date } else { FieldKind::Time };
-                story.open.has_text = true;
-                self.out.put(story, InlineKind::Field(Field { kind, result: Vec::new() }))?;
+                self.out.show(story, InlineKind::Field(Field { kind, result: Vec::new() }))?;
             }
             0xec => {
                 story.state.is_block = byte(0) == 0;

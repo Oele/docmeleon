@@ -71,6 +71,11 @@ pub(super) fn fill(parts: &Parts<'_>, packet: u16) -> Option<Color> {
 pub(super) fn definition(parts: &Parts<'_>, group: &Group<'_>) -> Definition {
     let data = group.data;
     let place = data.get(1).copied().unwrap_or(0) & 7;
+    let inner = match group.packet(2) {
+        0 => Some(single()),
+        packet => line(parts, packet),
+    };
+    let around = border(parts, group.packet(1)).map(|border| border.sides).unwrap_or_default();
     Definition {
         alignment: match place {
             1 => Alignment::Right,
@@ -78,11 +83,10 @@ pub(super) fn definition(parts: &Parts<'_>, group: &Group<'_>) -> Definition {
             _ => Alignment::Left,
         },
         left: if place == 4 { number(data, 2) } else { 0 },
-        line: match group.packet(2) {
-            0 => Some(single()),
-            packet => line(parts, packet),
-        },
-        around: border(parts, group.packet(1)).map(|border| border.sides).unwrap_or_default(),
+        across: inner,
+        down: inner,
+        // Where there is none, the lines are those of the cells.
+        around: around.map(|line| line.map(Some)),
         fill: fill(parts, group.packet(4)).unwrap_or_default(),
         ..Definition::default()
     }

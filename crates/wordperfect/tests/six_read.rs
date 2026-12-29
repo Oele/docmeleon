@@ -257,6 +257,37 @@ fn stops_before_the_place_where_lines_start() {
     assert_eq!([stops(1), stops(2)], [[], []]);
 }
 
+/// The lines below the first one start further in, but there are none: a stop there would be in the way of the dots.
+#[test]
+fn a_line_of_a_table_of_contents() {
+    let line = |text: &[u8]| {
+        text![
+            code(0xd4, 0x34, &[1, 2], &[1], &[]),
+            group(0xd4, 0x35, &[]),
+            code(0xe0, 0x30, &[], &[], &words(&[2400])),
+            code(0xe0, 0x00, &[], &[], &words(&[1800, 2400])),
+            text,
+            group(0xd4, 0x36, &[]),
+            group(0xd4, 0x37, &[]),
+            code(0xe0, 0x82, &[], &[], &[]),
+            b"4",
+            HRT,
+        ]
+    };
+    let text = [line(b"Head"), line(b"A long head that goes on after where the lines below it would start")]
+        .concat();
+    let document = read(vec![packet(0x07, wide("other.wpd")), packet(0x17, wide("place"))], text);
+    let blocks = &document.sections[0].blocks;
+    // A link that starts before the indent is still there.
+    assert_eq!(texts(&blocks[..1]), ["[other.wpd#place: Head]^4"]);
+    let sides: Vec<_> = paragraphs(blocks)
+        .iter()
+        .map(|p| p.props.over(&document.default_paras))
+        .map(|props| [props.left, props.first_line].map(Option::unwrap))
+        .collect();
+    assert_eq!(sides[..2], [[600, 0], [1200, -600]].map(|sides| sides.map(wpu)));
+}
+
 #[test]
 fn pages_with_headers_and_numbers() {
     let mut form = vec![0, 0, 0];

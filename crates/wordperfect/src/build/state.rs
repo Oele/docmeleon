@@ -28,7 +28,7 @@ pub(crate) const DOUBLE_UNDERLINE: u16 = 1 << 11;
 pub(crate) const BOLD: u16 = 1 << 12;
 pub(crate) const STRIKEOUT: u16 = 1 << 13;
 pub(crate) const UNDERLINE: u16 = 1 << 14;
-const SMALL_CAPS: u16 = 1 << 15;
+pub(crate) const SMALL_CAPS: u16 = 1 << 15;
 
 /// How large text with each of the first five attributes is, in percents of the font, unless the printer has a font for it: extra
 /// large, very large, large, small and fine.
@@ -122,6 +122,12 @@ impl Ruler {
         self.at(left).find(|stop| stop.place > x && stop.kind == kind).map(|stop| stop.place)
     }
 
+    /// The stop of a kind that is nearest to a place, of those after another one.
+    pub(crate) fn nearest(&self, left: i32, x: i32, kind: TabKind, after: i32) -> Option<i32> {
+        let stops = self.at(left).filter(|stop| stop.place > after && stop.kind == kind);
+        stops.map(|stop| stop.place).min_by_key(|place| place.abs_diff(x))
+    }
+
     /// The first stop after a place, or one at the next half inch.
     pub(crate) fn after(&self, left: i32, x: i32) -> i32 {
         self.places(left).find(|&place| place > x).unwrap_or((x / HALF_INCH + 1) * HALF_INCH)
@@ -189,11 +195,23 @@ pub(crate) struct State {
     pub(crate) ruler: Rc<Ruler>,
     /// In a block that stays on one page.
     pub(crate) is_block: bool,
-    /// What only WordPerfect 6 and later have.
+    /// What WordPerfect 5 does not have.
     pub(crate) more: More,
 }
 
-/// What holds at a place in a text of WordPerfect 6 and later.
+/// What fonts show for the letters that a text has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Signs {
+    /// The letters.
+    #[default]
+    None,
+    /// Each a sign of its own.
+    All,
+    /// Only for the first few codes, as Chicago has them for the keys of a Macintosh.
+    Keys,
+}
+
+/// What holds at a place in a text of WordPerfect 6 and later, or of WordPerfect for the Macintosh.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct More {
     /// How much further in than the margins paragraphs start and end, and how much further than that their first lines start.
@@ -204,6 +222,13 @@ pub(crate) struct More {
     /// What comes below each paragraph: 65536ths of a line more than one, and a length.
     pub(crate) lines_below: u32,
     pub(crate) below: i32,
+    /// What comes above each, if that can be said.
+    pub(crate) above: Option<i32>,
+    /// How much higher each line is than it would be.
+    pub(crate) lead: i32,
+    /// How large text with each of the first five attributes is, in percents of the font, if that is said.
+    pub(crate) sizes: Option<[u16; 5]>,
+    pub(crate) signs: Signs,
     /// How high lines are at least, or 0.
     pub(crate) least: u16,
     pub(crate) is_hidden: bool,
@@ -243,7 +268,10 @@ impl State {
     pub(crate) fn chars(&self) -> CharProps {
         let has = |bit: u16| (self.attributes | self.cell) & bit != 0;
         let flag = |bit: u8| self.font.flags & bit != 0;
-        let size = (0..5).find(|&i| has(1 << i)).map_or(self.font.size, |i| self.font.sizes[i]);
+        let size = (0..5).find(|&i| has(1 << i)).map_or(self.font.size, |i| match self.more.sizes {
+            Some(sizes) => (u32::from(self.font.size) * u32::from(sizes[i]) / 100).min(0xffff) as u16,
+            None => self.font.sizes[i],
+        });
         let underline = match (has(DOUBLE_UNDERLINE), has(UNDERLINE), self.underlines & 1) {
             (true, ..) => Underline::Double,
             (_, true, 0) => Underline::Words,
@@ -284,21 +312,32 @@ impl State {
 
     /// How paragraphs stand here, but for their edges and tab stops.
     pub(crate) fn paras(&self) -> ParaProps {
+        let line = self.line();
         let line_spacing = match self.height {
             0 if self.more.least > 0 => LineSpacing::AtLeast(length(self.more.least.into())),
+            0 if self.more.lead != 0 && line > 0 => {
+                // In parts of the line that is meant.
+                let higher = line.saturating_add(self.more.lead).max(0) as u32;
+                let spacing = self.more.spacing.unwrap_or(0x1_0000);
+                LineSpacing::Multiple(Lines::new(
+                    (higher * 16).saturating_mul(spacing >> 8),
+                    line as u32 * 16 * 256,
+                ))
+            }
             0 => LineSpacing::Multiple(match self.more.spacing {
                 Some(spacing) => Lines::new(spacing, 0x1_0000),
                 None => Lines::new(u32::from(self.spacing), 256),
             }),
             height => LineSpacing::Exactly(length(height.into()).scaled(self.spacing.into(), 256)),
         };
-        let lines_below = (i64::from(self.line()) * i64::from(self.more.lines_below) + 0x8000) >> 16;
+        let lines_below = (i64::from(line) * i64::from(self.more.lines_below) + 0x8000) >> 16;
         let below = i32::from(self.leading) + self.more.below + lines_below as i32;
         ParaProps {
             alignment: Some(self.alignment),
             left: Some(Length::ZERO),
             right: Some(Length::ZERO),
             first_line: Some(Length::ZERO),
+            above: self.more.above.map(|above| length(above.max(0))),
             below: Some(length(below.max(0))),
             line_spacing: Some(line_spacing),
             tabs: Some(Vec::new()),

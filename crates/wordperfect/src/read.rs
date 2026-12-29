@@ -215,8 +215,7 @@ impl Reader<'_> {
     fn single(&mut self, byte: u8, story: &mut Story) -> Result<(), Error> {
         match byte {
             0x02 => {
-                story.open.has_text = true;
-                return self.out.put(story, pages::number().kind);
+                return self.out.show(story, pages::number().kind);
             }
             0x0a | 0x8c => {
                 self.out.close(story)?;
@@ -232,8 +231,7 @@ impl Reader<'_> {
             0x88 | 0xaf | 0xb0 => return self.out.columns_off(story),
             0x8a | 0x8b => story.state.no_lone_lines = byte == 0x8a,
             0x8d if story.kind == Kind::Note => {
-                story.open.has_text = true;
-                return self.out.put(story, InlineKind::NoteNumber);
+                return self.out.show(story, InlineKind::NoteNumber);
             }
             // The number of a box, in its caption.
             0x8e => self.out.lose(What::Field, How::Dropped),
@@ -457,8 +455,7 @@ impl Reader<'_> {
             (0xd8, 0) => {
                 let is_time = !data.iter().any(|byte| (b'1'..=b'6').contains(byte));
                 let kind = if is_time { FieldKind::Time } else { FieldKind::Date };
-                story.open.has_text = true;
-                return self.out.put(story, InlineKind::Field(Field { kind, result: Vec::new() }));
+                return self.out.show(story, InlineKind::Field(Field { kind, result: Vec::new() }));
             }
             (0xd8, 1) => return self.number(data, story, depth),
             (0xd2, 2) => {
@@ -578,8 +575,7 @@ impl Reader<'_> {
                     }
                     let ([left, right], [top, bottom]) = (two(20), two(24));
                     let placed = lies.place(picture, [width, height], Sides { top, right, bottom, left });
-                    story.open.has_text = true;
-                    self.out.put(story, InlineKind::Picture(placed))?;
+                    self.out.show(story, InlineKind::Picture(placed))?;
                 }
                 None => self.out.lose(What::Picture, How::Dropped),
             },

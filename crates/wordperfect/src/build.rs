@@ -94,8 +94,11 @@ impl Builder {
 
     // What is in a paragraph.
 
-    /// Puts letters at the end of the paragraph.
+    /// Puts letters at the end of the paragraph, if there are any.
     pub(crate) fn letters(&mut self, story: &mut Story, letters: &str) -> Result<(), Error> {
+        if letters.is_empty() {
+            return Ok(());
+        }
         self.begin(story)?;
         self.go_on(story);
         self.budget.memory(letters.len())?;
@@ -126,6 +129,14 @@ impl Builder {
         let style = story.style();
         story.open.inlines.push(Inline { props, style, ..Inline::new(kind) });
         Ok(())
+    }
+
+    /// Puts something there that has a place in the line, as letters have.
+    pub(crate) fn show(&mut self, story: &mut Story, kind: InlineKind) -> Result<(), Error> {
+        // What holds here is taken over before there is anything to see.
+        self.begin(story)?;
+        story.open.has_text = true;
+        self.put(story, kind)
     }
 
     /// What comes next is further down by so much, or further up.
@@ -410,8 +421,7 @@ impl Builder {
         self.budget.memory(size_of::<Note>())?;
         let id = NoteId(u32::try_from(self.document.notes.len()).unwrap_or(u32::MAX));
         self.document.notes.push(Note { kind, blocks, ..Note::default() });
-        story.open.has_text = true;
-        self.put(story, InlineKind::Note(id))?;
+        self.show(story, InlineKind::Note(id))?;
         if let Some(note) = story.open.inlines.last_mut() {
             note.props.position = Some(Position::Super);
         }
