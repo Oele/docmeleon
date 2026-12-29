@@ -9,6 +9,7 @@ pub mod checksum;
 pub mod language;
 pub mod mac_file;
 pub mod mac_font;
+pub mod mac_resources;
 pub mod ole;
 pub mod ole1;
 pub mod print_record;

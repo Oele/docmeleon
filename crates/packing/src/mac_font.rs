@@ -42,6 +42,22 @@ pub const GENEVA: u16 = 3;
 /// What Chicago shows for the codes from 0x11 on, with which manuals wrote what keys to press.
 pub const CHICAGO_SIGNS: [char; 4] = ['⌘', '✓', '◆', '\u{f8ff}'];
 
+/// The set of characters that the text in a font is in, by its number: from 0x4000 on 512 numbers are for each script after the Roman
+/// one. `None` for a script of which [`charset`] has no set.
+pub fn page(number: u16) -> Option<u16> {
+    let Some(script) = number.checked_sub(0x4000).map(|above| above / 512 + 1) else {
+        return Some(charset::MAC_ROMAN);
+    };
+    Some(match script {
+        1 => 932,
+        2 => 950,
+        3 => 949,
+        7 => 10_007,
+        25 => 936,
+        _ => return None,
+    })
+}
+
 /// Whether every code of a font is a sign of its own.
 pub fn has_signs(number: u16) -> bool {
     matches!(number, 13 | 23)

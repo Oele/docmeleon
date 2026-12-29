@@ -197,7 +197,7 @@ impl<'a> Reader<'a> {
         let text = match flow.letters {
             Letters::Roman | Letters::Chicago => charset::mac_roman_text(bytes),
             Letters::Page(page) => {
-                let text = charset::decode(page, bytes).into_owned();
+                let text = charset::mac_text(page, bytes).into_owned();
                 if text.contains(charset::UNKNOWN) {
                     self.lose(What::Character, How::Replaced);
                 }

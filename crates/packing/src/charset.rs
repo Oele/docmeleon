@@ -63,6 +63,38 @@ pub fn decode(page: u16, bytes: &[u8]) -> Cow<'_, str> {
     encoding(page).unwrap_or(encoding_rs::WINDOWS_1252).decode_without_bom_handling(bytes).0
 }
 
+/// A character that Apple put in one of the sets of Asia, where Windows has nothing or the first byte of a pair.
+fn of_apple(page: u16, byte: u8) -> Option<char> {
+    Some(match (page, byte) {
+        (932 | 950, 0x80) => '\\',
+        (936, 0x80) => 'ü',
+        (949, 0x81) => '₩',
+        (949, 0x82) => '–',
+        (949, 0x84) => '\u{ff3f}',
+        (949, 0x80) | (932 | 936 | 950, 0xa0) => '\u{a0}',
+        (949, 0x83) | (932 | 936 | 950, 0xfd) => '©',
+        (932 | 936 | 950, 0xfe) => '™',
+        (932 | 936 | 949 | 950, 0xff) => '…',
+        _ => return None,
+    })
+}
+
+/// The text of these bytes as a Macintosh for that script has it: [`decode`], with what Apple put in the sets of Asia.
+pub fn mac_text(page: u16, bytes: &[u8]) -> Cow<'_, str> {
+    let mut text = Cow::Borrowed("");
+    let (mut start, mut at) = (0, 0);
+    while let Some(&byte) = bytes.get(at) {
+        if let Some(c) = of_apple(page, byte) {
+            text += decode(page, &bytes[start..at]);
+            text.to_mut().push(c);
+            start = at + 1;
+        }
+        let is_one = byte < 0x80 || start > at || page == 932 && matches!(byte, 0xa1..=0xdf);
+        at += if is_one || encoding(page).is_none_or(encoding_rs::Encoding::is_single_byte) { 1 } else { 2 };
+    }
+    text + decode(page, &bytes[start..])
+}
+
 /// The byte of a character in the set of Windows in the West, if it has it.
 pub fn windows_west(c: char) -> Option<u8> {
     match c {
@@ -142,6 +174,11 @@ mod tests {
         assert_eq!(decode(850, b"\xd5"), "ı");
         assert_eq!(decode(1251, b"\xcf\xf0"), "Пр");
         assert_eq!(decode(932, b"\x93\xfa\x96\x7b"), "日本");
+        assert_eq!(mac_text(932, b"\xfd\xa0\xb1\x93\xfa\x96\x80Mac\xfe\xff\x80"), "©\u{a0}ｱ日摩Mac™…\\");
+        assert_eq!(mac_text(949, b"\xb0\xa1\x80\x81\x82\x83\x84\xff"), "가\u{a0}₩–©\u{ff3f}…");
+        assert_eq!(mac_text(950, b"\xa4\xa4\xa4\xfd\xfe\xfd"), "中王™©");
+        assert_eq!(mac_text(936, b"\xd6\xd0\x80\xd6"), "中ü\u{fffd}");
+        assert_eq!(mac_text(MAC_ROMAN, b"a\xfe\xff"), decode(MAC_ROMAN, b"a\xfe\xff"));
         // One that nobody has: as Windows in the West.
         assert_eq!(decode(4, b"\xe9"), "é");
         assert_eq!([437, 850, 1252, 932, 10_000].map(is_known), [true; 5]);

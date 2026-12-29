@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use docmeleon_core::{Budget, Error};
 
-/// The data fork of a file that was in a wrapper.
+/// A part of a file that was in a wrapper: mostly the data fork.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DataFork<'a> {
     /// Its bytes.
@@ -16,12 +16,45 @@ pub struct DataFork<'a> {
     pub is_whole: bool,
 }
 
+/// A file that was in a wrapper, with all that a Macintosh knows of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacFile<'a> {
+    /// What kind of file it is, and which program made it: four letters each.
+    pub types: Types,
+    /// The first part.
+    pub data: DataFork<'a>,
+    /// The other part, which has the [resources](crate::mac_resources).
+    pub resources: DataFork<'a>,
+}
+
+/// What kind of file one is, and which program made it.
+pub type Types = [[u8; 4]; 2];
+
 /// Takes the wrapper off, if there is one.
 pub fn unwrap<'a>(data: &'a [u8], budget: &mut Budget) -> Result<Option<DataFork<'a>>, Error> {
     match mac_binary(data).or_else(|| apple_single(data)) {
-        Some(fork) => Ok(Some(fork)),
-        None => bin_hex(data, budget),
+        Some(file) => Ok(Some(file.data)),
+        None => Ok(bin_hex(data, budget, false)?.map(|file| file.data)),
     }
+}
+
+/// Takes the wrapper off, if there is one, and gives all that was in it.
+pub fn file<'a>(data: &'a [u8], budget: &mut Budget) -> Result<Option<MacFile<'a>>, Error> {
+    match mac_binary(data).or_else(|| apple_single(data)) {
+        Some(file) => Ok(Some(file)),
+        None => bin_hex(data, budget, true),
+    }
+}
+
+/// What kind of file is in the wrapper, if there is one.
+pub fn types(data: &[u8]) -> Option<Types> {
+    let file = mac_binary(data).or_else(|| apple_single(data));
+    file.map(|file| file.types).or_else(|| Some(HexHead::new(data)?.types))
+}
+
+fn types_at(data: &[u8], at: usize) -> Types {
+    let of = |at: usize| data.get(at..).and_then(<[u8]>::first_chunk).copied().unwrap_or_default();
+    [of(at), of(at + 4)]
 }
 
 fn word(data: &[u8], at: usize) -> Option<usize> {
@@ -51,7 +84,7 @@ fn crc16(crc: u16, bytes: &[u8]) -> u16 {
     })
 }
 
-fn mac_binary(data: &[u8]) -> Option<DataFork<'_>> {
+fn mac_binary(data: &[u8]) -> Option<MacFile<'_>> {
     /// The head, and what each part is filled up to.
     const BLOCK: usize = 128;
     const LONGEST: usize = 0x7f_ffff;
@@ -71,19 +104,33 @@ fn mac_binary(data: &[u8]) -> Option<DataFork<'_>> {
             && len.max(len_of_other) <= LONGEST
             && BLOCK + len.next_multiple_of(BLOCK) + len_of_other <= data.len().next_multiple_of(BLOCK)
     };
-    (is_new || is_first()).then(|| fork(data, start, len))
+    (is_new || is_first()).then(|| MacFile {
+        types: types_at(head, 65),
+        data: fork(data, start, len),
+        resources: fork(data, start.saturating_add(len.next_multiple_of(BLOCK)), len_of_other),
+    })
 }
 
-fn apple_single(data: &[u8]) -> Option<DataFork<'_>> {
+fn apple_single(data: &[u8]) -> Option<MacFile<'_>> {
     const MARK: [u8; 4] = [0, 5, 0x16, 0];
     const HEAD: usize = 26;
     const DATA_FORK: usize = 1;
+    const RESOURCE_FORK: usize = 2;
+    const FINDER_INFO: usize = 9;
     if !data.starts_with(&MARK) {
         return None;
     }
-    let mut parts = (0..word(data, 24)?).map(|part| HEAD + 12 * part);
-    let part = parts.find(|&at| long(data, at) == Some(DATA_FORK))?;
-    Some(fork(data, long(data, part + 4)?, long(data, part + 8)?))
+    let count = word(data, 24)?;
+    let part = |kind: usize| {
+        let at = (0..count).map(|part| HEAD + 12 * part).find(|&at| long(data, at) == Some(kind))?;
+        Some(fork(data, long(data, at + 4)?, long(data, at + 8)?))
+    };
+    let nothing = DataFork { data: Cow::Borrowed(&[]), is_whole: true };
+    Some(MacFile {
+        types: part(FINDER_INFO).map_or_else(Types::default, |info| types_at(&info.data, 0)),
+        data: part(DATA_FORK)?,
+        resources: part(RESOURCE_FORK).unwrap_or(nothing),
+    })
 }
 
 /// The bytes that the characters of a BinHex file stand for.
@@ -146,51 +193,84 @@ impl Iterator for BinHex<'_> {
     }
 }
 
-fn bin_hex<'a>(data: &[u8], budget: &mut Budget) -> Result<Option<DataFork<'a>>, Error> {
-    /// The words before it, after which the version follows.
-    const NOTICE: &[u8] = b"(This file must be converted with BinHex";
-    /// A letter can stand before those.
-    const FARTHEST: usize = 0x1_0000;
-    /// What comes after the name: a version, type and creator, flags, and the lengths of both parts.
-    const REST_OF_HEAD: usize = 1 + 4 + 4 + 2 + 4 + 4;
-    let near = &data[..data.len().min(FARTHEST)];
-    let Some(at) = near.windows(NOTICE.len()).position(|part| part == NOTICE) else { return Ok(None) };
-    let is_line_end = |byte: &u8| matches!(byte, b'\r' | b'\n');
-    let mut rest = &data[at..];
-    let text = loop {
-        let Some(end) = rest.iter().position(is_line_end) else { return Ok(None) };
-        rest = &rest[end + 1..];
-        if let [b':', text @ ..] = rest {
-            break text;
+/// The start of a BinHex file.
+struct HexHead<'a> {
+    types: Types,
+    /// How long both parts are.
+    lens: [usize; 2],
+    /// What comes after it.
+    rest: BinHex<'a>,
+}
+
+impl HexHead<'_> {
+    fn new(data: &[u8]) -> Option<HexHead<'_>> {
+        /// The words before it, after which the version follows.
+        const NOTICE: &[u8] = b"(This file must be converted with BinHex";
+        /// A letter can stand before those.
+        const FARTHEST: usize = 0x1_0000;
+        /// What comes after the name: a version, type and creator, flags, and the lengths of both parts.
+        const REST_OF_HEAD: usize = 1 + 4 + 4 + 2 + 4 + 4;
+        let near = &data[..data.len().min(FARTHEST)];
+        let at = near.windows(NOTICE.len()).position(|part| part == NOTICE)?;
+        let is_line_end = |byte: &u8| matches!(byte, b'\r' | b'\n');
+        let mut rest = &data[at..];
+        let text = loop {
+            let end = rest.iter().position(is_line_end)?;
+            rest = &rest[end + 1..];
+            if let [b':', text @ ..] = rest {
+                break text;
+            }
+        };
+        let mut rest = BinHex { text: text.iter(), bits: 0, bit_count: 0, last: 0, more: 0 };
+        let name_len = usize::from(rest.next().unwrap_or(0));
+        let mut head = vec![name_len as u8];
+        head.extend(rest.by_ref().take(name_len + REST_OF_HEAD));
+        let at = 1 + name_len + 1;
+        let lens = [long(&head, at + 10)?, long(&head, at + 14)?];
+        (rest.checksum() == Some(crc16(0, &head))).then(|| HexHead { types: types_at(&head, at), lens, rest })
+    }
+}
+
+impl BinHex<'_> {
+    /// The checksum that comes after each part.
+    fn checksum(&mut self) -> Option<u16> {
+        Some(u16::from_be_bytes([self.next()?, self.next()?]))
+    }
+
+    /// The next part, and its checksum.
+    fn part<'a>(&mut self, len: usize, budget: &mut Budget) -> Result<DataFork<'a>, Error> {
+        // One character less than two for a byte that comes back 255 times: no more than this can come.
+        let len_here = len.min(self.text.len().saturating_add(2).saturating_mul(255));
+        let mut data = Vec::new();
+        while data.len() < len_here {
+            const STEP: usize = 0x4000;
+            let step = STEP.min(len_here - data.len());
+            budget.memory(step)?;
+            budget.work(step)?;
+            let before = data.len();
+            data.extend(self.by_ref().take(step));
+            if data.len() < before + step {
+                break;
+            }
         }
-    };
-    budget.work(text.len())?;
-    let mut bytes = BinHex { text: text.iter(), bits: 0, bit_count: 0, last: 0, more: 0 };
-    let name_len = usize::from(bytes.next().unwrap_or(0));
-    let mut head = vec![name_len as u8];
-    head.extend(bytes.by_ref().take(name_len + REST_OF_HEAD));
-    let Some(len) = long(&head, 1 + name_len + REST_OF_HEAD - 8) else { return Ok(None) };
-    let mut sum = || Some(u16::from_be_bytes([bytes.next()?, bytes.next()?]));
-    if sum() != Some(crc16(0, &head)) {
+        let is_whole = data.len() == len && self.checksum() == Some(crc16(0, &data));
+        Ok(DataFork { data: Cow::Owned(data), is_whole })
+    }
+}
+
+/// The second part is empty if it is not asked for.
+fn bin_hex<'a>(data: &[u8], budget: &mut Budget, has_both: bool) -> Result<Option<MacFile<'a>>, Error> {
+    let Some(HexHead { types, lens: [len, len_of_other], mut rest }) = HexHead::new(data) else {
         return Ok(None);
-    }
-    // One character less than two for a byte that comes back 255 times: no more than this can come.
-    let len_here = len.min(text.len().saturating_mul(255));
-    let mut data = Vec::new();
-    while data.len() < len_here {
-        const STEP: usize = 0x4000;
-        let step = STEP.min(len_here - data.len());
-        budget.memory(step)?;
-        budget.work(step)?;
-        let before = data.len();
-        data.extend(bytes.by_ref().take(step));
-        if data.len() < before + step {
-            break;
-        }
-    }
-    let mut sum = || Some(u16::from_be_bytes([bytes.next()?, bytes.next()?]));
-    let is_whole = data.len() == len && sum() == Some(crc16(0, &data));
-    Ok(Some(DataFork { data: Cow::Owned(data), is_whole }))
+    };
+    budget.work(rest.text.len())?;
+    let data = rest.part(len, budget)?;
+    let resources = if has_both {
+        rest.part(len_of_other, budget)?
+    } else {
+        DataFork { data: Cow::Owned(Vec::new()), is_whole: true }
+    };
+    Ok(Some(MacFile { types, data, resources }))
 }
 
 #[cfg(test)]
@@ -202,6 +282,18 @@ mod tests {
     fn taken(data: &[u8]) -> Option<(Vec<u8>, bool)> {
         let fork = unwrap(data, &mut Budget::new(&Limits::default())).unwrap()?;
         Some((fork.data.into_owned(), fork.is_whole))
+    }
+
+    /// The kind and the program, and both parts, of which each is whole.
+    fn all(data: &[u8]) -> Option<([Vec<u8>; 3], [bool; 2])> {
+        let file = file(data, &mut Budget::new(&Limits::default())).unwrap()?;
+        assert_eq!(types(data), Some(file.types));
+        let parts = [file.types.concat(), file.data.data.into_owned(), file.resources.data.into_owned()];
+        Some((parts, [file.data.is_whole, file.resources.is_whole]))
+    }
+
+    fn parts(texts: [&str; 3]) -> [Vec<u8>; 3] {
+        texts.map(|text| text.as_bytes().to_vec())
     }
 
     /// A file of MacBinary I with these parts.
@@ -222,6 +314,7 @@ mod tests {
     fn the_three_versions_of_macbinary() {
         let first = wrapped(b"text", b"other");
         assert_eq!(taken(&first), Some((b"text".to_vec(), true)));
+        assert_eq!(all(&first), Some((parts(["WORDMACA", "text", "other"]), [true; 2])));
         // The checksum tells the second one, whose head may have flags where the first one has nothing.
         let mut second = first.clone();
         (second[101], second[122], second[123]) = (1, 129, 129);
@@ -241,6 +334,7 @@ mod tests {
         assert_eq!(taken(&third), Some((b"text".to_vec(), true)));
         // One that stops too early, and what is none.
         assert_eq!(taken(&third[..130]), Some((b"te".to_vec(), false)));
+        assert_eq!(all(&third[..259]), Some((parts(["WORDMACA", "text", "oth"]), [true, false])));
         assert_eq!(taken(&first[..130]), None);
         let mut no_name = first;
         no_name[1] = 0;
@@ -259,6 +353,20 @@ mod tests {
         assert_eq!(taken(&data), Some((b"text".to_vec(), true)));
         assert_eq!(taken(&data[..54]), Some((b"te".to_vec(), false)));
         assert_eq!(taken(&data[..30]), None);
+        assert_eq!(
+            all(&data),
+            Some((["\0".repeat(8), "text".into(), String::new()].map(Into::into), [true; 2]))
+        );
+        // With the kind and the other part.
+        let mut data = data[..24].to_vec();
+        data.extend([0, 3]);
+        for part in [[2, 62, 5], [9, 67, 32], [1, 99, 4]] {
+            data.extend(part.iter().flat_map(|number: &u32| number.to_be_bytes()));
+        }
+        data.extend(b"otherTEXTttxt");
+        data.resize(99, 0);
+        data.extend(b"text");
+        assert_eq!(all(&data), Some((parts(["TEXTttxt", "text", "other"]), [true; 2])));
     }
 
     /// Bytes as the characters of BinHex, with nothing repeated.
@@ -292,6 +400,8 @@ mod tests {
             in_letters(&packed)
         );
         assert_eq!(taken(letter.as_bytes()), Some((b"eeeeeee\x90!".to_vec(), true)));
+        let whole = [b"TEXTttxt".to_vec(), b"eeeeeee\x90!".to_vec(), Vec::new()];
+        assert_eq!(all(letter.as_bytes()), Some((whole, [true; 2])));
         let end = letter.len() - 12;
         assert!(taken(&letter.as_bytes()[..end]).is_some_and(|(_, is_whole)| !is_whole));
         for len in 0..letter.len() {

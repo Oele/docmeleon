@@ -4,11 +4,13 @@
 mod damage;
 mod document;
 mod look;
+mod mac;
 mod xml;
 
 pub use damage::damage;
 pub use document::{Has, document};
 pub use look::look;
+pub use mac::{mac_binary, resource_fork};
 pub use xml::check_xml;
 
 /// Chance that can be had again: the same seed gives the same numbers.

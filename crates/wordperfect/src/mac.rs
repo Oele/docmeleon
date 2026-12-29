@@ -12,7 +12,8 @@ mod file;
 mod read;
 
 pub use codes::{Code, Codes, codes};
-pub use file::{File, Parts, Resource, is_wordperfect};
+pub use docmeleon_packing::mac_resources::Resource;
+pub use file::{File, Parts, is_wordperfect};
 pub use read::read;
 
 /// Opens a document from the bytes of a file.

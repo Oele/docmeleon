@@ -55,19 +55,10 @@ pub(super) struct Plain {
 }
 
 impl Letters {
-    /// The letters of a font, by its number: from 0x4000 on 512 numbers are for each script after the Roman one.
+    /// The letters of a font, by its number.
     fn of(number: u16) -> Option<Letters> {
-        let Some(script) = number.checked_sub(0x4000).map(|above| above / 512 + 1) else {
-            return Some(Letters::Roman);
-        };
-        Some(Letters::Page(match script {
-            1 => 932,
-            2 => 950,
-            3 => 949,
-            7 => 10_007,
-            25 => 936,
-            _ => return None,
-        }))
+        let page = mac_font::page(number)?;
+        Some(if page == charset::MAC_ROMAN { Letters::Roman } else { Letters::Page(page) })
     }
 }
 
@@ -295,7 +286,7 @@ fn decode_name(name: &[u8]) -> String {
 fn font_use(font: &Font) -> FontUse {
     let letters = Letters::of(font.number);
     let name = match letters {
-        Some(Letters::Page(page)) => charset::decode(page, &font.name).into_owned(),
+        Some(Letters::Page(page)) => charset::mac_text(page, &font.name).into_owned(),
         _ => charset::mac_roman_text(&font.name),
     };
     // A font's number is another on another Macintosh, but for those of Apple's own.
