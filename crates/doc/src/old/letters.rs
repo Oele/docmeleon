@@ -125,19 +125,20 @@ impl Letters {
         &self.known[at].1
     }
 
-    /// Files of the East have two bytes for each character: the first of two is the upper one.
+    /// Files of the East have two bytes for each character: the first of two is the upper one. With one of one byte that is a zero, or
+    /// a space.
     fn put_pairs(&mut self, bytes: &[u8], page: u16, out: &mut Vec<u8>) {
         // The font of the West says nothing of what the others are.
         let east = self.pages.iter().copied().flatten().find(|&page| is_of_two_bytes(page));
         for &[low, high] in bytes.as_chunks::<2>().0 {
             let page =
-                if is_of_two_bytes(page) || high == 0 && low < 0xa0 { page } else { east.unwrap_or(page) };
+                if is_of_two_bytes(page) || high < 0x80 && low < 0xa0 { page } else { east.unwrap_or(page) };
             let text = match (high, low) {
-                (0, ..0x80) => {
+                (..0x80, ..0x80) => {
                     out.extend([low, 0]);
                     continue;
                 }
-                (0, _) => charset::decode(page, &[low]).into_owned(),
+                (..0x80, _) => charset::decode(page, &[low]).into_owned(),
                 _ => charset::decode(page, &[high, low]).into_owned(),
             };
             let mut units = text.encode_utf16();
@@ -192,7 +193,7 @@ mod tests {
         // Two bytes for one, and one that is cut off.
         assert_eq!(read(&mut letters, b"a\x93\xfab\xb1", false, 2), "a日\0bｱ");
         assert_eq!(read(&mut letters, &[0x93], false, 2).chars().count(), 1);
-        assert_eq!(read(&mut letters, &[0x61, 0, 0xfa, 0x93, 0xb1, 0], true, 2), "a日ｱ");
+        assert_eq!(read(&mut letters, &[0x61, 0, 0xfa, 0x93, 0xb1, 0, 0xb2, 0x20], true, 2), "a日ｱｲ");
         // A font that the file does not have.
         assert_eq!(read(&mut letters, b"\xe4", false, 9), "ä");
         // On the Macintosh; and text there that says that it is not.
