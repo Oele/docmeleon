@@ -179,6 +179,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-works"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-write"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,19 @@
+[package]
+name = "docmeleon-works"
+description = "Reads the text documents of Microsoft Works 1 to 4 for the Macintosh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docmeleon-core.workspace = true
+docmeleon-packing.workspace = true
+docmeleon-text.workspace = true
+
+[dev-dependencies]
+docmeleon-testing.workspace = true
+
+[lints]
+workspace = true

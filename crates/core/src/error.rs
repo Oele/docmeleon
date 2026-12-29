@@ -12,6 +12,8 @@ pub enum Error {
     NotThisFormat,
     /// It is, but of a version that is not supported.
     UnsupportedVersion,
+    /// It is a spreadsheet, a database or a drawing of a program that also makes documents of this format.
+    NoText,
     /// It is protected by a password.
     Protected,
     /// It takes more than the caller allows.
@@ -36,6 +38,7 @@ impl fmt::Display for Error {
         match self {
             Error::NotThisFormat => f.write_str("not a file of this format"),
             Error::UnsupportedVersion => f.write_str("a version of the format that is not supported"),
+            Error::NoText => f.write_str("a spreadsheet, a database or a drawing, not a document with text"),
             Error::Protected => f.write_str("protected by a password"),
             Error::Limit(Limit::Memory) => f.write_str("takes more memory than allowed"),
             Error::Limit(Limit::Work) => f.write_str("takes more work than allowed"),
