@@ -255,6 +255,26 @@ fn no_more_than_word_can_have() {
     assert_eq!(losses.count(What::Language), 3);
 }
 
+/// Measures of 22 inches and more are cut off there, and that is told once for a paragraph.
+#[test]
+fn measures_that_go_too_far() {
+    let of = |props: ParaProps| {
+        let one = Paragraph { props, inlines: vec![Inline::text("a")], ..Paragraph::default() };
+        let document = with(vec![Block::Paragraph(one)]);
+        (part(&document, "word/document.xml").1.count(What::ParagraphFormat), again(&document))
+    };
+    let far = Some(Length::points(2000));
+    let (told, document) = of(ParaProps { left: far, below: far, ..ParaProps::default() });
+    assert_eq!(told, 1);
+    let Block::Paragraph(one) = &document.sections[0].blocks[0] else { panic!() };
+    assert_eq!(
+        (one.props.left, one.props.below),
+        (Some(Length::points(22 * 72)), Some(Length::points(22 * 72)))
+    );
+    let last = Some(Length::points(22 * 72));
+    assert_eq!(of(ParaProps { left: last, below: last, ..ParaProps::default() }).0, 0);
+}
+
 /// Numbers of notes go no higher than 32767 in Word.
 #[test]
 fn more_notes_than_word_has_numbers_for() {

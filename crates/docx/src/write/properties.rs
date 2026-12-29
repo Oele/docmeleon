@@ -235,6 +235,7 @@ pub(super) struct Said<'a> {
 }
 
 pub(super) fn paras(out: &mut String, said: Said, props: &ParaProps, lost: &mut Lost) {
+    paras::tell_too_far(props, lost);
     if let Some(style) = said.style {
         put!(out, "<w:pStyle w:val=\"{style}\"/>");
     }

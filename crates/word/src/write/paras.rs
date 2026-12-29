@@ -15,6 +15,21 @@ pub fn twips(length: Length) -> i64 {
     length.in_units(Unit::TWIP).clamp(-FARTHEST, FARTHEST)
 }
 
+/// Tells it if something of a paragraph is farther away than Word's measures go.
+pub fn tell_too_far(props: &ParaProps, lost: &mut Lost) {
+    let ParaProps { left, right, first_line, above, below, .. } = props;
+    let line = props.line_spacing.and_then(|spacing| match spacing {
+        LineSpacing::AtLeast(length) | LineSpacing::Exactly(length) => Some(length),
+        LineSpacing::Multiple(_) => None,
+    });
+    let lengths = [*left, *right, *first_line, *above, *below, line].into_iter().flatten();
+    let tabs = props.tabs.iter().flatten().map(|tab| tab.position);
+    let is_too_far = |length: Length| length.in_units(Unit::TWIP).abs() > FARTHEST;
+    if lengths.chain(tabs).any(is_too_far) {
+        lost.push((What::ParagraphFormat, How::Approximated));
+    }
+}
+
 /// The size of letters in half points, within what a format has, and whether they keep it. A twip more or less is nobody's choice, but
 /// comes from the units of another program.
 pub fn size(size: Length, [least, most]: [i64; 2]) -> (i64, bool) {

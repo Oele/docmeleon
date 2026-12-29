@@ -199,6 +199,7 @@ fn alignment(alignment: Alignment) -> u8 {
 /// What is said of a paragraph, in Word's sense: left is where its lines start. `tabs` are the stops that it has without a word,
 /// `is_right` whether its lines go from right to left.
 pub(super) fn paras(out: &mut Said, props: &ParaProps, tabs: &[TabStop], is_right: bool, lost: &mut Lost) {
+    paras::tell_too_far(props, lost);
     out.switch(0x2441, props.right_to_left);
     out.switch(0x2405, props.keep_together);
     out.switch(0x2406, props.keep_with_next);
