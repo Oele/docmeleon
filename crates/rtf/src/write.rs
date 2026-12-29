@@ -520,7 +520,13 @@ impl Writer<'_> {
             if let Some(text) = text {
                 self.out.open();
                 self.out.word(word);
-                self.plain_text(text);
+                for (i, line) in text.split('\n').enumerate() {
+                    if i > 0 {
+                        self.out.hex(b'\r');
+                        self.out.hex(b'\n');
+                    }
+                    self.plain_text(line);
+                }
                 self.out.close();
             }
         }

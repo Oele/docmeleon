@@ -337,7 +337,9 @@ impl Early<'_> {
             let number = if k < known { 256 - known.min(256) + k } else { k - known };
             let Ok(number) = u8::try_from(number) else { continue };
             let all = [&names, &chars, &paras].map(|list| list.get(k).cloned().flatten());
-            if all.iter().all(Option::is_none) {
+            let of_word = if self.kind.is_of_mac() { mac::style(number) } else { windows::style(number) };
+            // One of the user's own without a name is one that was thrown away: no text that has it looks different for it.
+            if all.iter().all(Option::is_none) || of_word.is_none() && all[0].is_none() {
                 continue;
             }
             let [name, chars, paras] = all.map(Option::unwrap_or_default);
@@ -346,7 +348,6 @@ impl Early<'_> {
             let paras = self.changes(paras, Of::Text, budget)?;
             let chars = self.look(chars, None, budget)?;
             let pair = pairs.get(2 * k..2 * k + 2).unwrap_or(&[0, NO_STYLE]);
-            let of_word = if self.kind.is_of_mac() { mac::style(number) } else { windows::style(number) };
             let style = StyleOf {
                 known: of_word.unwrap_or(OF_THE_USER),
                 kind: 1,

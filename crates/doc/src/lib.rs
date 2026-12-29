@@ -1,5 +1,5 @@
 //! Reads and writes .doc, the documents of Word 97 to 2003 ([MS-DOC], [MS-CFB], [MS-ODRAW], [MS-OLEPS]), and reads those of Word 6
-//! and 95, and of Word 3, 4 and 5 for the Macintosh.
+//! and 95, of Word 1 and 2 for Windows, and of Word 3, 4 and 5 for the Macintosh.
 //!
 //! [`File`] is the first layer: the streams, and with [`Records`] the tables of the file taken apart. [`read`] makes a document
 //! of it and [`write()`] a file of a document; both say what was lost.

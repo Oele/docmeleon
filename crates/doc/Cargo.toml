@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-doc"
-description = "Reads the .doc of Word 6 to 2003 and writes that of Word 97 to 2003 for Docmeleon"
+description = "Reads the .doc of Word 1 to 2003 for Windows and 3 to 5 for the Macintosh, and writes that of Word 97 to 2003, for Docmeleon"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

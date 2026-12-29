@@ -4,7 +4,7 @@ Word 3 (1987), 4 (1989) and 5 (1991, with 5.1 of 1992) for the Macintosh save fi
 does not write them. `open` makes a document of them as of any .doc, and [doc.md](doc.md) says what becomes of each thing.
 
 There is no description of this format. What stands below was found by looking at 212 files, with the open description of the format of Word 97 beside it, and by looking at what other programs make of them. The sources are in
-[PROVENANCE.md](../PROVENANCE.md). The library makes the tables of an old file into those of Word 97 (`crates/doc/src/old/mac.rs`), so all that comes after reads one format.
+[PROVENANCE.md](../PROVENANCE.md). The library makes the tables of an old file into those of Word 97 (`crates/doc/src/old/early.rs`, which also reads the related files of [Word 1 and 2 for Windows](winword.md)), so all that comes after reads one format.
 
 ## The file
 

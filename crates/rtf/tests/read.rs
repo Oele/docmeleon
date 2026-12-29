@@ -425,11 +425,11 @@ fn damaged_groups() {
 #[test]
 fn info() {
     let info =
-        read(br"{\rtf1{\info{\title On \'e9;}{\author C}{\author A {\b B}}{\creatim\yr1990}{\doccomm c}}x}")
+        read(br"{\rtf1{\info{\title On \'e9;}{\author C}{\author A {\b B}}{\creatim\yr1990}{\doccomm c\'0d\'0ad}}x}")
             .info;
     assert_eq!(
         (info.title.as_deref(), info.author.as_deref(), info.comment.as_deref()),
-        (Some("On é;"), Some("A B"), Some("c"))
+        (Some("On é;"), Some("A B"), Some("c\nd"))
     );
 }
 

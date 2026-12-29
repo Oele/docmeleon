@@ -557,7 +557,8 @@ impl Reader {
             }
             Dest::InfoText(which) => {
                 let place = self.info_text(which);
-                let is_text = |c: &char| !c.is_control();
+                // Lines end as in Windows, with two characters.
+                let is_text = |c: &char| !c.is_control() || *c == '\n';
                 place.get_or_insert_default().extend(text.chars().filter(is_text));
             }
             Dest::Generator => self.generator.push_str(text),
