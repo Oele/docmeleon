@@ -1,11 +1,13 @@
 //! The XML in the parts of today's documents: read one tag at a time, or a small piece as a whole.
 //!
-//! As much of XML as such files use: UTF-8 or UTF-16, and no definitions of their own. A file that breaks its rules is read as
+//! As much of XML as such files use: UTF-8, UTF-16 or the character set that it says it has, and no definitions of their own. A file that breaks its rules is read as
 //! far as it makes sense, and [`Xml::is_broken`] says so. A file's own names for its vocabularies are resolved here; what they
 //! are is a [`Vocabulary`] of the format.
 
 use std::borrow::Cow;
 use std::fmt::Debug;
+
+use encoding_rs::Encoding;
 
 /// Elements within elements beyond this many are left out.
 const DEEPEST: usize = 512;
@@ -121,6 +123,20 @@ pub struct Xml<'a, V> {
     is_broken: bool,
 }
 
+/// The character set that the first line of a file says it has, if that is not UTF-8.
+fn said_encoding(bytes: &[u8]) -> Option<&'static Encoding> {
+    let line = &bytes[..bytes.len().min(200)];
+    let line = line.strip_prefix(b"<?xml")?;
+    let line = &line[..line.iter().position(|&b| b == b'>')?];
+    let after =
+        |mark: &[u8]| line.windows(mark.len()).position(|part| part == mark).map(|at| at + mark.len());
+    let value = line[after(b"encoding")?..].trim_ascii_start().strip_prefix(b"=")?.trim_ascii_start();
+    let (quote, value) = value.split_first().filter(|(quote, _)| matches!(quote, b'"' | b'\''))?;
+    let name = &value[..value.iter().position(|b| b == quote)?];
+    Encoding::for_label(name)
+        .filter(|encoding| encoding.is_ascii_compatible() && *encoding != encoding_rs::UTF_8)
+}
+
 /// The text of a part.
 pub fn decode(bytes: &[u8]) -> Cow<'_, str> {
     let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
@@ -132,7 +148,11 @@ pub fn decode(bytes: &[u8]) -> Cow<'_, str> {
         [0xfe, 0xff, rest @ ..] => wide(rest, u16::from_be_bytes),
         [b'<', 0, ..] => wide(bytes, u16::from_le_bytes),
         [0, b'<', ..] => wide(bytes, u16::from_be_bytes),
-        _ => String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)),
+        [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8_lossy(rest),
+        _ => match said_encoding(bytes) {
+            Some(encoding) => encoding.decode_without_bom_handling(bytes).0,
+            None => String::from_utf8_lossy(bytes),
+        },
     }
 }
 
@@ -534,6 +554,16 @@ mod tests {
         assert_eq!(decode(b"\xef\xbb\xbf<a>"), "<a>");
         assert_eq!(decode(b"\xff\xfe<\0a\0"), "<a");
         assert_eq!(decode(b"\0<\0a"), "<a");
+        assert_eq!(
+            decode(b"<?xml version='1.0' encoding = 'ISO-8859-2'?><a>\xb3")
+                .strip_suffix('\u{142}')
+                .map(str::len),
+            Some(48)
+        );
+        for other in ["encoding=\"UTF-8\"?>", "encoding=\"?>", "encoding=\"no-such-set\"?>", "?>", ""] {
+            let file = [b"<?xml version=\"1.0\" ", other.as_bytes(), b"\xc3\xa9"].concat();
+            assert!(decode(&file).ends_with('é'), "{other}");
+        }
         let mut out = String::new();
         escape("a<b> & \"c\"\u{1}\t", &mut out);
         assert_eq!(out, "a&lt;b&gt; &amp; &quot;c&quot;&#9;");

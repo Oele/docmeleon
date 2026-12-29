@@ -1,4 +1,4 @@
-//! How large a picture is by itself, as its file says.
+//! What the bytes of a picture say: of which kind it is, and how large by itself.
 
 use docmeleon_core::{Length, Unit};
 
@@ -6,6 +6,62 @@ use crate::{Picture, PictureKind};
 
 /// Dots to the inch where a picture does not say how many, or says something that cannot be.
 const USUAL_DOTS: i64 = 96;
+
+/// What a file has before a picture of QuickDraw.
+const PICT_HEAD: usize = 512;
+/// How a Windows metafile starts that says its size, and how long that head is.
+const PLACEABLE: [u8; 4] = [0xd7, 0xcd, 0xc6, 0x9a];
+const PLACEABLE_HEAD: usize = 22;
+/// How long the head of a bitmap's file is.
+const BITMAP_HEAD: usize = 14;
+
+impl PictureKind {
+    /// The picture in a file, and its kind: by its first bytes, or else by how the file or its kind is called, such as "a.png" or
+    /// "image/png". What only files have before a picture is taken off, as a [`Picture`] is without it.
+    pub fn in_file<'d>(data: &'d [u8], called: &str) -> Option<(PictureKind, &'d [u8])> {
+        let kind = match data {
+            [0x89, b'P', b'N', b'G', ..] => PictureKind::Png,
+            [0xff, 0xd8, 0xff, ..] => PictureKind::Jpeg,
+            [0xd7, 0xcd, 0xc6, 0x9a, ..] | [1 | 2, 0, 9, 0, 0, 1 | 3, ..] => PictureKind::Wmf,
+            [1, 0, 0, 0, ..] if data.get(40..44) == Some(b" EMF") => PictureKind::Emf,
+            [b'B', b'M', ..] if data.len() > BITMAP_HEAD + 12 => PictureKind::Dib,
+            [0xff, b'W', b'P', b'C', ..] => PictureKind::Wpg,
+            [b'G', b'I', b'F', b'8', ..] => PictureKind::Gif,
+            [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => PictureKind::Tiff,
+            _ if data.starts_with(b"<?xml") || data.starts_with(b"<svg") => {
+                let start = &data[..data.len().min(1000)];
+                return start.windows(4).any(|four| four == b"<svg").then_some((PictureKind::Svg, data));
+            }
+            _ if data.is_empty() => return None,
+            _ => match &called.rsplit(['.', '/', '-']).next().unwrap_or_default().to_ascii_lowercase()[..] {
+                "png" => PictureKind::Png,
+                "jpg" | "jpeg" => PictureKind::Jpeg,
+                "pct" | "pict" => PictureKind::Pict,
+                "wmf" => PictureKind::Wmf,
+                "emf" => PictureKind::Emf,
+                "bmp" => PictureKind::Dib,
+                "wpg" => PictureKind::Wpg,
+                "gif" => PictureKind::Gif,
+                "tif" | "tiff" => PictureKind::Tiff,
+                "svg" => PictureKind::Svg,
+                _ => return None,
+            },
+        };
+        let head = match kind {
+            PictureKind::Pict if data.len() > PICT_HEAD && data[..PICT_HEAD].iter().all(|&b| b == 0) => {
+                PICT_HEAD
+            }
+            // By what stands after it: the size of the picture, and its version.
+            PictureKind::Pict if matches!(data.get(522..526), Some([0x11, 1, ..] | [0, 0x11, 2, 0xff])) => {
+                PICT_HEAD
+            }
+            PictureKind::Wmf if data.starts_with(&PLACEABLE) => PLACEABLE_HEAD,
+            PictureKind::Dib if data.starts_with(b"BM") => BITMAP_HEAD,
+            _ => 0,
+        };
+        Some((kind, data.get(head..)?))
+    }
+}
 
 impl Picture {
     /// How wide and high the picture is by itself, as programs take it: by its dots if it does not say more. None if that is not
@@ -177,6 +233,19 @@ fn jpeg(data: &[u8]) -> Option<[Length; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kinds_of_files() {
+        use PictureKind::*;
+        let is = |data: &'static [u8], called: &str| PictureKind::in_file(data, called);
+        assert_eq!(is(b"GIF89a", "a.png"), Some((Gif, &b"GIF89a"[..])));
+        assert_eq!(is(b"\x89PNG", "a.gif"), Some((Png, &b"\x89PNG"[..])));
+        assert_eq!(is(b"<?xml version='1.0'?><svg/>", "a"), Some((Svg, &b"<?xml version='1.0'?><svg/>"[..])));
+        assert_eq!(is(b"<?xml version='1.0'?><html/>", "a.svg"), None);
+        assert_eq!(is(b"", "a.png"), None);
+        assert_eq!(is(b"abc", "image/JPEG"), Some((Jpeg, &b"abc"[..])));
+        assert_eq!(is(b"abc", "image/other"), None);
+    }
 
     fn size(kind: PictureKind, data: &[u8]) -> Option<[Length; 2]> {
         Picture { kind, data: data.into() }.natural_size()

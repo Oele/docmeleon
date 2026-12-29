@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use docmeleon_core::{Error, How, Length, What};
+use docmeleon_packing::base64;
 use docmeleon_packing::xml::{self, Element, Event, Xml};
 use docmeleon_text::{
     Block, Field, FieldKind, InlineKind, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Sides,
@@ -11,7 +12,7 @@ use docmeleon_text::{
 use super::Reader;
 use super::story::{Flow, Line, Looks};
 use crate::names::Of;
-use crate::{picture, units};
+use crate::units;
 
 /// What a frame shows, as far as it is known.
 #[derive(Default)]
@@ -238,7 +239,7 @@ impl<'a> Reader<'a> {
                     let text = xml.text();
                     self.budget.work(text.len())?;
                     self.budget.memory(text.len())?;
-                    data = Some(from_base64(&text));
+                    data = Some(base64::decode(&text));
                 }
                 Event::Start(_) => xml.skip(),
                 Event::End => break,
@@ -256,7 +257,7 @@ impl<'a> Reader<'a> {
         }
         let data = data.unwrap_or_default();
         let called = if name.contains('.') { &name } else { called.as_ref().unwrap_or(&name) };
-        let id = match picture::from_file(&data, called) {
+        let id = match PictureKind::in_file(&data, called) {
             Some((kind, data)) => {
                 self.budget.memory(data.len() + size_of::<Picture>())?;
                 self.document.pictures.push(Picture { kind, data: data.into() });
@@ -338,36 +339,12 @@ fn clip(text: &str) -> Option<Sides<Length>> {
     (sides != Sides::default()).then_some(sides)
 }
 
-fn from_base64(text: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut bits, mut count) = (0u32, 0);
-    for b in text.bytes() {
-        let six = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => continue,
-        };
-        bits = bits << 6 | u32::from(six);
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            out.push((bits >> count) as u8);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn small_things() {
-        assert_eq!(from_base64("aGVs\n bG8="), b"hello");
-        assert_eq!(from_base64("=="), b"");
         let sides = clip("rect(0in, 0.5in, 0in, -1in)").unwrap();
         assert_eq!((sides.right, sides.left), (Length::points(36), Length::points(-72)));
         assert_eq!(clip("rect(0in 0.5in 0in 1in)").unwrap().left, Length::points(72));

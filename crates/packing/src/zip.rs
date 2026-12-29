@@ -77,9 +77,9 @@ pub fn is_zip(data: &[u8]) -> bool {
     data.starts_with(LOCAL)
 }
 
-/// What is in a file that `gzip` packed, as far as it can be read; none if it is no such file.
-pub fn gunzip(data: &[u8], budget: &mut Budget) -> Result<Option<Vec<u8>>, Error> {
-    let [0x1f, 0x8b, 8, flags, _, _, _, _, _, _, rest @ ..] = data else { return Ok(None) };
+/// Where the packed bytes of a file start that `gzip` made; none if it is no such file.
+fn packed(data: &[u8]) -> Option<&[u8]> {
+    let [0x1f, 0x8b, 8, flags, _, _, _, _, _, _, rest @ ..] = data else { return None };
     // Behind the head may stand more, the name of the file, a remark, and a sum of the head.
     let mut at =
         if flags & 4 != 0 { word(rest, 0).map_or(rest.len(), |len| usize::from(len) + 2) } else { 0 };
@@ -88,16 +88,37 @@ pub fn gunzip(data: &[u8], budget: &mut Budget) -> Result<Option<Vec<u8>>, Error
         at += name.iter().position(|&byte| byte == 0).map_or(name.len(), |end| end + 1);
     }
     at += if flags & 2 != 0 { 2 } else { 0 };
-    let packed = rest.get(at..).unwrap_or_default();
-    let (data, is_too_large) = match decompress_to_vec_with_limit(packed, budget.memory_left()) {
-        Ok(data) => (data, false),
-        Err(error) => (error.output, error.status == TINFLStatus::HasMoreOutput),
-    };
+    Some(rest.get(at..).unwrap_or_default())
+}
+
+/// What is in a file that `gzip` packed, as far as it can be read; none if it is no such file.
+pub fn gunzip(data: &[u8], budget: &mut Budget) -> Result<Option<Vec<u8>>, Error> {
+    let Some(packed) = packed(data) else { return Ok(None) };
+    let (data, is_too_large) = unpack(packed, budget.memory_left());
     if is_too_large {
         return Err(Error::Limit(Limit::Memory));
     }
     budget.memory(data.len())?;
     Ok(Some(data))
+}
+
+/// The first bytes of what is in such a file, at most so many: enough to see what it is.
+pub fn gunzip_start(data: &[u8], most: usize) -> Option<Vec<u8>> {
+    Some(unpack(packed(data)?, most).0)
+}
+
+/// What packed bytes hold, as far as they can be read and there is room, and whether there is more.
+fn unpack(packed: &[u8], most: usize) -> (Vec<u8>, bool) {
+    match decompress_to_vec_with_limit(packed, most) {
+        Ok(data) => (data, false),
+        Err(error) if error.status == TINFLStatus::HasMoreOutput => (error.output, true),
+        Err(mut error) => {
+            // Behind what was read stand the zeros of the room for more.
+            let end = error.output.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
+            error.output.truncate(end);
+            (error.output, false)
+        }
+    }
 }
 
 /// The name of a part as other parts are compared with it: from the file's root, and capitals make no difference.
@@ -411,6 +432,10 @@ mod tests {
         file.extend([0; 8]);
         assert_eq!(gunzip(&file, &mut budget()).unwrap().unwrap(), b"alpha ".repeat(100));
         assert_eq!(gunzip(b"PK", &mut budget()), Ok(None));
+        assert_eq!(gunzip_start(&file, 8).unwrap(), b"alpha al");
+        let cut = gunzip_start(&file[..file.len() - 10], 9000).unwrap();
+        assert!(b"alpha ".repeat(100).starts_with(&cut), "{cut:?}");
+        assert_eq!(gunzip_start(b"PK", 8), None);
         for end in 0..file.len() {
             gunzip(&file[..end], &mut budget()).unwrap();
         }
