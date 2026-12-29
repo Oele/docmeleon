@@ -9,6 +9,8 @@ use crate::prl::OLD_NUMBER;
 /// What the operand of a code is like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Form {
+    /// None. Word 97 has a byte there, which says nothing.
+    Bare,
     /// So many bytes, which are the same in Word 97.
     Same(u8),
     /// Its length stands before it, in one byte.
@@ -31,7 +33,7 @@ enum Form {
     Font,
 }
 
-use Form::{Cells, Font, Line, Lines, LinesOfCells, Long, Same, Sign, Sized, Tabs};
+use Form::{Bare, Cells, Font, Line, Lines, LinesOfCells, Long, Same, Sign, Sized, Tabs};
 
 /// The code for text in another character set than that of the file: whether it is in one, and the number of that.
 pub(super) const CHARSET: u16 = 0xea08;
@@ -84,7 +86,7 @@ fn known(code: u8) -> Option<(u16, Form)> {
         0x4f => (NOTHING, Long),
         0x50 => (0x4a30, Same(2)),
         0x51 | 0x52 => (NOTHING, Long),
-        0x53 => (0x2a33, Same(0)),
+        0x53 => (0x2a33, Bare),
         0x54 => (NOTHING, Same(1)),
         0x55..=0x5c => (0x0835 + u16::from(code - 0x55), Same(1)),
         0x5d => (0x4a4f, Font),
@@ -186,7 +188,7 @@ fn line(bits: u16) -> [u8; 4] {
 }
 
 /// Puts a code of Word 97 and its operand behind others.
-fn put(code: u16, operand: &[u8], out: &mut Vec<u8>) {
+pub(super) fn put(code: u16, operand: &[u8], out: &mut Vec<u8>) {
     out.extend(code.to_le_bytes());
     match code {
         0xd608 => out.extend((operand.len() as u16 + 1).to_le_bytes()),
@@ -207,6 +209,7 @@ pub(super) fn translate(bytes: &[u8], is_from_right_to_left: bool, out: &mut Vec
         let of = if is_from_right_to_left { known_from_right(*code) } else { known(*code) };
         let Some((new, form)) = of else { return false };
         let (from, len) = match form {
+            Bare => (0, 0),
             Same(len) => (0, usize::from(len)),
             Line | Font => (0, 2),
             Lines => (0, 12),
@@ -236,6 +239,7 @@ fn put_new(new: u16, form: Form, operand: &[u8], out: &mut Vec<u8>) {
     let line_at = |at: usize| line(word(operand, at).unwrap_or(0));
     match form {
         _ if new == NOTHING => {}
+        Bare => put(new, &[0], out),
         Same(_) | Long => put(new, operand, out),
         Sized(len) => {
             let mut all = operand.to_vec();
@@ -296,6 +300,8 @@ mod tests {
             [(0x2403, vec![1]), (0x0835, vec![1]), (0x4a43, vec![28, 0]), (0xc60d, vec![0, 1, 0x68, 1, 2])];
         assert_eq!(new(&old), expected);
         assert_eq!(new(&[0x44, 4, 1, 2, 3, 0]), [(0x6a03, vec![1, 2, 3, 0])]);
+        // As plain as its style, which has nothing behind it, and italic.
+        assert_eq!(new(&[0x53, 0x56, 1]), [(0x2a33, vec![0]), (0x0836, vec![1])]);
         assert_eq!(new(&[0x4a, 3, 1, 0, 0xd4]), [(0x6a09, vec![1, 0, 0xd4, 0xf0])]);
         assert_eq!(new(&[0x17, 255, 1, 5, 0, 9, 0, 1, 7, 0, 2]), [(0xc615, vec![1, 5, 0, 9, 0, 1, 7, 0, 2])]);
     }
