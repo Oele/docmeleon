@@ -144,10 +144,10 @@ not known (3), a picture without anything in it, and a date that does not change
 - **LibreOffice** 26.2 has the same words in all, but for three things: it shows the date of today where a date stands, it turns letters in fonts of signs into other characters, and it leaves out hyphens for the end of a line. It leaves out the paper, the margins, the number of the first page, some tabs and some empty paragraphs, which WriteNow has.
 - **Letter by letter** LibreOffice has the same looks for the 2.6 million letters and digits, apart from the shades of colours, and but that it underlines words with their spaces, has no outlines, and has another size in places of two documents.
 - **Three documents name the looks of their own words.** Two are samples of a maker of translators, with text such as "Outline is converted" in that look: bold, italic, underlined once and twice, a line through it, outline, shadow, higher and lower, red, green, blue and cyan, left, right and in the
-  middle. The third is Claris' own demonstration of MacWrite II, which speaks of a style "Headline" in the menu, of its colours, columns and tabs, and has them.
-- **Its own pages:** where MacWrite II began a page in the middle of a paragraph in Times, Helvetica or Courier, that is the start of a line in this library's .docx in LibreOffice in 55 of 96 cases, and nearly always a word next to it in the others. So the widths are right. Its lines were less high than those of today:
+  middle. The third is Claris' own demonstration of MacWrite II, which speaks of a style "Headline" in the menu, of a footnote, and of left, centred and right tabs, and has them.
+- **Its own pages:** where MacWrite II began a page in the middle of a paragraph in Times, Helvetica or Courier, that is the start of a line in this library's .docx in LibreOffice in 55 of 96 cases, and in 34 of the others such a line starts at most two words from there. So the widths are right. Its lines were less high than those of today:
   65 lines of Times in 12 points were 783 points, so that a document has some more pages now.
-- **Written** as .docx all are as the schemas of the standard want them. 16,620 damaged copies did no harm.
+- **Written** as .docx all are as the schemas of the standard want them. 33,240 damaged copies did no harm.
 
 What each bit of a style and each colour is, was also seen in LibreOffice with files in which only that was changed.
 
