@@ -124,6 +124,36 @@ impl Lies {
         }
         lies
     }
+
+    /// The same where a picture always keeps its form, unless it is made larger one way than the other, and that is said in hundredths:
+    /// these come first. `own` is how large it is by itself, or 0. It comes back within half a hundredth of its size.
+    pub(crate) fn in_hundredths(own: [i32; 2], size: [i32; 2], crop: Sides<i32>) -> ([u16; 2], Lies) {
+        let own = if own.iter().all(|&side| side > 0) { own } else { [0; 2] };
+        let [box_wide, box_high] = size.map(|side| i64::from(side).max(1));
+        let [wide, high] = own.map(i64::from);
+        let fit = match own {
+            [0, 0] => [box_wide, box_high],
+            _ if wide * box_high < high * box_wide => [wide * box_high / high, box_high],
+            _ => [box_wide, high * box_wide / wide],
+        }
+        .map(|side| side.max(1));
+        let mut lies = Lies { own, ..Lies::default() };
+        let cut = [[crop.left, crop.right], [crop.top, crop.bottom]].map(|sides| sides.map(i64::from));
+        let mut hundredths = [100; 2];
+        for (i, room) in [box_wide, box_high].into_iter().enumerate() {
+            let [before, after] = cut[i];
+            let asked = (room + before + after).max(0);
+            // A size that was rounded is no reason to make it larger.
+            if (asked - fit[i]).abs() > 12 {
+                hundredths[i] = ((200 * asked + fit[i]) / (2 * fit[i])).clamp(1, u16::MAX.into()) as u16;
+            }
+            lies.scale[i] = i32::from(hundredths[i]) * ONE / 100;
+            // It grows from its middle, which is where it would be.
+            let moved = (after - before).div_euclid(2).clamp(i16::MIN.into(), i16::MAX.into()) as i32;
+            lies.shift[i] = if i == 0 { moved } else { -moved };
+        }
+        (hundredths, lies)
+    }
 }
 
 fn wide(n: i64) -> Length {
@@ -172,6 +202,30 @@ mod tests {
         // By a quarter of its size to the right, and by an eighth up.
         assert_eq!(cut(Lies { moved: [ONE / 4, ONE / 8], ..lies }), [200, 600, -50, -150].map(length));
         assert_eq!(cut(Lies { shift: [-30, 7], ..lies }), [430, 370, -93, -107].map(length));
+    }
+
+    #[test]
+    fn what_is_cut_off_comes_back_in_hundredths() {
+        let of = |own: [i32; 2], cut: [i32; 4]| {
+            let [left, right, top, bottom] = cut;
+            let (hundredths, lies) = Lies::in_hundredths(own, [800, 400], Sides { top, right, bottom, left });
+            assert_eq!(placed(lies, [800, 400], Sides::default()).1, cut.map(length), "{own:?} {cut:?}");
+            hundredths
+        };
+        // Of its own form, and of another one.
+        for own in [[0; 2], [400, 200], [1200, 600]] {
+            assert_eq!(of(own, [0; 4]), [100, 100]);
+            assert_eq!(of(own, [100, 300, -40, 0]), [150, 90]);
+        }
+        assert_eq!(of([200, 200], [0; 4]), [200, 100]);
+        // A size that was rounded.
+        assert_eq!(of([1201, 600], [0; 4]), [100, 100]);
+        assert_eq!(of([200, 200], [-200, -200, 0, 0]), [100, 100]);
+        assert_eq!(of([800, 100], [0, 0, 10, 10]), [100, 420]);
+        // Hardly anything is left of it, and it is moved as far as can be said.
+        let lies = |crop| Lies::in_hundredths([0; 2], [800, 400], crop);
+        let (hundredths, far) = lies(Sides { left: 90_000, right: -90_800, ..Sides::default() });
+        assert_eq!((hundredths, far.shift), ([1, 100], [-32768, 0]));
     }
 
     #[test]

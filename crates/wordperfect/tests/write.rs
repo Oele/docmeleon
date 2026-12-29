@@ -1387,14 +1387,17 @@ fn pictures() {
         let written = save(&Document { pictures: pictures.clone(), ..document(blocks) });
         assert_eq!((written.flow(), written.lost()), (String::new(), vec![(What::Picture, How::Dropped, 1)]));
     }
-    let mut cut = placed(0, None, None);
-    let InlineKind::Picture(of) = &mut cut.kind else { unreachable!() };
-    of.crop.top = wpu(10);
-    let written = save(&Document { pictures, ..document(vec![paragraph(paras(), vec![cut])]) });
-    assert_eq!(
-        (written.flow(), written.lost()),
-        ("[da.3]".to_owned(), vec![(What::Picture, How::Approximated, 1)])
-    );
+    // Without a size nothing can be cut off.
+    let cut = |size: Option<i64>| {
+        let mut cut = placed(2, size, size);
+        let InlineKind::Picture(of) = &mut cut.kind else { unreachable!() };
+        of.crop = Sides { top: wpu(300), left: wpu(-150), ..Sides::default() };
+        let written =
+            save(&Document { pictures: pictures.clone(), ..document(vec![paragraph(paras(), vec![cut])]) });
+        (box_words(&written.data(0xda, 3)[0], &[44, 46, 48, 50]), written.lost())
+    };
+    assert_eq!(cut(Some(1200)), (vec![88, 125, 75, 150], vec![]));
+    assert_eq!(cut(None), (vec![100, 100, 0, 0], vec![(What::Picture, How::Approximated, 1)]));
 }
 
 // Fields.

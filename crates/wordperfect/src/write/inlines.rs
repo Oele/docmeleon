@@ -4,6 +4,7 @@ use docmeleon_packing::wordperfect::{self, first};
 
 use super::shapes::Dress;
 use super::*;
+use crate::build::lies::Lies;
 use crate::codes::MOST_DATA;
 
 /// Part of a paragraph.
@@ -280,13 +281,35 @@ impl<'a> Writer<'a> {
                 number
             }
         };
-        if placed.crop != Sides::default() {
+        let size = [placed.width, placed.height].map(|side| side.map_or(0, |side| units(side).max(1)));
+        let own = picture.natural_size().map_or([0; 2], |own| own.map(units));
+        let crop = if size.contains(&0) { Sides::default() } else { placed.crop.map(units) };
+        let (hundredths, lies) = Lies::in_hundredths(own, size, crop);
+        let there = lies.place(placed.picture, size, Sides::default()).crop;
+        // A hundredth of its size is as near as this can be.
+        let is_near = |a: Length, b: Length, side: i32| units(a - b).abs() <= (side / 100).max(12);
+        let (asked, [wide, high]) = (placed.crop, size);
+        let is_same = is_near(asked.left, there.left, wide)
+            && is_near(asked.right, there.right, wide)
+            && is_near(asked.top, there.top, high)
+            && is_near(asked.bottom, there.bottom, high);
+        if !is_same {
             self.lose(What::Picture, How::Approximated);
         }
-        let [width, height] =
-            [placed.width, placed.height].map(|side| side.map_or(0, |side| units(side).max(1)));
         // The number 128 is that of WordPerfect's own graphics.
-        let code = self.a_box([width, height], 128, number, &[]).unwrap_or_default();
+        let mut code = self.a_box(size, 128, number, &[]).unwrap_or_default();
+        // Behind the four bytes that start the code.
+        let mut word = |at: usize, n: u16| {
+            if let Some(there) = code.get_mut(4 + at..6 + at) {
+                there.copy_from_slice(&n.to_le_bytes());
+            }
+        };
+        for i in 0..2 {
+            word(34 + 2 * i, held::word(lies.own[i]));
+            word(40 + 2 * i, hundredths[i]);
+            word(44 + 2 * i, lies.shift[i] as i16 as u16);
+        }
+        let [width, height] = size;
         self.budget.memory(code.len() + size_of::<Piece>())?;
         out.push(Piece::Text { bytes: code, dress: dress.clone(), wide: i64::from(width) * 1000, height });
         Ok(())
