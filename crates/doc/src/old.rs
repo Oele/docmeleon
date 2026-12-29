@@ -332,13 +332,13 @@ impl Maker<'_> {
     /// The texts of headers and footers. An old file has only those that its settings and sections say they have, and one more.
     fn bands(&mut self, budget: &mut Budget) -> Result<(), Error> {
         let range = self.whole(table::BANDS);
+        let settings = self.whole(table::SETTINGS);
         let places = Places::new(&self.records.main[range], 0);
         if places.len == 0 {
             return Ok(());
         }
-        let settings = self.records.table(table::SETTINGS);
         // Those that part notes from the text.
-        let mut has = vec![settings.get(1).copied().unwrap_or(0)];
+        let mut has = vec![self.records.main[settings].get(1).copied().unwrap_or(0)];
         for section in &self.records.sections {
             let said = &self.added[section.said.start - self.len..section.said.end - self.len];
             budget.work(1 + said.len())?;

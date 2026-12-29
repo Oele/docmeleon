@@ -3,7 +3,7 @@
 //! The codes come in the order of Word 97's, a fixed number higher for each kind: [MS-DOC] still has them in the short form of a
 //! change (2.9.215). Where an operand was shorter, it is made as Word 97 has it.
 
-use crate::bytes::{long, word};
+use crate::bytes::word;
 use crate::prl::OLD_NUMBER;
 
 /// What the operand of a code is like.
@@ -13,8 +13,8 @@ enum Form {
     Same(u8),
     /// Its length stands before it, in one byte.
     Long,
-    /// The same in Word 97, where the length is not said.
-    LongToShort,
+    /// The same in Word 97, where it always has so many bytes.
+    Sized(u8),
     /// Tab stops, which can say that their length is to be counted.
     Tabs,
     /// A line, in two bytes.
@@ -27,9 +27,11 @@ enum Form {
     LinesOfCells,
     /// A sign: its font, and its code in one byte.
     Sign,
+    /// A font for all text, of which later files have three.
+    Font,
 }
 
-use Form::{Cells, Line, Lines, LinesOfCells, Long, LongToShort, Same, Sign, Tabs};
+use Form::{Cells, Font, Line, Lines, LinesOfCells, Long, Same, Sign, Sized, Tabs};
 
 /// The code for text in another character set than that of the file: whether it is in one, and the number of that.
 pub(super) const CHARSET: u16 = 0xea08;
@@ -68,7 +70,7 @@ fn known(code: u8) -> Option<(u16, Form)> {
         0x35..=0x3a => (0x2433 + u16::from(code - 0x35), Same(1)),
         // Characters.
         0x41..=0x43 => (0x0800 + u16::from(code - 0x41), Same(1)),
-        0x44 => (0x6a03, LongToShort),
+        0x44 => (0x6a03, Sized(4)),
         0x45 => (NOTHING, Same(2)),
         0x46 => (NOTHING, Same(4)),
         0x47 => (0x0806, Same(1)),
@@ -85,7 +87,7 @@ fn known(code: u8) -> Option<(u16, Form)> {
         0x53 => (0x2a33, Same(0)),
         0x54 => (NOTHING, Same(1)),
         0x55..=0x5c => (0x0835 + u16::from(code - 0x55), Same(1)),
-        0x5d => (0x4a4f, Same(2)),
+        0x5d => (0x4a4f, Font),
         0x5e => (0x2a3e, Same(1)),
         0x5f => (NOTHING, Same(3)),
         0x60 => (0x8840, Same(2)),
@@ -148,9 +150,19 @@ fn known(code: u8) -> Option<(u16, Form)> {
     })
 }
 
-/// Files in Hebrew and Arabic have codes of their own, for text from right to left. Each has its length before it.
-fn is_from_right(code: u8) -> bool {
-    matches!(code, 0x6f..=0x74 | 0xb3..=0xb5)
+/// The same for files in Hebrew and Arabic, which have codes of their own for text from right to left. Each has its length before it.
+/// They are known by those of other text that stand beside them in the same styles.
+fn known_from_right(code: u8) -> Option<(u16, Form)> {
+    Some(match code {
+        0x40 => (0x2441, Sized(1)),
+        0x4f => (0x085a, Sized(1)),
+        0x6f | 0x70 => (0x085c + u16::from(code - 0x6f), Sized(1)),
+        0x71 => (0x4a5e, Sized(2)),
+        0x72 => (0x485f, Sized(2)),
+        0x73 | 0x74 => (0x4a60 + u16::from(code - 0x73), Sized(2)),
+        0xb3..=0xb5 => (0x3228 + u16::from(code - 0xb3), Sized(1)),
+        _ => return known(code),
+    })
 }
 
 /// A line in two bytes, as one in four: how wide, which kind, its colour, and the room to the text.
@@ -192,20 +204,18 @@ pub(super) fn translate(bytes: &[u8], is_from_right_to_left: bool, out: &mut Vec
         if *code == 0 {
             return rest.iter().all(|&byte| byte == 0);
         }
-        let own = is_from_right_to_left && is_from_right(*code);
-        let Some((new, form)) = (if own { Some((NOTHING, Long)) } else { known(*code) }) else {
-            return false;
-        };
+        let of = if is_from_right_to_left { known_from_right(*code) } else { known(*code) };
+        let Some((new, form)) = of else { return false };
         let (from, len) = match form {
             Same(len) => (0, usize::from(len)),
-            Line => (0, 2),
+            Line | Font => (0, 2),
             Lines => (0, 12),
             LinesOfCells => (0, 5),
             Cells => {
                 let Some(len) = word(after, 0) else { return false };
                 (2, usize::from(len).saturating_sub(1))
             }
-            Long | LongToShort | Sign | Tabs => match after {
+            Long | Sized(_) | Sign | Tabs => match after {
                 [255, gone, ..] if form == Tabs => {
                     let gone = usize::from(*gone);
                     let Some(new) = after.get(2 + 4 * gone) else { return false };
@@ -227,13 +237,18 @@ fn put_new(new: u16, form: Form, operand: &[u8], out: &mut Vec<u8>) {
     match form {
         _ if new == NOTHING => {}
         Same(_) | Long => put(new, operand, out),
-        LongToShort => put(new, &long(operand, 0).unwrap_or(0).to_le_bytes(), out),
+        Sized(len) => {
+            let mut all = operand.to_vec();
+            all.resize(len.into(), 0);
+            put(new, &all, out);
+        }
         // One that is too long for its length says that it is to be counted.
         Tabs => {
             out.extend(new.to_le_bytes());
             out.push(operand.len().min(255) as u8);
             out.extend(operand);
         }
+        Font => (new..new + 3).for_each(|code| put(code, operand, out)),
         Line => put(new, &line_at(0), out),
         Lines => {
             let lines: Vec<u8> = (0..6).flat_map(|k| line_at(2 * k)).collect();
@@ -315,6 +330,7 @@ mod tests {
         }
         // The same code says something else in files that are written from right to left.
         out.clear();
-        assert!(translate(&[0x71, 2, 3, 0, 0x55, 1], true, &mut out) && out == [0x35, 0x08, 1]);
+        assert!(translate(&[0x71, 2, 3, 0, 0x55, 1], true, &mut out));
+        assert_eq!(out, [0x5e, 0x4a, 3, 0, 0x35, 0x08, 1]);
     }
 }
