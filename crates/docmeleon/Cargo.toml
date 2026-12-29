@@ -8,6 +8,7 @@ license.workspace = true
 
 [features]
 default = [
+    "abiword",
     "amipro",
     "appleworks",
     "clarisworks",
@@ -54,6 +55,8 @@ macwrite2 = ["dep:docmeleon-macwrite2"]
 macwritepro = ["dep:docmeleon-macwritepro"]
 # 1st Word and 1st Word Plus, to read only
 firstword = ["dep:docmeleon-firstword"]
+# AbiWord, to read only.
+abiword = ["dep:docmeleon-abiword"]
 # OpenDocument text, .odt.
 odt = ["dep:docmeleon-odt"]
 # Pictures of old kinds become PNG, JPEG or SVG when that is asked for.
@@ -74,6 +77,7 @@ write = ["dep:docmeleon-write"]
 writenow = ["dep:docmeleon-writenow"]
 
 [dependencies]
+docmeleon-abiword = { workspace = true, optional = true }
 docmeleon-amipro = { workspace = true, optional = true }
 docmeleon-appleworks = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }

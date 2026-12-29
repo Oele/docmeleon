@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 docmeleon = { path = "crates/docmeleon" }
+docmeleon-abiword = { path = "crates/abiword" }
 docmeleon-amipro = { path = "crates/amipro" }
 docmeleon-appleworks = { path = "crates/appleworks" }
 docmeleon-clarisworks = { path = "crates/clarisworks" }

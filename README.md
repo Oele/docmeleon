@@ -11,6 +11,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Format | Reads | Writes | |
 |---|---|---|---|
 | 1st Word and 1st Word Plus | yes | no | [about it](docs/firstword.md) |
+| AbiWord (.abw, .awt, .zabw) | yes | no | [about it](docs/abiword.md) |
 | Ami Pro | yes | no | [about it](docs/amipro.md) |
 | AppleWorks 1 to 5 for the Apple II, III E-Z Pieces | yes | no | [about it](docs/appleworks.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |

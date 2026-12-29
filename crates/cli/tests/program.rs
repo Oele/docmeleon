@@ -100,6 +100,7 @@ fn says_what_is_wrong() {
         "mw2   MacWrite II, to read only",
         "mwp   MacWrite Pro, to read only",
         "doc   1st Word, to read only",
+        "abw   AbiWord, to read only",
         "odt   OpenDocument text",
         "rtf   Rich Text Format",
         "txt   SimpleText and TeachText, to read only",

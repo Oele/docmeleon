@@ -26,6 +26,8 @@ use std::borrow::Cow;
 
 #[cfg(feature = "pictures")]
 pub use convert::convert_pictures;
+#[cfg(feature = "abiword")]
+pub use docmeleon_abiword as abiword;
 #[cfg(feature = "amipro")]
 pub use docmeleon_amipro as amipro;
 #[cfg(feature = "appleworks")]
@@ -129,6 +131,9 @@ pub enum Format {
     /// 1st Word and 1st Word Plus, for the Atari ST and others; they are read only.
     #[cfg(feature = "firstword")]
     FirstWord,
+    /// AbiWord, for Linux, Windows and others. It is read only, also if it is packed (.zabw) or a template (.awt).
+    #[cfg(feature = "abiword")]
+    AbiWord,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
@@ -219,6 +224,8 @@ impl Format {
         Format::MacWritePro,
         #[cfg(feature = "firstword")]
         Format::FirstWord,
+        #[cfg(feature = "abiword")]
+        Format::AbiWord,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
@@ -284,6 +291,8 @@ impl Format {
             Format::MacWritePro => "MacWrite Pro",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "1st Word",
+            #[cfg(feature = "abiword")]
+            Format::AbiWord => "AbiWord",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
@@ -344,6 +353,8 @@ impl Format {
             Format::MacWritePro => "mwp",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "doc",
+            #[cfg(feature = "abiword")]
+            Format::AbiWord => "abw",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
@@ -402,6 +413,8 @@ impl Format {
             Format::Text602 => false,
             #[cfg(feature = "appleworks")]
             Format::AppleWorks => false,
+            #[cfg(feature = "abiword")]
+            Format::AbiWord => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -498,6 +511,10 @@ impl Format {
             Format::FirstWord if docmeleon_firstword::is_first_word(data) => Match::Sure,
             #[cfg(feature = "firstword")]
             Format::FirstWord => Match::No,
+            #[cfg(feature = "abiword")]
+            Format::AbiWord if docmeleon_abiword::is_abiword(data) => Match::Sure,
+            #[cfg(feature = "abiword")]
+            Format::AbiWord => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -746,6 +763,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_firstword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "abiword")]
+        Format::AbiWord => {
+            let (document, losses) = docmeleon_abiword::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (document, losses) = docmeleon_odt::open(data, limits)?;
@@ -861,6 +883,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::MacWritePro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "firstword")]
         Format::FirstWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "abiword")]
+        Format::AbiWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;
