@@ -75,13 +75,23 @@ impl<'a> File<'a> {
     }
 }
 
+/// The first two bytes of the stream with the text, if bytes are an OLE file with such a stream.
+fn mark(data: &[u8]) -> Option<u16> {
+    if !is_ole(data) {
+        return None;
+    }
+    let mut budget = Budget::new(&Limits::default());
+    let ole = Ole::open(data, &mut budget).ok()?;
+    let main = ole.stream(MAIN, &mut budget).ok()??;
+    word(&main.data, 0)
+}
+
 /// Whether bytes are a file with a document of Word in it: of Word 6 to 2003.
 pub fn is_doc(data: &[u8]) -> bool {
-    is_ole(data) && {
-        let mut budget = Budget::new(&Limits::default());
-        let Ok(ole) = Ole::open(data, &mut budget) else { return false };
-        let main = ole.stream(MAIN, &mut budget).ok().flatten();
-        let mark = main.and_then(|main| word(&main.data, 0));
-        mark.is_some_and(|mark| mark == MARK || OLD_MARKS.contains(&mark))
-    }
+    mark(data).is_some_and(|mark| mark == MARK || OLD_MARKS.contains(&mark))
+}
+
+/// Whether bytes are such a file of Word 6 or 95, whose format is another one than that of Word 97 and later.
+pub fn is_old_doc(data: &[u8]) -> bool {
+    mark(data).is_some_and(|mark| OLD_MARKS.contains(&mark))
 }

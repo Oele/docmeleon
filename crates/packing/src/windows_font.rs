@@ -38,8 +38,10 @@ pub fn has_signs(name: &str) -> bool {
 /// The character set that a font's name tells of, if it does: "Arial CE" and "Arial CE Bold" have the letters of Central Europe.
 pub fn character_set(name: &str) -> Option<u16> {
     // Its first word is what it is called.
-    let mut words = name.split(' ').skip(1);
-    let country = words.find_map(|word| country(word).map(|(_, set)| set));
+    let mut words = name.split([' ', '/']).skip(1);
+    // Others than Windows' own have the whole word.
+    let of = |word| country(word).map(|(_, set)| set).or((word == "Cyrillic").then_some(1251));
+    let country = words.find_map(of);
     let has = |parts: &[&str]| parts.iter().any(|part| name.contains(part));
     country.or_else(|| FAR_EAST.iter().find(|(_, _, parts)| has(parts)).map(|(_, set, _)| *set))
 }
@@ -78,6 +80,7 @@ mod tests {
     #[test]
     fn names_tell_what_is_in_a_font() {
         assert!(has_signs("wingdings") && !has_signs("Arial"));
+        assert_eq!(character_set("NTTimes/Cyrillic"), Some(1251));
         let sets =
             ["Arial", "Arial CE", "Times New Roman Cyr", "Arial Cyr Italic", "Greek", "Courier New TUR"];
         let known = [None, Some(1250), Some(1251), Some(1251), None, Some(1254)];

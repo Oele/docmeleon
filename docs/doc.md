@@ -1,6 +1,7 @@
 # .doc
 
-What this library makes of the documents of Word 97 to 2003, which later versions of Word and other programs save too, and where it had to choose. The sources are in [PROVENANCE.md](../PROVENANCE.md).
+What this library makes of the documents of Word 97 to 2003, which later versions of Word and other programs save too, and where it had to choose. Those of Word 6 and 95 have another format inside, which is in
+[word6.md](word6.md); the document that comes of them is as told here. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 
 ## The file
 
@@ -9,7 +10,7 @@ A file is an OLE file: a small file system in one file, with streams in the plac
 
 `File::parse` keeps the bytes, and `to_bytes` gives the same file. `File::stream` gives a stream by its name, `File::records` the tables taken apart, and `File::from_streams` makes a file of streams.
 
-A file with a password gives `Error::Protected`. One of Word 6 or 95, or older, gives `Error::UnsupportedVersion`.
+A file with a password gives `Error::Protected`. One of Word 2 or older gives `Error::UnsupportedVersion`.
 
 ## What is read
 
@@ -88,7 +89,7 @@ Files differ from the description, or say more than one would think:
 
 ## On what this rests
 
-On the published descriptions, and on 285 files (without doubles) from seven public repositories, on 2026-12-28. Of these 256 are read, 148 of them without a loss. The other 29 are of Word 6 or 95 or older (17), have a password (5), or
+On the published descriptions, and on 285 files (without doubles) from seven public repositories, on 2026-12-28. Of these 256 are read, 148 of them without a loss. The other 29 are of Word 6 or 95, which [word6.md](word6.md) counts, or older (17), have a password (5), or
 are of another format or broken beyond reading (7).
 
 - **Written and read again:** 236 of the 256 give the same document. For 18 of the others the writer tells what changes: fields of forms, two styles of one name, the start of a list. In one file only the order of names of places at one character

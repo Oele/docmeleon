@@ -247,6 +247,10 @@ fn letters_go_by_their_font() {
     assert_eq!(text(&made.open().0.sections[0].blocks), "Пр 日本 é|д|é");
     let font = paragraphs(&made.open().0)[0].inlines[1].props.font.clone();
     assert_eq!(font.as_deref(), Some("ＭＳ"));
+    // Only the name of the font tells.
+    made.fonts[1].0 = 0;
+    assert_eq!(text(&made.open().0.sections[0].blocks), "Пр 日本 é|д|é");
+    made.fonts[1].0 = 204;
     made.is_of_mac = true;
     assert_eq!(text(&made.open().0.sections[0].blocks), "Пр 日本 È|д|é");
     // The usual letters of Windows in Greek.
@@ -368,7 +372,8 @@ fn what_is_not_read() {
         let mut made = Made::new(vec![part(b"a\r")]);
         change(&mut made);
         let bytes = made.bytes();
-        assert!(docmeleon_doc::is_doc(&bytes) == (made.mark == 0xa5dc));
+        let is_old = made.mark == 0xa5dc;
+        assert_eq!((docmeleon_doc::is_doc(&bytes), docmeleon_doc::is_old_doc(&bytes)), (is_old, is_old));
         open(&bytes, &Limits::default()).unwrap_err()
     };
     assert!(matches!(kind(&|made| made.flags = 0x100), Error::Protected));

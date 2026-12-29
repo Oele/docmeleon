@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use docmeleon_core::{Budget, Error};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, windows_font};
 
 use crate::bytes::{long, part, word};
 use crate::fib::{Fib, OLD_EAST, Part, table};
@@ -177,20 +177,25 @@ impl Maker<'_> {
             at += 1 + size;
             budget.memory(size_of::<Font>())?;
             let [says, _, _, charset, other] = font.first_chunk().copied().unwrap_or_default();
-            let own = page_of_charset(charset);
+            let mut own = page_of_charset(charset);
             let page = own.unwrap_or(self.letters.usual);
             let name = |from: usize| {
                 let bytes = font.get(5 + from..).unwrap_or_default();
                 let len = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
                 charset::decode(page, &bytes[..len]).trim().to_owned()
             };
+            let (own_name, other) = (name(0), if other > 0 { name(other.into()) } else { String::new() });
+            // Some have no number for the letters, and a name that tells: "Arial Cyr".
+            if charset == 0 && page != charset::MAC_ROMAN {
+                own = windows_font::character_set(&own_name);
+            }
             self.letters.pages.push(own);
             self.records.fonts.push(Font {
-                name: name(0),
+                name: own_name,
                 charset,
                 family: says >> 4 & 7,
                 pitch: says & 3,
-                other: if other > 0 { name(other.into()) } else { String::new() },
+                other,
             });
         }
         Ok(())

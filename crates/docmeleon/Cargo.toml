@@ -8,7 +8,7 @@ license.workspace = true
 
 [features]
 default = ["doc", "docx", "dosword", "macwrite", "odt", "rtf", "wordperfect", "wordstar", "write", "writenow"]
-# Word's .doc, of 97 to 2003.
+# Word's .doc, of 97 to 2003, and to read only that of Word 6 and 95.
 doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
 docx = ["dep:docmeleon-docx"]
