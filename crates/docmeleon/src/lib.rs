@@ -37,6 +37,8 @@ pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
 use docmeleon_core::{Budget, How, Place, What};
 pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "dca")]
+pub use docmeleon_dca as dca;
 #[cfg(feature = "doc")]
 pub use docmeleon_doc as doc;
 #[cfg(feature = "docx")]
@@ -139,6 +141,9 @@ pub enum Format {
     /// AbiWord, for Linux, Windows and others. It is read only, also if it is packed (.zabw) or a template (.awt).
     #[cfg(feature = "abiword")]
     AbiWord,
+    /// DCA/RFT, the revisable form in which DisplayWrite and other word processors of IBM gave their documents to each other; it is read only.
+    #[cfg(feature = "dca")]
+    Dca,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
@@ -233,6 +238,8 @@ impl Format {
         Format::FirstWord,
         #[cfg(feature = "abiword")]
         Format::AbiWord,
+        #[cfg(feature = "dca")]
+        Format::Dca,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
@@ -302,6 +309,8 @@ impl Format {
             Format::FirstWord => "1st Word",
             #[cfg(feature = "abiword")]
             Format::AbiWord => "AbiWord",
+            #[cfg(feature = "dca")]
+            Format::Dca => "DCA/RFT",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
@@ -366,6 +375,8 @@ impl Format {
             Format::FirstWord => "doc",
             #[cfg(feature = "abiword")]
             Format::AbiWord => "abw",
+            #[cfg(feature = "dca")]
+            Format::Dca => "rft",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
@@ -428,6 +439,8 @@ impl Format {
             Format::AbiWord => false,
             #[cfg(feature = "pfswrite")]
             Format::PfsWrite => false,
+            #[cfg(feature = "dca")]
+            Format::Dca => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -532,6 +545,10 @@ impl Format {
             Format::AbiWord if docmeleon_abiword::is_abiword(data) => Match::Sure,
             #[cfg(feature = "abiword")]
             Format::AbiWord => Match::No,
+            #[cfg(feature = "dca")]
+            Format::Dca if docmeleon_dca::is_dca(data) => Match::Sure,
+            #[cfg(feature = "dca")]
+            Format::Dca => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -790,6 +807,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_abiword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "dca")]
+        Format::Dca => {
+            let (document, losses) = docmeleon_dca::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (document, losses) = docmeleon_odt::open(data, limits)?;
@@ -909,6 +931,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::FirstWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "abiword")]
         Format::AbiWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "dca")]
+        Format::Dca => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;

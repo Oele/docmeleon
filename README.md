@@ -15,6 +15,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Ami Pro | yes | no | [about it](docs/amipro.md) |
 | AppleWorks 1 to 5 for the Apple II, III E-Z Pieces | yes | no | [about it](docs/appleworks.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
+| DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |

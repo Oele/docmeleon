@@ -12,6 +12,7 @@ default = [
     "amipro",
     "appleworks",
     "clarisworks",
+    "dca",
     "doc",
     "docx",
     "dosword",
@@ -60,6 +61,8 @@ macwritepro = ["dep:docmeleon-macwritepro"]
 firstword = ["dep:docmeleon-firstword"]
 # AbiWord, to read only.
 abiword = ["dep:docmeleon-abiword"]
+# DCA/RFT, of DisplayWrite and other word processors of IBM.
+dca = ["dep:docmeleon-dca"]
 # OpenDocument text, .odt.
 odt = ["dep:docmeleon-odt"]
 # Pictures of old kinds become PNG, JPEG or SVG when that is asked for.
@@ -85,6 +88,7 @@ docmeleon-amipro = { workspace = true, optional = true }
 docmeleon-appleworks = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
+docmeleon-dca = { workspace = true, optional = true }
 docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }

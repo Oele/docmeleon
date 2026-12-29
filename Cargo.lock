@@ -29,6 +29,7 @@ dependencies = [
  "docmeleon-appleworks",
  "docmeleon-clarisworks",
  "docmeleon-core",
+ "docmeleon-dca",
  "docmeleon-doc",
  "docmeleon-docx",
  "docmeleon-dosword",
@@ -102,6 +103,15 @@ dependencies = [
 [[package]]
 name = "docmeleon-core"
 version = "0.0.0"
+
+[[package]]
+name = "docmeleon-dca"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
 
 [[package]]
 name = "docmeleon-doc"
