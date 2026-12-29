@@ -79,3 +79,11 @@ Some things were settled by real pictures, not by the description:
 ## Limits
 
 All memory and work is paid for from the `Limits` before it is used, so that a small file cannot ask for a large bitmap, and records in records can be only so deep.
+
+## In documents
+
+On 2026-12-29, of 3,228 documents that this library reads, 636 have pictures. As .docx with `convert_pictures`, all 2,178 PICT and 90 WPG in them became 1,245 PNG, 1,017 SVG and 6 JPEG.
+239 of the documents were laid out by LibreOffice 26.2 with the old pictures and with the new ones: all have as many pages as before, and 208 look the same. Of the other 31 the 18 that
+differ most were looked at. There the new ones show what is missing with the old ones: whole pictures of WordPerfect, fills, photographs, lines and text.
+
+Not tested: Word, and the programs that the pictures are from.
