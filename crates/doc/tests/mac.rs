@@ -326,6 +326,15 @@ fn tables_with_lines() {
 }
 
 #[test]
+fn codes_that_are_cut_off() {
+    // Tab stops of which not even the length is there, of which one byte is not, and of which more is not.
+    for cut in [&[0x0f][..], &[0x0f, 2, 0], &[0x0f, 9, 0], &[0x0f, 0]] {
+        let (document, _) = Made::new(4, vec![para(b"end\r", 0, cut)]).open();
+        assert_eq!(all_text(&document), "end");
+    }
+}
+
+#[test]
 fn headers_and_notes() {
     const SPECIAL: [u8; 2] = [0, 0x40];
     for version in 3..=5 {

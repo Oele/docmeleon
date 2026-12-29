@@ -229,7 +229,7 @@ impl Translator<'_> {
             let end = from + len;
             // Files that WriteNow wrote for Word 4 miss the last byte of tab stops.
             let filled;
-            let operand = if form == Tabs && end == after.len() + 1 {
+            let operand = if form == Tabs && !after.is_empty() && end == after.len() + 1 {
                 filled = [&after[from..], &[0]].concat();
                 &filled[..]
             } else {
