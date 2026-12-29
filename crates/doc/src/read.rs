@@ -2,6 +2,7 @@
 
 mod info;
 mod lists;
+mod old_pictures;
 mod paragraphs;
 mod pictures;
 pub(crate) mod properties;
@@ -170,6 +171,9 @@ impl<'r> Reader<'r> {
     }
 
     fn find_shapes(&mut self) -> Result<(), Error> {
+        if self.records.fib.is_old() {
+            return self.find_old_drawings();
+        }
         for (part, shapes, of_text, boxes) in [
             (Part::Main, table::SHAPES, Part::Boxes, table::BOXES),
             (Part::Bands, table::SHAPES_IN_BANDS, Part::BoxesInBands, table::BOXES_IN_BANDS),
@@ -196,6 +200,36 @@ impl<'r> Reader<'r> {
                 if let Some(id) = crate::bytes::long(item, 14)
                     && from < to
                 {
+                    self.boxes.insert(id, from..to);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The drawings of Word 6 and 95: each says only how many boxes with text there are in it, and the texts come in the order of the
+    /// drawings, and of the boxes in them.
+    fn find_old_drawings(&mut self) -> Result<(), Error> {
+        for (part, drawings, of_text, boxes) in [
+            (Part::Main, table::OLD_DRAWINGS, Part::Boxes, table::BOXES),
+            (Part::Bands, table::OLD_DRAWINGS_IN_BANDS, Part::BoxesInBands, table::BOXES_IN_BANDS),
+        ] {
+            let places = Places::new(self.records.table(drawings), 6);
+            let texts = Places::new(self.records.table(boxes), 0);
+            let start = self.records.fib.part(part).0;
+            let (first, end) = self.records.fib.part(of_text);
+            self.budget.memory(places.len * 2 * size_of::<(ShapeAt, Range<u32>)>())?;
+            // The last text is none: it has only the end of the last paragraph.
+            let (mut next, last) = (0, texts.len.saturating_sub(1));
+            for k in 0..places.len {
+                // They have no numbers. The texts of one stand behind each other, and so they are one here.
+                let id = start.saturating_add(places.start(k));
+                self.shapes.insert(id, ShapeAt { id, size: [0; 2] });
+                let count = usize::from(word(places.item(k), 4).unwrap_or(0));
+                let after = (next + count).min(last);
+                let [from, to] = [next, after].map(|k| first.saturating_add(texts.start(k)).min(end));
+                next = after;
+                if from < to {
                     self.boxes.insert(id, from..to);
                 }
             }

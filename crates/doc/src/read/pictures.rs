@@ -9,7 +9,8 @@ use docmeleon_text::{Picture, PictureId, PictureKind, PlacedPicture};
 use docmeleon_word::read::pictures::{picture_of, placed};
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 
-use crate::bytes::{long, part, short, wide, word};
+use super::old_pictures::{self, Head};
+use crate::bytes::{long, part, wide, word};
 use crate::fib::table;
 use crate::records::Records;
 
@@ -310,7 +311,8 @@ impl Pictures {
         Ok(picture)
     }
 
-    /// The picture that stands in the text like a letter, by its place in the stream with the data.
+    /// The picture that stands in the text like a letter, by its place in the stream with the data. In files of Word 6 and 95 that is
+    /// the one with the text.
     pub(super) fn in_line(
         &mut self,
         file: &Records,
@@ -318,44 +320,22 @@ impl Pictures {
         document: &mut Vec<Picture>,
         budget: &mut Budget,
     ) -> Result<Option<Placed>, Error> {
-        let data: &[u8] = &file.data;
+        let data: &[u8] = if file.fib.is_old() { &file.main } else { &file.data };
         let len = long(data, at).unwrap_or(0) as usize;
         let bytes = part(data, at, len);
-        let (Some(head), Some(kind)) = (word(bytes, 4), word(bytes, 6)) else { return Ok(None) };
-        let mut from = usize::from(head);
-        // Word 97 says here too what is cut off at the left, at the top, at the right and at the bottom, and then the scale is
-        // of what is left. In later versions this is nothing, and the scale is of all of it.
-        let cut = [36, 38, 40, 42].map(|at| i64::from(short(bytes, at).unwrap_or(0)));
-        let measure = |goal: usize, by: usize, cut: i64| {
-            let of = i64::from(word(bytes, goal)?);
-            let of = if cut < of { of - cut } else { of };
-            let parts = i64::from(word(bytes, by)?);
-            let parts = if parts == 0 { 1000 } else { parts };
-            Some(Length::twips(of).scaled(parts, 1000)).filter(|length| *length > Length::ZERO)
-        };
-        let size = [measure(28, 32, cut[0] + cut[2]), measure(30, 34, cut[1] + cut[3])];
-        let all = [28, 30].map(|at| i64::from(word(bytes, at).unwrap_or(0)).max(1));
-        let old = Shape {
-            crop: [
-                cut[1] * WHOLE / all[1],
-                cut[2] * WHOLE / all[0],
-                cut[3] * WHOLE / all[1],
-                cut[0] * WHOLE / all[0],
-            ],
-            ..Shape::default()
-        };
+        let (Some(from), Some(kind)) = (word(bytes, 4), word(bytes, 6)) else { return Ok(None) };
+        let mut from = usize::from(from);
+        let head = Head::of(bytes);
         // One with the name of its file before it.
         if kind == 0x66 {
             from += 1 + usize::from(bytes.get(from).copied().unwrap_or(0));
         }
         let rest = bytes.get(from..).unwrap_or_default();
         if !matches!(kind, 0x64 | 0x66) {
-            // Older ones have a metafile just so.
-            let known = picture_of(rest).map(|(kind, from)| (kind, &rest[from..]));
-            let Some((kind, own)) = known else { return Ok(None) };
-            let id = self.keep(kind, own, document, budget)?;
-            let picture = Some(place_of(id, size, &old));
-            return Ok(Some(Placed { id: 0, picture, has_picture: true, is_turned: false }));
+            let Some((kind, own)) = old_pictures::picture(kind, bytes, rest, budget)? else {
+                return Ok(None);
+            };
+            return self.old(&head, kind, &own, document, budget).map(Some);
         }
         let (mut own, mut id) = (Shape::default(), None);
         let mut has_picture = false;
@@ -381,10 +361,44 @@ impl Pictures {
             }
         }
         if own.crop == [0; 4] {
-            own.crop = old.crop;
+            own.crop = head.crop(WHOLE);
         }
-        let picture = id.map(|id| place_of(id, size, &own));
+        let picture = id.map(|id| place_of(id, head.size(), &own));
         Ok(Some(Placed { id: own.id, picture, has_picture, is_turned: own.is_turned }))
+    }
+
+    /// The picture of an object in a file of Word 6 or 95, by the number of the object.
+    pub(super) fn of_object(
+        &mut self,
+        file: &Records,
+        id: u32,
+        document: &mut Vec<Picture>,
+        budget: &mut Budget,
+    ) -> Result<Placed, Error> {
+        let at = file.objects.binary_search_by_key(&id, |object| object.id).ok();
+        let object = at.map(|at| &file.objects[at]);
+        let known = object.and_then(|object| old_pictures::picture_of_object(&object.picture));
+        match (object, known) {
+            (Some(object), Some((kind, own))) => {
+                self.old(&Head::of_object(&object.head), kind, own, document, budget)
+            }
+            _ => Ok(Placed { id: 0, picture: None, has_picture: object.is_some(), is_turned: false }),
+        }
+    }
+
+    /// Places a picture that has nothing but a head.
+    fn old(
+        &mut self,
+        head: &Head,
+        kind: PictureKind,
+        own: &[u8],
+        document: &mut Vec<Picture>,
+        budget: &mut Budget,
+    ) -> Result<Placed, Error> {
+        let id = self.keep(kind, own, document, budget)?;
+        let shape = Shape { crop: head.crop(WHOLE), ..Shape::default() };
+        let picture = Some(place_of(id, head.size(), &shape));
+        Ok(Placed { id: 0, picture, has_picture: true, is_turned: false })
     }
 
     /// Reads the record of a picture.

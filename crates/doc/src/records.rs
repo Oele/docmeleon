@@ -11,6 +11,7 @@ use docmeleon_word::LEVELS;
 use crate::bytes::{long, part, short, wide, word};
 use crate::fib::{Fib, table};
 use crate::file::MAIN;
+use crate::old::objects::ObjectOf;
 
 /// Pages with what is said of text are so long.
 pub(crate) const PAGE: usize = 512;
@@ -147,6 +148,8 @@ pub struct Records<'a> {
     pub table: Cow<'a, [u8]>,
     /// The stream with pictures and with what is long.
     pub data: Cow<'a, [u8]>,
+    /// The pictures of objects in a file of Word 6 or 95, in the order of their numbers.
+    pub objects: Vec<ObjectOf<'a>>,
     /// The title and the like.
     pub summary: Cow<'a, [u8]>,
     /// The head.
@@ -213,7 +216,9 @@ impl<'a> Records<'a> {
         let fib = Fib::read(&main)?;
         if fib.is_old() {
             let summary = stream("\u{5}SummaryInformation", budget)?.unwrap_or_default();
-            return crate::old::records(main, summary, fib, is_damaged, budget);
+            let (objects, is_whole) = crate::old::objects::objects(&ole, budget)?;
+            let records = crate::old::records(main, summary, fib, is_damaged || !is_whole, budget)?;
+            return Ok(Records { objects, ..records });
         }
         let names = if fib.is_in_first() { ["1Table", "0Table"] } else { ["0Table", "1Table"] };
         let own = stream(names[0], budget)?;

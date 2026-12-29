@@ -6,6 +6,7 @@
 
 mod codes;
 mod letters;
+pub(crate) mod objects;
 
 use std::borrow::Cow;
 use std::ops::Range;

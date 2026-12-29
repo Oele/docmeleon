@@ -461,13 +461,19 @@ impl Reader<'_> {
 
     fn picture(&mut self) -> Result<(), Error> {
         let marks = &self.at.run.marks;
-        let at = marks.picture.filter(|_| !marks.is_data && !marks.is_object);
+        let is_old = self.records.fib.is_old();
+        let at = marks.picture.filter(|_| !marks.is_data && (!marks.is_object || is_old));
         let Some(at) = at else {
             self.lose(What::Object, How::Dropped);
             return Ok(());
         };
         let pictures = &mut self.document.pictures;
-        let placed = self.pictures.in_line(self.records, at as usize, pictures, &mut self.budget)?;
+        let placed = if marks.is_object {
+            // The number of the object, which has the picture itself.
+            Some(self.pictures.of_object(self.records, at, pictures, &mut self.budget)?)
+        } else {
+            self.pictures.in_line(self.records, at as usize, pictures, &mut self.budget)?
+        };
         match placed {
             Some(placed) if placed.picture.is_some() => {
                 if placed.is_turned {

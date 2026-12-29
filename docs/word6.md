@@ -74,3 +74,16 @@ What a code changes, and what it can be changed to, is as in Word 97, but for th
   were known by the codes for other text that stand beside them in the same styles.
 
 The settings know the switches for the layout that are up to 0x000800, and 0x010000, 0x020000, 0x040000, 0x080000 and 0x200000; the others came later. Text was always measured as the printer has it, which later versions have a switch for.
+
+## Pictures, objects and drawings
+
+- **Pictures** stand in the stream with the text, at the place that the character says. The head is that of Word 97, but it ends after 58 bytes, as each of its four lines has two bytes and not four. Then comes the picture as it is: a
+  metafile (kind 8) without the header that says its size, or a bitmap for one kind of screen (kind 99), whose size stands in the head. What is cut off is said in the head, and the scale is of what is left.
+- **A picture of a Macintosh** has a metafile with a cross before it, by the description of 2007. None of the files has one, so that this is not tested on a real one.
+- **Objects:** the character of the picture says that it is an object (code 0x4b), and gives its number in the place of a place. The object is the storage `ObjectPool/_` with that number, in decimals. In it `\3META` has 8 bytes and then
+  the metafile, and `\3PIC` is a head of 76 bytes with numbers of four bytes: the size in twips at 20, the scale at 44, and from 52 on what is cut off at the left, the top, the right and the bottom.
+  That the left comes first is seen in a file; the order of the others is that in the head of other pictures.
+- **Drawings** are the tables 38 (of the text) and 39 (of headers), with the numbers of Word 97. An item has six bytes: the place of the drawing in the stream, and how many boxes with text are in it. The tables 56 and 58 have the places of
+  these texts: first those of the first drawing, and in a drawing in the order in which the boxes are there. One text more ends the table.
+- **A drawing itself** has a head of ten bytes, of which the second word is its length. Its parts follow each other, each with its kind and its length first: 0 a group, with parts of its own, 1 a line, 2 a box with text, 3 a rectangle,
+  4 an ellipse, 6 a line with corners, 7 a box with text and a pointer, 8 the end of a group. Only the texts are read; the rest is left out, and told.
