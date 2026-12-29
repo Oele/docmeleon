@@ -149,6 +149,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-pictures"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "miniz_oxide",
+]
+
+[[package]]
 name = "docmeleon-rtf"
 version = "0.0.0"
 dependencies = [

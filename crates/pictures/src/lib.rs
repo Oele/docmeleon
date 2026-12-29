@@ -1,0 +1,62 @@
+//! Pictures of old documents as programs of today show them: QuickDraw's PICT, Windows metafiles (WMF) and WordPerfect's graphics
+//! (WPG) become SVG, or PNG where the picture is nothing but one bitmap.
+//!
+//! What a picture says is said again, and nothing more: lines stay lines, text stays text with the name of its font, and only
+//! bitmaps are bitmaps. What cannot be said is counted in the [`Losses`].
+
+mod bytes;
+mod dib;
+mod draw;
+mod image;
+mod letters;
+mod pict;
+mod png;
+mod shape;
+mod wmf;
+mod wpg;
+
+use docmeleon_core::{Budget, Error, Length, Limits, Losses};
+
+/// What a picture is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// QuickDraw's, version 1 or 2, with or without the 512 bytes that a file has before it.
+    Pict,
+    /// A Windows metafile, with or without the header of a file.
+    Wmf,
+    /// WordPerfect's graphics, version 1 or 2.
+    Wpg,
+}
+
+/// What it became.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Form {
+    /// A PNG file: the picture was a bitmap.
+    Png,
+    /// A JPEG file: the picture was nothing but this photograph, which is as it was.
+    Jpeg,
+    /// An SVG file.
+    Svg,
+}
+
+/// A picture for programs of today.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Converted {
+    /// What it is.
+    pub form: Form,
+    /// The file.
+    pub data: Vec<u8>,
+    /// How wide and high it is, if it says so itself: most metafiles leave that to the document.
+    pub size: Option<(Length, Length)>,
+}
+
+/// Makes a PNG, JPEG or SVG file of a picture.
+pub fn convert(kind: Kind, data: &[u8], limits: &Limits) -> Result<(Converted, Losses), Error> {
+    let mut drawing = draw::Drawing::new(Budget::new(limits));
+    match kind {
+        Kind::Pict => pict::read(data, &mut drawing)?,
+        Kind::Wmf => wmf::read(data, &mut drawing)?,
+        Kind::Wpg => wpg::read(data, &mut drawing)?,
+    }
+    drawing.finish()
+}

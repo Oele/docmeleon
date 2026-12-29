@@ -21,6 +21,7 @@ docmeleon-macwritepro = { path = "crates/macwritepro" }
 docmeleon-writenow = { path = "crates/writenow" }
 docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
+docmeleon-pictures = { path = "crates/pictures" }
 docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
