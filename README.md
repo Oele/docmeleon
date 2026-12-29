@@ -13,6 +13,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
+| MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |

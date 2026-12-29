@@ -36,6 +36,8 @@ pub use docmeleon_dosword as dosword;
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "macwrite2")]
 pub use docmeleon_macwrite2 as macwrite2;
+#[cfg(feature = "macwritepro")]
+pub use docmeleon_macwritepro as macwritepro;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
@@ -82,6 +84,9 @@ pub enum Format {
     /// MacWrite II, which can be read only.
     #[cfg(feature = "macwrite2")]
     MacWrite2,
+    /// MacWrite Pro 1.0 and 1.5, which can be read only.
+    #[cfg(feature = "macwritepro")]
+    MacWritePro,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
@@ -144,6 +149,8 @@ impl Format {
         Format::MacWrite,
         #[cfg(feature = "macwrite2")]
         Format::MacWrite2,
+        #[cfg(feature = "macwritepro")]
+        Format::MacWritePro,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "rtf")]
@@ -185,6 +192,8 @@ impl Format {
             Format::MacWrite => "MacWrite 1 to 5",
             #[cfg(feature = "macwrite2")]
             Format::MacWrite2 => "MacWrite II",
+            #[cfg(feature = "macwritepro")]
+            Format::MacWritePro => "MacWrite Pro",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "rtf")]
@@ -223,6 +232,8 @@ impl Format {
             Format::MacWrite => "mw",
             #[cfg(feature = "macwrite2")]
             Format::MacWrite2 => "mw2",
+            #[cfg(feature = "macwritepro")]
+            Format::MacWritePro => "mwp",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "rtf")]
@@ -259,6 +270,8 @@ impl Format {
             Format::Works => false,
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => false,
+            #[cfg(feature = "macwritepro")]
+            Format::MacWritePro => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -297,6 +310,10 @@ impl Format {
             Format::MacWrite2 if docmeleon_macwrite2::is_macwrite2(data) => Match::Sure,
             #[cfg(feature = "macwrite2")]
             Format::MacWrite2 => Match::No,
+            #[cfg(feature = "macwritepro")]
+            Format::MacWritePro if docmeleon_macwritepro::is_macwritepro(data) => Match::Sure,
+            #[cfg(feature = "macwritepro")]
+            Format::MacWritePro => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -487,6 +504,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_macwrite2::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "macwritepro")]
+        Format::MacWritePro => {
+            let (document, losses) = docmeleon_macwritepro::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (document, losses) = docmeleon_odt::open(data, limits)?;
@@ -568,6 +590,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         }
         #[cfg(feature = "macwrite2")]
         Format::MacWrite2 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "macwritepro")]
+        Format::MacWritePro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;
