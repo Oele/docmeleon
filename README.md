@@ -10,6 +10,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 
 | Format | Reads | Writes | |
 |---|---|---|---|
+| Ami Pro | yes | no | [about it](docs/amipro.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
@@ -28,6 +29,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | WordPerfect 6 and later (.wpd) | yes | yes | [about it](docs/wordperfect6.md) |
 | WordStar 3 to 7 | yes | version 5.5 | [about it](docs/wordstar.md) |
 | Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
+| Works for DOS and Windows | yes | no | [about it](docs/works-windows.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
 
 Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.

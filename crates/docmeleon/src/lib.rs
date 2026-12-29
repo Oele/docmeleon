@@ -26,6 +26,8 @@ use std::borrow::Cow;
 
 #[cfg(feature = "pictures")]
 pub use convert::convert_pictures;
+#[cfg(feature = "amipro")]
+pub use docmeleon_amipro as amipro;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -86,6 +88,9 @@ pub enum Format {
     /// ClarisWorks, and AppleWorks 5 and 6, whose documents with text can be read only.
     #[cfg(feature = "clarisworks")]
     ClarisWorks,
+    /// Ami Pro, versions 1 to 3, which can be read only.
+    #[cfg(feature = "amipro")]
+    AmiPro,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -107,6 +112,12 @@ pub enum Format {
     /// Microsoft Works, versions 1 to 4 for the Macintosh, whose documents can be read only.
     #[cfg(feature = "works")]
     Works,
+    /// Microsoft Works for DOS, and versions 2 to 4 for Windows, whose text documents can be read only.
+    #[cfg(feature = "works")]
+    PcWorks,
+    /// Microsoft Works for Windows from version 5 on, whose text documents can be read only.
+    #[cfg(feature = "works")]
+    Works5,
     /// WordPerfect, versions 4.0 to 4.2, which can be read only.
     #[cfg(feature = "wordperfect")]
     WordPerfect4,
@@ -156,6 +167,8 @@ impl Format {
         Format::Docx,
         #[cfg(feature = "clarisworks")]
         Format::ClarisWorks,
+        #[cfg(feature = "amipro")]
+        Format::AmiPro,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "macwrite")]
@@ -170,6 +183,10 @@ impl Format {
         Format::Rtf,
         #[cfg(feature = "works")]
         Format::Works,
+        #[cfg(feature = "works")]
+        Format::PcWorks,
+        #[cfg(feature = "works")]
+        Format::Works5,
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4,
         #[cfg(feature = "wordperfect")]
@@ -201,6 +218,8 @@ impl Format {
             Format::Docx => "Word 2007 and later",
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => "ClarisWorks and AppleWorks",
+            #[cfg(feature = "amipro")]
+            Format::AmiPro => "Ami Pro",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "macwrite")]
@@ -215,6 +234,10 @@ impl Format {
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "works")]
             Format::Works => "Works for the Macintosh",
+            #[cfg(feature = "works")]
+            Format::PcWorks => "Works for DOS, and 2 to 4 for Windows",
+            #[cfg(feature = "works")]
+            Format::Works5 => "Works 5 and later for Windows",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "WordPerfect 4",
             #[cfg(feature = "wordperfect")]
@@ -241,6 +264,8 @@ impl Format {
             Format::Docx => "docx",
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => "cwk",
+            #[cfg(feature = "amipro")]
+            Format::AmiPro => "sam",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "macwrite")]
@@ -254,7 +279,7 @@ impl Format {
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
             #[cfg(feature = "works")]
-            Format::Works => "wps",
+            Format::Works | Format::PcWorks | Format::Works5 => "wps",
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => "wp4",
             #[cfg(feature = "wordperfect")]
@@ -282,11 +307,13 @@ impl Format {
             #[cfg(feature = "macwrite2")]
             Format::MacWrite2 => false,
             #[cfg(feature = "works")]
-            Format::Works => false,
+            Format::Works | Format::PcWorks | Format::Works5 => false,
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => false,
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => false,
+            #[cfg(feature = "amipro")]
+            Format::AmiPro => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -342,6 +369,13 @@ impl Format {
             Format::ClarisWorks if docmeleon_clarisworks::is_clarisworks(data) => Match::Sure,
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => Match::No,
+            #[cfg(feature = "amipro")]
+            // Word Pro's are known, so that they are told to be of a version that is not read.
+            Format::AmiPro if docmeleon_amipro::is_amipro(data) || docmeleon_amipro::is_word_pro(data) => {
+                Match::Sure
+            }
+            #[cfg(feature = "amipro")]
+            Format::AmiPro => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -369,7 +403,11 @@ impl Format {
             #[cfg(feature = "works")]
             Format::Works if docmeleon_works::is_works(data) => Match::Sure,
             #[cfg(feature = "works")]
-            Format::Works => Match::No,
+            Format::PcWorks if docmeleon_works::pc::is_works(data) => Match::Sure,
+            #[cfg(feature = "works")]
+            Format::Works5 if docmeleon_works::windows::is_works(data) => Match::Sure,
+            #[cfg(feature = "works")]
+            Format::Works | Format::PcWorks | Format::Works5 => Match::No,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 if wordperfect::four::is_wordperfect(data) => Match::Maybe,
             #[cfg(feature = "wordperfect")]
@@ -534,6 +572,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_clarisworks::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "amipro")]
+        Format::AmiPro => {
+            let (document, losses) = docmeleon_amipro::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (document, losses) = docmeleon_dosword::open(data, limits)?;
@@ -567,6 +610,16 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
         #[cfg(feature = "works")]
         Format::Works => {
             let (document, losses) = docmeleon_works::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "works")]
+        Format::PcWorks => {
+            let (document, losses) = docmeleon_works::pc::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "works")]
+        Format::Works5 => {
+            let (document, losses) = docmeleon_works::windows::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordperfect")]
@@ -623,6 +676,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         }
         #[cfg(feature = "clarisworks")]
         Format::ClarisWorks => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "amipro")]
+        Format::AmiPro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;
@@ -648,7 +703,7 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             Ok(Saved { data, losses })
         }
         #[cfg(feature = "works")]
-        Format::Works => Err(Error::UnsupportedVersion),
+        Format::Works | Format::PcWorks | Format::Works5 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
         Format::WordPerfect4 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordperfect")]
@@ -705,6 +760,30 @@ mod tests {
             assert_eq!(recognise(&data), (sure, vec![format]));
             assert_eq!(open_as(&data, other, &limits), Err(Error::NotThisFormat));
         }
+    }
+
+    #[cfg(feature = "amipro")]
+    #[test]
+    fn ami_pro_and_the_program_after_it() {
+        let limits = Limits::default();
+        let data = b"[ver]\r\n\t4\r\n[edoc]\r\nHello.\r\n>\r\n";
+        assert_eq!(recognise(data), (Match::Sure, vec![Format::AmiPro]));
+        assert_eq!(open(data, &limits).unwrap().document.sections[0].blocks.len(), 1);
+        assert_eq!(open(b"WordPro\0\0", &limits), Err(Error::UnsupportedVersion));
+    }
+
+    #[cfg(feature = "works")]
+    #[test]
+    fn the_first_works_of_dos() {
+        let mut data = vec![0; 0x100];
+        for (at, byte) in [(0, 0x01), (1, 0xfe), (0x23, 1), (0x27, 1)] {
+            data[at] = byte;
+        }
+        data.extend(b"Hello.\r\n");
+        data[0x26] = 8;
+        assert_eq!(recognise(&data), (Match::Sure, vec![Format::PcWorks]));
+        assert_eq!(open_as(&data, Format::Works, &Limits::default()), Err(Error::NotThisFormat));
+        assert_eq!(open_as(&data, Format::Works5, &Limits::default()), Err(Error::NotThisFormat));
     }
 
     #[cfg(feature = "wordperfect")]

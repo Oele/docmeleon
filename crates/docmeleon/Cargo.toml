@@ -7,13 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["clarisworks", "doc", "docx", "dosword", "macwrite", "macwrite2", "macwritepro", "odt", "pictures", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
+default = ["amipro", "clarisworks", "doc", "docx", "dosword", "macwrite", "macwrite2", "macwritepro", "odt", "pictures", "rtf", "wordperfect", "wordstar", "works", "write", "writenow"]
 # Word's .doc, of 97 to 2003, and to read only that of Word 6 and 95.
 doc = ["dep:docmeleon-doc"]
 # Word's .docx, of 2007 and later.
 docx = ["dep:docmeleon-docx"]
 # ClarisWorks 1 to 5 and AppleWorks 5 and 6, to read only.
 clarisworks = ["dep:docmeleon-clarisworks"]
+# Ami Pro, to read only.
+amipro = ["dep:docmeleon-amipro"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -28,7 +30,7 @@ odt = ["dep:docmeleon-odt"]
 pictures = ["dep:docmeleon-pictures"]
 # Rich Text Format.
 rtf = ["dep:docmeleon-rtf"]
-# Microsoft Works 1 to 4 for the Macintosh, to read only.
+# Microsoft Works for the Macintosh, for DOS and for Windows, to read only.
 works = ["dep:docmeleon-works"]
 # WordPerfect 4.0 and later.
 wordperfect = ["dep:docmeleon-wordperfect"]
@@ -40,6 +42,7 @@ write = ["dep:docmeleon-write"]
 writenow = ["dep:docmeleon-writenow"]
 
 [dependencies]
+docmeleon-amipro = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-doc = { workspace = true, optional = true }
