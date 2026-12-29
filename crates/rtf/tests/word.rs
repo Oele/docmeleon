@@ -320,6 +320,36 @@ fn paragraphs_out_of_the_flow() {
     has(r"{\rtf1{\stylesheet{\s1\pvpg\posy100 a;}}b}", &[r"{\s1\pvpg\posy100"], &[]);
 }
 
+/// Where a frame is that is as wide as its text, its line is.
+#[test]
+fn a_frame_as_wide_as_its_text_says_where_lines_are() {
+    let (center, right) = (Some(Alignment::Center), Some(Alignment::Right));
+    for (said, wanted) in [
+        (r"\pvpara\phmrg\posxc\posy0", center),
+        (r"\ql\phmrg\posxr", right),
+        (r"\phmrg\posxo\qj", right),
+        (r"\phmrg\posxr\absw0", right),
+        (r"\rtlpar\qr\posxc", center),
+        // It says itself where its lines are.
+        (r"\qc\posxr", center),
+        // A frame with a width of its own has room beside the line, and a table is in a frame as a whole.
+        (r"\posxr\absw500", None),
+        (r"\posx500", None),
+        (r"\posxl", None),
+        (r"\intbl\posxr", None),
+        (r"\dropcapli3\dropcapt1\posxc", None),
+    ] {
+        let document = read(&format!(r"{{\rtf1{{\footer\pard{said} 7\par}}b}}"));
+        let Some([Block::Paragraph(number), ..]) = document.sections[0].footers.other.as_deref() else {
+            assert!(said.contains("intbl"));
+            continue;
+        };
+        assert_eq!(number.props.alignment, wanted, "{said}");
+    }
+    // RTF has the frame still.
+    has(r"{\rtf1\pard\phmrg\posxr 7\par b}", &[r"\qr", r"\phmrg\posxr"], &[]);
+}
+
 #[test]
 fn room_that_the_program_decides_on() {
     let rtf = r"{\rtf1\pard\sb100\sa100\sbauto1\saauto1 a\par\pard\sb100\sbauto0 b\par}";

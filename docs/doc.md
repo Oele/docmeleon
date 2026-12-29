@@ -36,8 +36,9 @@ A file with a password gives `Error::Protected`. One of Word 2 or older gives `E
 | The switches for how older versions of Word, and WordPerfect, lay out a page | With the document, for .doc and .docx only. Those that came with Word 2007 ask for what Word 2003 did, so an older file has them too |
 | Room above and below a paragraph that is up to Word | The length that Word gives it, as [docx.md](docx.md) tells. That is told |
 | A large letter at the start of a paragraph | The letter in the text. That is told |
+| A paragraph in a frame that is as wide as its text, in the middle of the page or at the right: mostly the number of a page | A paragraph in the middle or at the right. That is told |
 
-Left out, and told: comments, drawings, objects without a picture of their own, frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of
+Left out, and told: comments, drawings, objects without a picture of their own, other frames, lines around text and text that is wider or that moves, text that runs up or down in a table, lines around pages, line numbers, the grid that the lines of
 Chinese and Japanese pages stand on, and the text in the instruction of a field without an end.
 
 Left out without a word: marks of spelling and of editing sessions, that text is in no language, what is only for the screen, macros, which letters a font has, and the

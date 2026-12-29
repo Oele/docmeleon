@@ -229,6 +229,52 @@ fn no_line_is_thinner_than_a_quarter_of_a_point() {
     }
 }
 
+/// Page numbers stand in frames that are as wide as they are: where such a frame is, the number is.
+#[test]
+fn a_frame_as_wide_as_its_text_says_where_lines_are() {
+    let styles = "<w:style w:type=\"paragraph\" w:styleId=\"F\"><w:name w:val=\"F\"/><w:pPr>\
+                  <w:framePr w:hAnchor=\"margin\" w:xAlign=\"center\"/></w:pPr></w:style>\
+                  <w:style w:type=\"paragraph\" w:styleId=\"R\"><w:name w:val=\"R\"/><w:pPr><w:jc w:val=\"right\"/></w:pPr></w:style>";
+    let (center, right) = (Some(Alignment::Center), Some(Alignment::Right));
+    for (said, wanted, how) in [
+        (
+            "<w:framePr w:wrap=\"around\" w:hAnchor=\"margin\" w:xAlign=\"center\" w:y=\"1\"/>",
+            center,
+            How::Approximated,
+        ),
+        ("<w:framePr w:xAlign=\"right\"/>", right, How::Approximated),
+        ("<w:framePr w:xAlign=\"outside\"/>", right, How::Approximated),
+        ("<w:framePr w:xAlign=\"right\"/><w:jc w:val=\"both\"/>", right, How::Approximated),
+        ("<w:framePr w:xAlign=\"right\"/><w:bidi/>", right, How::Approximated),
+        // It says itself where its lines are.
+        ("<w:framePr w:xAlign=\"right\"/><w:jc w:val=\"center\"/>", center, How::Approximated),
+        ("<w:pStyle w:val=\"R\"/><w:framePr w:xAlign=\"center\"/>", None, How::Approximated),
+        // A frame with a width of its own has room beside the line.
+        ("<w:framePr w:w=\"3000\" w:xAlign=\"right\"/>", None, How::Dropped),
+        ("<w:framePr w:xAlign=\"left\"/>", None, How::Dropped),
+        ("<w:framePr w:hAnchor=\"page\" w:x=\"5000\"/>", None, How::Dropped),
+        // The style has the frame, and says it for its paragraphs.
+        ("<w:pStyle w:val=\"F\"/>", None, How::Approximated),
+        ("<w:pStyle w:val=\"F\"/><w:framePr w:xAlign=\"left\"/>", Some(Alignment::Left), How::Dropped),
+    ] {
+        let body = format!("<w:p><w:pPr>{said}</w:pPr><w:r><w:t>7</w:t></w:r></w:p>");
+        let (document, losses) = read(&body, &[("styles", styles)]);
+        assert_eq!(paragraphs(&document)[0].props.alignment, wanted, "{said}");
+        assert!(
+            losses.iter().any(|loss| (loss.what, loss.how) == (What::ParagraphFormat, how)),
+            "{said} {losses:?}"
+        );
+        let style = document.styles.iter().find(|style| &*style.name == "F").unwrap();
+        assert_eq!(style.paras.alignment, center);
+    }
+    // A table is in a frame as a whole.
+    let body = "<w:tbl><w:tr><w:tc><w:p><w:pPr><w:framePr w:xAlign=\"center\"/></w:pPr></w:p></w:tc></w:tr></w:tbl><w:p/>";
+    let (document, _) = read(body, &[]);
+    let Block::Table(table) = &document.sections[0].blocks[0] else { panic!() };
+    let Block::Paragraph(p) = &table.rows[0].cells[0].blocks[0] else { panic!() };
+    assert_eq!(p.props.alignment, None);
+}
+
 #[test]
 fn styles_in_a_circle() {
     let style = |id: &str, base: &str, look: &str| {

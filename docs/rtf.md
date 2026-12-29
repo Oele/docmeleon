@@ -45,7 +45,7 @@ document, as `Own` of this format. The writer of RTF puts it back; those of othe
 | `options` | the document | Word's options for how a text is laid out, such as `\dntblnsbdb`, `\nocolbal`, `\wraptrsp`; what goes with `\hyphauto`; and rare kinds of numbers of notes. They stay with RTF: a .docx does not get them |
 | `east` | the document | The name of the font of `\stshfdbch`, for East Asian letters |
 | `section` | a section | Line numbers, how its notes are numbered, rare kinds of page numbers, and text that is spread from top to bottom |
-| `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … |
+| `frame` | a paragraph, a style | A place of its own on the page: `\posx`, `\absw`, `\pvpara`, … Where a frame is as wide as its text and in the middle or at the right, as the numbers of pages mostly are, the document has the paragraph there too |
 | `borders`, `shading` | a paragraph, a style | Lines around it and the shade behind it, with the colours themselves and not their numbers. Only if the document cannot have all of it, such as a pattern or a rare kind of line, and only written if the document still has what it says |
 | `spacing` | a paragraph, a style | `\sbauto` and `\saauto`: the room is up to Word. The document has the length that comes to, as [docx.md](docx.md) tells |
 | `font` | a style | It names its font, although that is the document's default one. Only kept if the text has double spaces: see below |

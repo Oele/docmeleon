@@ -331,6 +331,35 @@ fn styles_and_what_is_said_twice() {
     assert_eq!(p.inlines.iter().map(bold).collect::<Vec<_>>(), [true, false, true]);
 }
 
+/// Page numbers stand in frames that are as wide as they are: where such a frame is, the number is.
+#[test]
+fn a_frame_as_wide_as_its_text_says_where_lines_are() {
+    let at = |place: i16| prl(0x8418, &place.to_le_bytes());
+    let (center, right) = (Some(Alignment::Center), Some(Alignment::Right));
+    for (said, wanted, how) in [
+        (at(-4), center, How::Approximated),
+        (at(-8), right, How::Approximated),
+        (at(-16), right, How::Approximated),
+        ([at(-8), prl(0x2403, &[0])].concat(), right, How::Approximated),
+        // It says itself where its lines are.
+        ([at(-8), prl(0x2403, &[1])].concat(), center, How::Approximated),
+        // A frame with a width of its own has room beside the line.
+        ([at(-8), prl(0x841a, &3000_i16.to_le_bytes())].concat(), None, How::Dropped),
+        (at(5000), None, How::Dropped),
+        (at(-12), None, How::Dropped),
+        // A table is in a frame as a whole.
+        ([at(-4), prl(0x2416, &[1])].concat(), None, How::Dropped),
+    ] {
+        let made = Made::new(vec![Part { paras: said.clone(), ..part("7\r") }, part("b\r")]);
+        let (document, losses) = made.open();
+        assert_eq!(paragraphs(&document)[0].props.alignment, wanted, "{said:x?}");
+        assert!(
+            losses.iter().any(|loss| (loss.what, loss.how) == (What::ParagraphFormat, how)),
+            "{said:x?} {losses:?}"
+        );
+    }
+}
+
 #[test]
 fn a_section_without_a_text_is_no_damage() {
     let mut made = Made::new(vec![part("a\r")]);

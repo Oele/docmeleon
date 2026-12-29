@@ -11,7 +11,7 @@ use docmeleon_text::{
 use docmeleon_word::Lost;
 use docmeleon_word::read::chars::{Chars, Script};
 use docmeleon_word::read::mixed;
-use docmeleon_word::read::paras::{Paras, Side};
+use docmeleon_word::read::paras::{Frame, Paras, Side};
 use docmeleon_word::read::signs::has_signs;
 
 use super::package::Package;
@@ -380,12 +380,28 @@ pub(super) fn read_paras(node: &Node, lost: &mut Lost) -> Paras {
             }
             "pBdr" => paras.borders = borders(n, lost),
             "shd" => props.background = shading(n),
-            "framePr" => lost.push((What::ParagraphFormat, How::Dropped)),
+            "framePr" => {
+                paras.frame = frame(n);
+                let is_kept = paras.frame.alignment().is_some();
+                lost.push((What::ParagraphFormat, if is_kept { How::Approximated } else { How::Dropped }));
+            }
             "textDirection" => lost.push((What::ParagraphFormat, How::Dropped)),
             _ => {}
         }
     }
     paras
+}
+
+fn frame(node: &Node) -> Frame {
+    let at = match node.get("xAlign") {
+        Some("center") => Alignment::Center,
+        // The first page is a right one.
+        Some("right" | "outside") => Alignment::Right,
+        _ => Alignment::Left,
+    };
+    let is_initial = matches!(node.get("dropCap"), Some("drop" | "margin"));
+    let has_width = node.get("w").and_then(measure).is_some_and(|width| width > Length::ZERO);
+    if is_initial { Frame::NONE } else { Frame { at: Some(at), has_width: Some(has_width) } }
 }
 
 fn borders(node: &Node, lost: &mut Lost) -> [Option<Side>; 5] {

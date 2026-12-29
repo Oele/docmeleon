@@ -3,7 +3,7 @@
 use docmeleon_core::{Error, How, Length, What};
 use docmeleon_text::{Block, CharProps, Inline, InlineKind, Label, Paragraph, StyleId, TabStop};
 use docmeleon_word::read::chars::{Chars, Script};
-use docmeleon_word::read::paras::without_list;
+use docmeleon_word::read::paras::{Frame, without_list};
 use docmeleon_word::read::signs::{by_code, sign};
 
 use super::Reader;
@@ -55,7 +55,11 @@ impl<'p> Reader<'p> {
     pub(super) fn paragraph_props(&mut self, node: Option<&Node<'p>>) -> Result<(), Error> {
         let style = self.sheet.paragraph(node.and_then(|n| val_of(n, "pStyle")));
         let look = self.story().look.clone();
-        let own = node.map(|n| read_paras(n, &mut self.lost)).unwrap_or_default();
+        let mut own = node.map(|n| read_paras(n, &mut self.lost)).unwrap_or_default();
+        if self.at.stories.len() > 1 {
+            // It is all of the table that is in the frame.
+            own.frame = Frame::NONE;
+        }
         let marks = node.and_then(|n| n.child("rPr"));
         let joins = marks.is_some_and(|m| m.child("del").is_some() || m.child("moveFrom").is_some());
         let changes = ["pPrChange", "rPrChange", "ins", "del", "moveFrom", "moveTo"];

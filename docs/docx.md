@@ -31,9 +31,10 @@ the standard are read, the strict one and the transitional one that Word saves. 
 | Formulas | Text on one line: `(a+b)/2`. That is told |
 | How an older version of Word lays out a page: its "compatibility mode" and the settings beside it | With the document, for .doc and .docx only |
 | Room above and below a paragraph that is up to Word (`w:beforeAutospacing`) | The length that Word gives it, see below. That is told |
+| A paragraph in a frame that is as wide as its text, in the middle of the page or at the right: mostly the number of a page | A paragraph in the middle or at the right. That is told |
 | Content controls, smart tags | What is in them |
 
-Left out, and told: comments, charts and other drawings, documents within the document, frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
+Left out, and told: comments, charts and other drawings, documents within the document, other frames, text that runs up or down, lines around pages, line numbers, the grid that the lines of Chinese and Japanese pages stand on, titles of tables.
 
 Left out without a word: marks of spelling and of editing sessions, what is only for the screen, ligatures, and which letters a font has.
 

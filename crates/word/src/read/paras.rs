@@ -1,7 +1,7 @@
 //! What a file says of paragraphs.
 
 use docmeleon_core::Length;
-use docmeleon_text::{Border, Borders, Own, ParaProps, Sides, TabStop};
+use docmeleon_text::{Alignment, Border, Borders, Own, ParaProps, Sides, TabStop};
 
 use crate::mirrored;
 
@@ -34,6 +34,33 @@ pub struct Paras {
     pub borders: [Option<Side>; 5],
     /// Whether the room above and below is up to Word, whatever is said of it.
     pub automatic: [Option<bool>; 2],
+    /// The frame that it is in.
+    pub frame: Frame,
+}
+
+/// What is said of a frame that text stands in, beside the rest or above and below it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Frame {
+    /// Whether it stands at the left, in the middle or at the right on the paper. A place in numbers is as good as the left.
+    pub at: Option<Alignment>,
+    /// It has a width of its own, and is not as wide as its text.
+    pub has_width: Option<bool>,
+}
+
+impl Frame {
+    /// None, whatever is below it.
+    pub const NONE: Frame = Frame { at: Some(Alignment::Left), has_width: Some(false) };
+
+    fn over(self, base: Frame) -> Frame {
+        Frame { at: self.at.or(base.at), has_width: self.has_width.or(base.has_width) }
+    }
+
+    /// Where lines in it stand that start at the left of it: a frame that is as wide as its text has no room beside them, so they are
+    /// where the frame is. That is how Word puts the number of a page in the middle or at the right.
+    pub fn alignment(self) -> Option<Alignment> {
+        self.at
+            .filter(|at| matches!(at, Alignment::Center | Alignment::Right) && self.has_width != Some(true))
+    }
 }
 
 impl Paras {
@@ -44,7 +71,8 @@ impl Paras {
         let mut borders = self.borders;
         borders.iter_mut().zip(base.borders).for_each(|(own, base)| *own = own.or(base));
         let automatic = [0, 1].map(|side| self.automatic[side].or(base.automatic[side]));
-        Paras { props: self.props.over(&base.props), tabs, borders, automatic }
+        let frame = self.frame.over(base.frame);
+        Paras { props: self.props.over(&base.props), tabs, borders, automatic, frame }
     }
 
     /// How many tab stops it says something of.
@@ -83,7 +111,18 @@ impl Paras {
             std::mem::swap(&mut props.left, &mut props.right);
             props.alignment = props.alignment.map(mirrored);
         }
+        let [framed, was_framed] = [full, below].map(Paras::alignment_of_frame);
+        if framed != was_framed || (framed.is_some() && props.alignment.is_some()) {
+            let own = full.props.alignment.unwrap_or_default();
+            props.alignment = framed.or(Some(if is_right { mirrored(own) } else { own }));
+        }
         props
+    }
+
+    /// Where its lines are because its frame is there, on the paper.
+    pub fn alignment_of_frame(&self) -> Option<Alignment> {
+        let is_at_start = matches!(self.props.alignment, None | Some(Alignment::Left | Alignment::Justify));
+        self.frame.alignment().filter(|_| is_at_start)
     }
 
     /// Marks a paragraph or a style that comes to this, if its room is up to Word.

@@ -138,6 +138,21 @@ impl Para {
         own
     }
 
+    /// Where its lines are because its frame is there: one that is as wide as its text has no room beside them. In a table it is
+    /// all of that which is in the frame.
+    fn alignment_of_frame(&self) -> Option<Alignment> {
+        let has = |name| self.frame.has(name);
+        let has_width = self.frame.iter().any(|(name, n)| name == "absw" && n.is_some_and(|n| n != 0));
+        let start = if self.said.right_to_left == Some(true) { Alignment::Right } else { Alignment::Left };
+        let is_at_start = self.said.alignment.is_none_or(|own| own == start || own == Alignment::Justify);
+        if self.frame.is_empty() || self.in_table || has_width || !is_at_start || has("dropcapli") {
+            return None;
+        }
+        // The first page is a right one.
+        let is_right = has("posxr") || has("posxo");
+        if has("posxc") { Some(Alignment::Center) } else { is_right.then_some(Alignment::Right) }
+    }
+
     pub(super) fn props(&self) -> ParaProps {
         let mut tabs = self.tabs.to_vec();
         tabs.sort_by_key(|tab| tab.position);
@@ -151,6 +166,7 @@ impl Para {
         });
         let room = |side: usize, said| if self.auto[side] == Some(true) { Some(room::SHARED) } else { said };
         ParaProps {
+            alignment: self.alignment_of_frame().or(self.said.alignment),
             above: room(0, self.said.above),
             below: room(1, self.said.below),
             tabs: (!tabs.is_empty()).then_some(tabs),

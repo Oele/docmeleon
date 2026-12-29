@@ -105,9 +105,6 @@ impl Reader<'_> {
         if place.is_changed {
             self.lost.push((What::Revision, How::Dropped));
         }
-        if place.is_framed && !place.is_initial {
-            self.lost.push((What::ParagraphFormat, How::Dropped));
-        }
 
         let is_heading = full.is_heading;
         let mut item = full.item.clone();
@@ -134,6 +131,10 @@ impl Reader<'_> {
         let tabs = said.tab_count() + full.paras.tab_count();
         self.budget.memory(3 * tabs * size_of::<TabStop>())?;
         let all = said.over(&below);
+        if place.is_framed && !place.is_initial {
+            let is_kept = all.frame.alignment().is_some();
+            self.lost.push((What::ParagraphFormat, if is_kept { How::Approximated } else { How::Dropped }));
+        }
         let props = said.beyond(&below, &all);
         let mut own = Vec::new();
         all.mark_room(&mut own);

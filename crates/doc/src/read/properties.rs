@@ -9,7 +9,7 @@ use docmeleon_text::{
 };
 use docmeleon_word::read::chars::Chars;
 use docmeleon_word::read::mixed;
-use docmeleon_word::read::paras::{Paras, Side, Tabs};
+use docmeleon_word::read::paras::{Frame, Paras, Side, Tabs};
 use docmeleon_word::read::signs::has_signs;
 use docmeleon_word::{Lost, mirrored};
 
@@ -419,18 +419,39 @@ pub(super) fn read_paras<'b>(
             0x244b => place.ends_cell = on,
             0x244c => place.ends_row |= on,
             0x442c => place.is_initial = matches!(prl.byte() & 7, 1 | 2),
-            0x2423 | 0x8418 | 0x8419 | 0x841a => place.is_framed |= prl.operand.iter().any(|&byte| byte != 0),
+            0x2423 | 0x8418 | 0x8419 | 0x841a => {
+                let is_said = prl.operand.iter().any(|&byte| byte != 0);
+                place.is_framed |= is_said;
+                match prl.code {
+                    0x8418 => paras.frame.at = Some(place_of_frame(prl.short())),
+                    0x841a => paras.frame.has_width = Some(is_said),
+                    _ => {}
+                }
+            }
             0xc63f | 0xc66f => place.is_changed |= on,
             _ => {}
         }
     }
     let depth = depth.unwrap_or(u32::from(is_in_table)).max(u32::from(is_in_table));
     place.depth = depth.saturating_add_signed(change);
+    if place.depth > 0 || place.is_initial {
+        // It is all of the table that is in the frame.
+        paras.frame = Frame::NONE;
+    }
     (paras, place)
 }
 
 fn room(prl: &Prl) -> Length {
     Length::twips(i64::from(prl.word().min(31_680)))
+}
+
+fn place_of_frame(number: i16) -> Alignment {
+    match number {
+        -4 => Alignment::Center,
+        // At the right, or at the outside: the first page is a right one.
+        -8 | -16 => Alignment::Right,
+        _ => Alignment::Left,
+    }
 }
 
 fn alignment(number: u8) -> Alignment {
