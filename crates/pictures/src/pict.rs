@@ -486,7 +486,8 @@ impl Reader<'_> {
             return Ok(());
         }
         if let Shape::Arc(_, start, sweep) = *shape {
-            if verb != Verb::Frame {
+            // A pen that is half as wide as the arc's oval fills it.
+            if verb != Verb::Frame || 2.0 * wide >= rect.width() || 2.0 * high >= rect.height() {
                 let mut path = Path::default();
                 path.go(rect.center());
                 path.arc(rect, start, sweep, false);

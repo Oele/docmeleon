@@ -209,7 +209,9 @@ impl<'a> Reader<'_, 'a> {
         let head = (|| {
             let (across, down) = (bytes.little()?, bytes.little()?);
             self.is_deep = bytes.byte()? != 0;
-            Some((across, down, self.rect(&mut bytes)?))
+            // What was shown of the plane, and what is drawn in it.
+            let (view, extent) = (self.rect(&mut bytes)?, self.rect(&mut bytes));
+            Some((across, down, if view.is_empty() { extent.unwrap_or(view) } else { view }))
         })();
         let Some((across, down, frame)) = head else { return Ok(None) };
         self.inch = if across == 0 { 1200.0 } else { across.into() };

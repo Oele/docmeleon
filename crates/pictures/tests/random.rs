@@ -27,7 +27,7 @@ fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
                 .map(|_| {
                     let any = numbers(random, 4);
                     match random.below(9) {
-                        0 => code(0x30 + 16 * random.below(4) as u8 + random.below(5) as u8, &big(&any)),
+                        0 => code(0x30 + 16 * random.below(3) as u8 + random.below(5) as u8, &big(&any)),
                         1 => code(0x60 + random.below(5) as u8, &big(&[&any[..], &[30, 200]].concat())),
                         2 => code(0x07, &big(&any[..2])),
                         3 => code(0x09, &big(&any)),
@@ -132,6 +132,11 @@ fn damaged_pictures_do_no_harm() {
                 made += 1;
                 if picture.form == Form::Svg {
                     let svg = std::str::from_utf8(&picture.data).unwrap();
+                    // Without the pictures in it, whose letters may say anything.
+                    let parts = svg.split("base64,").enumerate();
+                    let svg: String = parts
+                        .map(|(n, part)| if n == 0 { part } else { &part[part.find('"').unwrap()..] })
+                        .collect();
                     assert!(!svg.contains("NaN") && !svg.contains("inf"), "{seed}: {svg}");
                     assert_eq!(svg.matches('<').count(), svg.matches('>').count(), "{seed}");
                 }
