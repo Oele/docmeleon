@@ -9,6 +9,18 @@ use crate::names::{ADDRESSES, Of};
 /// How the names of all kinds of text documents start.
 const TEXT: &str = "application/vnd.oasis.opendocument.text";
 
+/// The same for OpenOffice 1, StarOffice 6 and StarOffice 7.
+const FIRST_TEXT: &str = "application/vnd.sun.xml.writer";
+
+/// Which format a file is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Edition {
+    /// OpenDocument.
+    OpenDocument,
+    /// That of OpenOffice 1, from which it was made. This library reads it, and does not write it.
+    OpenOffice1,
+}
+
 /// How a file has its parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Form {
@@ -37,7 +49,16 @@ pub struct File {
 
 /// Whether bytes are those of a text document in OpenDocument.
 pub fn is_odt(data: &[u8]) -> bool {
-    File::parse(data, &Limits::default()).is_ok()
+    is_of(data, Edition::OpenDocument)
+}
+
+/// Whether bytes are those of a text document of OpenOffice 1, StarOffice 6 or StarOffice 7.
+pub fn is_sxw(data: &[u8]) -> bool {
+    is_of(data, Edition::OpenOffice1)
+}
+
+fn is_of(data: &[u8], edition: Edition) -> bool {
+    File::parse(data, &Limits::default()).is_ok_and(|file| file.edition() == edition)
 }
 
 impl File {
@@ -50,13 +71,19 @@ impl File {
             Form::Package => kind_of_package(data, &mut budget)?,
             Form::Flat => kind_of_flat(data, &mut budget)?,
         };
-        let kind = kind.filter(|kind| kind.starts_with(TEXT)).ok_or(Error::NotThisFormat)?;
+        let is_text = |kind: &String| kind.starts_with(TEXT) || kind.starts_with(FIRST_TEXT);
+        let kind = kind.filter(is_text).ok_or(Error::NotThisFormat)?;
         Ok(File { form, kind, bytes: data.to_vec() })
     }
 
     /// The file's bytes: those that it was made of.
     pub fn to_bytes(&self) -> Vec<u8> {
         self.bytes.clone()
+    }
+
+    /// Which format it is in.
+    pub fn edition(&self) -> Edition {
+        if self.kind.starts_with(FIRST_TEXT) { Edition::OpenOffice1 } else { Edition::OpenDocument }
     }
 
     /// How it has its parts.
@@ -66,7 +93,7 @@ impl File {
 
     /// Whether it is a template: an example to begin new documents with.
     pub fn is_template(&self) -> bool {
-        self.kind.ends_with("-template")
+        self.kind.ends_with("-template") || self.kind.ends_with(".template")
     }
 
     /// Its parts, in the file's order. A flat file has one, without a name.
@@ -171,10 +198,12 @@ fn kind_of_package(data: &[u8], budget: &mut Budget) -> Result<Option<String>, E
         budget.work(part.data.len())?;
         let text = xml::decode(&part.data);
         for event in Xml::<Of>::new(&text) {
-            if let Event::Start(element) = event
-                && element.is(Of::Office, "text")
-            {
+            let Event::Start(element) = event else { continue };
+            if element.is(Of::Office, "text") {
                 return Ok(Some(TEXT.to_owned()));
+            }
+            if element.is(Of::Office, "document-content") && element.get("class") == Some("text") {
+                return Ok(Some(FIRST_TEXT.to_owned()));
             }
         }
     }
@@ -194,8 +223,12 @@ fn kind_of_flat(data: &[u8], budget: &mut Budget) -> Result<Option<String>, Erro
     budget.memory(text.len())?;
     for event in Xml::<Of>::new(&text) {
         if let Event::Start(element) = event {
-            let is_flat = element.is(Of::Office, "document");
-            return Ok(element.get("mimetype").filter(|_| is_flat).map(str::to_owned));
+            if !element.is(Of::Office, "document") {
+                return Ok(None);
+            }
+            let is_first = element.get("class") == Some("text");
+            let kind = element.get("mimetype").or(is_first.then_some(FIRST_TEXT));
+            return Ok(kind.map(str::to_owned));
         }
     }
     Ok(None)

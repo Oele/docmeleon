@@ -1,5 +1,6 @@
 //! Reading: from the parts of a file to a document.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -8,7 +9,8 @@ use docmeleon_packing::xml::{self, Event, Node, Xml};
 use docmeleon_packing::zip::Zip;
 use docmeleon_text::{Document, ListId, NoteKind, NoteNumbers, NumbersAgain, PictureId};
 
-use crate::file::{File, Form};
+use crate::file::{Edition, File, Form};
+use crate::first;
 use crate::layout::{Layout, NO_FIRST_LINE};
 use crate::names::Of;
 use crate::units;
@@ -35,9 +37,12 @@ use story::{Flow, Where};
 pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     let mut budget = Budget::new(limits);
     if file.form() == Form::Flat {
-        let text = xml::decode(file.bytes());
-        budget.memory(text.len())?;
+        let (text, is_broken) = text_of(file.bytes(), file.edition(), &mut budget)?;
         let mut reader = Reader::new(budget, None);
+        reader.is_first = file.edition() == Edition::OpenOffice1;
+        if is_broken {
+            reader.lose(What::Damage, How::Dropped);
+        }
         reader.part(&text)?;
         return reader.finish();
     }
@@ -53,9 +58,14 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
         is_whole &= part.as_ref().map_or(name != "content.xml", |part| part.is_whole);
         parts.push(part);
     }
-    let texts: Vec<_> = parts.iter().flatten().map(|part| xml::decode(&part.data)).collect();
-    budget.memory(texts.iter().map(|text| text.len()).sum())?;
+    let mut texts = Vec::new();
+    for part in parts.iter().flatten() {
+        let (text, is_broken) = text_of(&part.data, file.edition(), &mut budget)?;
+        is_whole &= !is_broken;
+        texts.push(text);
+    }
     let mut reader = Reader::new(budget, Some(&zip));
+    reader.is_first = file.edition() == Edition::OpenOffice1;
     if !is_whole {
         reader.lose(What::Damage, How::Dropped);
     }
@@ -63,6 +73,18 @@ pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
         reader.part(text)?;
     }
     reader.finish()
+}
+
+/// The text of a part, as OpenDocument has it. `true` if it is of the format before that, and something in it was no XML: nobody can
+/// see that any more later on.
+fn text_of<'b>(data: &'b [u8], edition: Edition, budget: &mut Budget) -> Result<(Cow<'b, str>, bool), Error> {
+    let text = xml::decode(data);
+    budget.memory(text.len())?;
+    if edition == Edition::OpenDocument {
+        return Ok((text, false));
+    }
+    let (text, is_broken) = first::newer(&text, budget)?;
+    Ok((text.into(), is_broken))
 }
 
 /// Whether the text needs a password.
@@ -122,6 +144,8 @@ struct Reader<'a> {
     shows_end_without_label: bool,
     /// Whether an item of a list begins where its list says, whatever its paragraph says of the first line.
     has_no_first_lines: bool,
+    /// The file is of OpenOffice 1: the level of a style for headings is ours, and not said there.
+    is_first: bool,
     layout: Layout,
     /// The number of the paragraph that is being read.
     paragraph: u64,
@@ -149,6 +173,7 @@ impl<'a> Reader<'a> {
             has_loose_tabs: false,
             shows_end_without_label: false,
             has_no_first_lines: false,
+            is_first: false,
             layout: Layout::default(),
             paragraph: 0,
             depth: 0,

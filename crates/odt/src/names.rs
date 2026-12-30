@@ -45,9 +45,20 @@ pub(crate) const ADDRESSES: [(Of, &str, &str); 14] = [
     (Of::LibreOffice, "loext", "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"),
 ];
 
-/// Addresses that some older files have for two of them: those of the standards that they were taken from.
-const FIRST_ADDRESSES: [(Of, &str); 2] =
-    [(Of::Fo, "http://www.w3.org/1999/XSL/Format"), (Of::Svg, "http://www.w3.org/2000/svg")];
+/// Addresses that some older files have for two of them: those of the standards that they were taken from. The others are those of
+/// OpenOffice 1.
+const FIRST_ADDRESSES: [(Of, &str); 10] = [
+    (Of::Fo, "http://www.w3.org/1999/XSL/Format"),
+    (Of::Svg, "http://www.w3.org/2000/svg"),
+    (Of::Office, "http://openoffice.org/2000/office"),
+    (Of::Style, "http://openoffice.org/2000/style"),
+    (Of::Text, "http://openoffice.org/2000/text"),
+    (Of::Table, "http://openoffice.org/2000/table"),
+    (Of::Draw, "http://openoffice.org/2000/drawing"),
+    (Of::Meta, "http://openoffice.org/2000/meta"),
+    (Of::Config, "http://openoffice.org/2001/config"),
+    (Of::Manifest, "http://openoffice.org/2001/manifest"),
+];
 
 impl Vocabulary for Of {
     const NONE: Of = Of::Plain;

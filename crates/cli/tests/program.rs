@@ -108,6 +108,7 @@ fn says_what_is_wrong() {
         "abw   AbiWord, to read only",
         "rft   DCA/RFT, to read only",
         "odt   OpenDocument text",
+        "sxw   OpenOffice 1 text, to read only",
         "rtf   Rich Text Format",
         "txt   SimpleText and TeachText, to read only",
         "wps   Works for the Macintosh, to read only",

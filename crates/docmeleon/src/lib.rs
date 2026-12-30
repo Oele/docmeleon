@@ -167,6 +167,9 @@ pub enum Format {
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
+    /// Text documents of OpenOffice 1, StarOffice 6 and StarOffice 7, and their templates; they are read only.
+    #[cfg(feature = "odt")]
+    OpenOffice1,
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
@@ -270,6 +273,8 @@ impl Format {
         Format::Dca,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
+        #[cfg(feature = "odt")]
+        Format::OpenOffice1,
         #[cfg(feature = "rtf")]
         Format::Rtf,
         #[cfg(feature = "simpletext")]
@@ -349,6 +354,8 @@ impl Format {
             Format::Dca => "DCA/RFT",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
+            #[cfg(feature = "odt")]
+            Format::OpenOffice1 => "OpenOffice 1 text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
             #[cfg(feature = "simpletext")]
@@ -423,6 +430,8 @@ impl Format {
             Format::Dca => "rft",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
+            #[cfg(feature = "odt")]
+            Format::OpenOffice1 => "sxw",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
             #[cfg(feature = "simpletext")]
@@ -455,6 +464,8 @@ impl Format {
             Format::Word6 | Format::Word2 | Format::MacWord => false,
             #[cfg(feature = "dosword")]
             Format::MacWord1 => false,
+            #[cfg(feature = "odt")]
+            Format::OpenOffice1 => false,
             #[cfg(feature = "wordperfect")]
             Format::WordPerfect4 => false,
             #[cfg(feature = "wordperfect")]
@@ -617,7 +628,9 @@ impl Format {
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
-            Format::OpenDocument => Match::No,
+            Format::OpenOffice1 if docmeleon_odt::is_sxw(data) => Match::Sure,
+            #[cfg(feature = "odt")]
+            Format::OpenDocument | Format::OpenOffice1 => Match::No,
             #[cfg(feature = "rtf")]
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
@@ -898,7 +911,10 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "odt")]
-        Format::OpenDocument => {
+        Format::OpenDocument | Format::OpenOffice1 => {
+            if docmeleon_odt::is_sxw(data) != (format == Format::OpenOffice1) {
+                return Err(Error::NotThisFormat);
+            }
             let (document, losses) = docmeleon_odt::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
@@ -1026,6 +1042,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::AbiWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dca")]
         Format::Dca => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "odt")]
+        Format::OpenOffice1 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenDocument => {
             let (data, losses) = docmeleon_odt::save(document, limits)?;

@@ -21,6 +21,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
+| OpenOffice 1 and StarOffice 6 and 7 text (.sxw, .stw) | yes | no | [about it](docs/sxw.md) |
 | PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS | yes | no | [about it](docs/pfswrite.md) |
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |

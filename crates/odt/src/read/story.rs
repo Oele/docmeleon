@@ -362,6 +362,7 @@ impl<'a> Reader<'a> {
         }
         stand.paras.outline_level = match resolved.paras_below.outline_level {
             None if level == 0 => None,
+            Some(_) if level == 0 && self.is_first => None,
             _ => Some(level),
         };
 
