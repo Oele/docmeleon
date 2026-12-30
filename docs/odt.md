@@ -84,6 +84,7 @@ This is of LibreOffice 26.2, the only one that was tried.
 - **A section that goes on in the midst of a page** has no margins or headers of its own here, so one that has them starts a page. That is told. If it was at the start of a page already, there is no empty page between.
 - **The room above and below a paragraph,** and whether there is none between two of the same style, are three properties in the standard and one in LibreOffice: what a style does not say is nothing there, and not what
   the style below it says. The writer says all three as soon as one is said.
+- **Tab stops in the default style** do nothing in LibreOffice. The writer says them again in each style that is based on none, and in "Standard", which it makes if the document has none; the reader knows that one for its own and does not make a style of it.
 - **A page that says no margins** has 2 cm in LibreOffice, and so here. So far tab stops are apart if a file does not say it, too; in an `.fodt` LibreOffice has 1.25 cm for that.
 - **A table that does not say where it stands,** or says no width, takes all of the width that is there, whatever else it says. The width of a table goes before those of its columns.
 - **Lists that say where their labels stand as before 2009** count that from the margin of the paragraph. In the newer way the paragraph's own margin goes before the list's.

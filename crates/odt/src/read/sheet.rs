@@ -209,11 +209,24 @@ impl<'a> Reader<'a> {
                 (Of::Style, "style") => {
                     let Some(at) = family else { continue };
                     let family = [Family::Paragraph, Family::Text].into_iter().find(|f| *f as usize == at);
+                    let says_nothing = match &node.children[..] {
+                        [] => true,
+                        [said] => {
+                            // What the default style says as well.
+                            let defaults = self.sheet.defaults[at].as_ref();
+                            let defaults = defaults.and_then(|all| all.child("paragraph-properties"));
+                            (said.of, said.name) == (Of::Style, "paragraph-properties")
+                                && said.attributes.is_empty()
+                                && said.children.len() == 1
+                                && defaults.and_then(|all| all.child("tab-stops")) == said.children.first()
+                        }
+                        _ => false,
+                    };
                     // One that says nothing but that it comes after itself is there for its name only: see the writer.
                     let is_nothing = at == Family::Paragraph as usize
                         && name == USUAL
                         && node.get("next-style-name") == Some(USUAL)
-                        && node.children.is_empty()
+                        && says_nothing
                         && node.attributes.len() == 3;
                     let is_new = is_common && !is_nothing && !set.styles[at].contains_key(&name);
                     if let Some(family) = family.filter(|_| is_new) {

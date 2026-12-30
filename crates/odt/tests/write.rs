@@ -640,6 +640,30 @@ fn letters_closer_in_pairs() {
     assert_eq!(runs, [Some(false), Some(true), Some(false)]);
 }
 
+/// LibreOffice does not look for them in the default style.
+#[test]
+fn tab_stops_of_the_whole_document_stand_in_the_styles_too() {
+    let mut document = document(vec![plain("a")]);
+    let tabs = vec![TabStop { position: Length::points(50), ..TabStop::default() }];
+    document.default_paras.tabs = Some(tabs);
+    let count = |document: &Document| written(document).styles.matches("style:position=\"50pt\"").count();
+    assert_eq!(count(&document), 2);
+    let (file, losses) = write(&document, &Limits::default()).unwrap();
+    assert!(losses.is_empty());
+    let (again, _) = open(&file.to_bytes(), &Limits::default()).unwrap();
+    assert_eq!(again.default_paras.tabs, document.default_paras.tabs);
+    assert!(again.styles.is_empty());
+
+    // One that is based on another has them from there.
+    let style = |name: &str, base| Style { name: name.into(), based_on: base, ..Style::default() };
+    document.styles = vec![style("Standard", None), style("Body", Some(StyleId(0))), style("Free", None)];
+    assert_eq!(count(&document), 3);
+    let (file, _) = write(&document, &Limits::default()).unwrap();
+    let (again, _) = open(&file.to_bytes(), &Limits::default()).unwrap();
+    assert_eq!(again.styles.len(), 3);
+    assert!(again.styles.iter().all(|style| style.paras.is_empty()));
+}
+
 /// LibreOffice gives paragraphs of notes, headers and footers that name no style one of its own, with other tab stops and sizes.
 #[test]
 fn text_beside_the_main_one_names_the_usual_style() {

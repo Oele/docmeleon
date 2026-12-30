@@ -182,7 +182,7 @@ impl Writer<'_> {
             self.losses.add(What::Note, How::Dropped, Place::Document);
         }
         common.push_str(&self.note_styles());
-        if self.needs_usual {
+        if self.needs_usual || self.tabs_for_all().is_some() {
             common.push_str(&self.usual_style());
         }
         let all =

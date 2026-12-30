@@ -5,7 +5,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use docmeleon_core::{Error, How, Length, What};
-use docmeleon_text::{CharProps, NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, StyleId, StyleKind};
+use docmeleon_text::{
+    CharProps, NoteKind, NoteNumbers, NumbersAgain, ParaProps, Style, StyleId, StyleKind, TabKind, TabStop,
+};
 
 use super::props::{Said, chars, is_kerned, kerning, margins, paras};
 use super::tags::Tags;
@@ -139,14 +141,36 @@ impl Writer<'_> {
         Ok(out.finish())
     }
 
-    /// The usual style, if the document has none of that name. It says nothing, and by what comes after it the reader knows that it
-    /// is not the document's.
+    /// The tab stops of the whole document. LibreOffice does not look for them in the default style, so that all styles that are
+    /// based on none say them too.
+    pub(super) fn tabs_for_all(&self) -> Option<Vec<TabStop>> {
+        let tabs = self.document.default_paras.tabs.iter().flatten();
+        let tabs: Vec<_> = tabs.filter(|tab| tab.kind != TabKind::Bar).cloned().collect();
+        (!tabs.is_empty()).then_some(tabs)
+    }
+
+    /// The usual style, if the document has none of that name. It says nothing that the default style does not say, and by what comes
+    /// after it the reader knows that it is not the document's.
     pub(super) fn usual_style(&self) -> String {
         let mut out = Tags::default();
         let mut styles = self.document.styles.iter().zip(&self.names);
         if !styles.any(|(style, name)| style.kind == StyleKind::Paragraph && name == USUAL) {
             out.start("style:style").say("style:name", USUAL).say("style:family", "paragraph");
-            out.say("style:next-style-name", USUAL).end().line();
+            out.say("style:next-style-name", USUAL);
+            let from_indent = self.layout.has_tabs_from_indent;
+            paras(
+                &mut out,
+                &Said {
+                    tabs_from: if from_indent {
+                        margins(&self.document.default_paras).0
+                    } else {
+                        Length::ZERO
+                    },
+                    paras: ParaProps { tabs: self.tabs_for_all(), ..ParaProps::default() },
+                    ..Said::default()
+                },
+            );
+            out.end().line();
         }
         out.finish()
     }
@@ -266,7 +290,10 @@ impl Writer<'_> {
         }
         let at = self.paras_at(own_paras, Some(id));
         let below = self.paras_at(&ParaProps::default(), base);
-        let said = self.said(own_paras, &at, &below);
+        let mut said = self.said(own_paras, &at, &below);
+        if base.is_none() && said.paras.tabs.is_none() {
+            said.paras.tabs = self.tabs_for_all();
+        }
         paras(out, &said);
         chars(out, &look, raised.unwrap_or_default(), own_paras.hyphenation);
         out.end().line();
@@ -319,7 +346,7 @@ impl Writer<'_> {
     fn placeable(&mut self, mut said: Said) -> Said {
         if let Some(tabs) = &mut said.paras.tabs {
             let count = tabs.len();
-            tabs.retain(|tab| tab.kind != docmeleon_text::TabKind::Bar);
+            tabs.retain(|tab| tab.kind != TabKind::Bar);
             if tabs.len() < count {
                 self.lose(What::ParagraphFormat, How::Dropped);
             }
