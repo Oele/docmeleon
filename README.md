@@ -17,6 +17,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | AppleWorks GS for the Apple IIgs | yes | no | [about it](docs/appleworks-gs.md) |
 | Applix Words (.aw, .ah) | yes | no | [about it](docs/applix.md) |
 | Atari Works (.stw) | yes | no | [about it](docs/atariworks.md) |
+| ChiWriter for DOS (.chi) | yes | no | [about it](docs/chiwriter.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |

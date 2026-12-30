@@ -157,6 +157,19 @@ pub fn atari_st(byte: u8) -> char {
     byte.checked_sub(0x80).map_or(char::from(byte), |at| ATARI_ST[usize::from(at)])
 }
 
+/// The letters of Czech and Slovak as the brothers Kamenický put them in the set of the first PCs, from 0x80 on; the rest is as it was.
+const KAMENICKY: [char; 46] = [
+    'Č', 'ü', 'é', 'ď', 'ä', 'Ď', 'Ť', 'č', 'ě', 'Ě', 'Ĺ', 'Í', 'ľ', 'ĺ', 'Ä', 'Á', 'É', 'ž', 'Ž', 'ô', 'ö',
+    'Ó', 'ů', 'Ú', 'ý', 'Ö', 'Ü', 'Š', 'Ľ', 'Ý', 'Ř', 'ť', 'á', 'í', 'ó', 'ú', 'ň', 'Ň', 'Ů', 'Ô', 'š', 'ř',
+    'ŕ', 'Ŕ', '¼', '§',
+];
+
+/// The character of a byte in the set of the brothers Kamenický.
+pub fn kamenicky(byte: u8) -> char {
+    let own = byte.checked_sub(0x80).and_then(|at| KAMENICKY.get(usize::from(at)).copied());
+    own.unwrap_or_else(|| decode(437, &[byte]).chars().next().unwrap_or(UNKNOWN))
+}
+
 /// A name or another short text in Mac OS Roman.
 pub fn mac_roman_text(bytes: &[u8]) -> String {
     bytes.iter().map(|&byte| old_mac_roman(byte)).collect()

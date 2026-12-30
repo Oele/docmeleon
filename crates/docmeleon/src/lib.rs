@@ -38,6 +38,8 @@ pub use docmeleon_appleworksgs as appleworksgs;
 pub use docmeleon_applix as applix;
 #[cfg(feature = "atariworks")]
 pub use docmeleon_atariworks as atariworks;
+#[cfg(feature = "chiwriter")]
+pub use docmeleon_chiwriter as chiwriter;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -205,6 +207,9 @@ pub enum Format {
     /// Framework II to IV for DOS, outlines with text, spreadsheets and databases in them: only to read.
     #[cfg(feature = "framework")]
     Framework,
+    /// ChiWriter for DOS, texts with formulas: only to read.
+    #[cfg(feature = "chiwriter")]
+    ChiWriter,
     /// Word on the pocket computers of Psion: the Series 3 and the Series 5, and those like them; it is read only.
     #[cfg(feature = "psion")]
     PsionWord,
@@ -360,6 +365,8 @@ impl Format {
         Format::IbmWorks,
         #[cfg(feature = "framework")]
         Format::Framework,
+        #[cfg(feature = "chiwriter")]
+        Format::ChiWriter,
         #[cfg(feature = "psion")]
         Format::PsionWord,
         #[cfg(feature = "quill")]
@@ -475,6 +482,8 @@ impl Format {
             Format::IbmWorks => "IBM Works for OS/2",
             #[cfg(feature = "framework")]
             Format::Framework => "Framework",
+            #[cfg(feature = "chiwriter")]
+            Format::ChiWriter => "ChiWriter",
             #[cfg(feature = "psion")]
             Format::PsionWord => "Psion Word",
             #[cfg(feature = "quill")]
@@ -585,6 +594,8 @@ impl Format {
             Format::IbmWorks => "lwp",
             #[cfg(feature = "framework")]
             Format::Framework => "fw3",
+            #[cfg(feature = "chiwriter")]
+            Format::ChiWriter => "chi",
             #[cfg(feature = "psion")]
             Format::PsionWord => "wrd",
             #[cfg(feature = "quill")]
@@ -723,6 +734,8 @@ impl Format {
             Format::Framework => false,
             #[cfg(feature = "signum")]
             Format::Signum => false,
+            #[cfg(feature = "chiwriter")]
+            Format::ChiWriter => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -856,6 +869,10 @@ impl Format {
             Format::Framework if docmeleon_framework::is_framework(data) => Match::Sure,
             #[cfg(feature = "framework")]
             Format::Framework => Match::No,
+            #[cfg(feature = "chiwriter")]
+            Format::ChiWriter if docmeleon_chiwriter::is_chiwriter(data) => Match::Sure,
+            #[cfg(feature = "chiwriter")]
+            Format::ChiWriter => Match::No,
             #[cfg(feature = "psion")]
             Format::PsionWord if docmeleon_psion::is_psion(data) => Match::Sure,
             #[cfg(feature = "psion")]
@@ -1213,6 +1230,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_framework::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "chiwriter")]
+        Format::ChiWriter => {
+            let (document, losses) = docmeleon_chiwriter::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "psion")]
         Format::PsionWord => {
             let (document, losses) = docmeleon_psion::open(data, limits)?;
@@ -1415,6 +1437,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::IbmWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "framework")]
         Format::Framework => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "chiwriter")]
+        Format::ChiWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "psion")]
         Format::PsionWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "quill")]

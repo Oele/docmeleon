@@ -30,6 +30,7 @@ dependencies = [
  "docmeleon-appleworksgs",
  "docmeleon-applix",
  "docmeleon-atariworks",
+ "docmeleon-chiwriter",
  "docmeleon-clarisworks",
  "docmeleon-core",
  "docmeleon-dca",
@@ -125,6 +126,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-atariworks"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-chiwriter"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

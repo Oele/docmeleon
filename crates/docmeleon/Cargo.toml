@@ -14,6 +14,7 @@ default = [
     "appleworksgs",
     "applix",
     "atariworks",
+    "chiwriter",
     "clarisworks",
     "dca",
     "describe",
@@ -97,6 +98,8 @@ describe = ["dep:docmeleon-describe"]
 ibmworks = ["dep:docmeleon-ibmworks"]
 # Framework for DOS, to read.
 framework = ["dep:docmeleon-framework"]
+# ChiWriter for DOS, to read.
+chiwriter = ["dep:docmeleon-chiwriter"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -149,6 +152,7 @@ docmeleon-appleworks = { workspace = true, optional = true }
 docmeleon-appleworksgs = { workspace = true, optional = true }
 docmeleon-applix = { workspace = true, optional = true }
 docmeleon-atariworks = { workspace = true, optional = true }
+docmeleon-chiwriter = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-dca = { workspace = true, optional = true }
