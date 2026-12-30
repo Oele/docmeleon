@@ -108,10 +108,27 @@ fn styles_of_one_name() {
         ..Document::default()
     };
     let (styles, losses) = part(&document, "word/styles.xml");
-    let names: Vec<&str> =
-        styles.split("<w:name w:val=\"").skip(1).map(|rest| rest.split('"').next().unwrap()).collect();
-    assert_eq!(names, ["Normal", "heading 1", "HEADING 1 2", "Mine", "mine", "Mine 2", "Style 6"]);
+    assert_eq!(names(&styles), ["Normal", "heading 1", "HEADING 1 2", "Mine", "mine", "Mine 2", "Style 6"]);
     assert!(losses.count(What::Style) >= 3);
+}
+
+fn names(styles: &str) -> Vec<&str> {
+    styles.split("<w:name w:val=\"").skip(1).map(|rest| rest.split('"').next().unwrap()).collect()
+}
+
+#[test]
+fn normal_is_a_style_of_paragraphs() {
+    let letters = || Style { name: "Normal".into(), kind: StyleKind::Character, ..Style::default() };
+    // Without one of the document's own there is Word's.
+    let document = Document { styles: vec![letters()], ..Document::default() };
+    let (styles, losses) = part(&document, "word/styles.xml");
+    assert_eq!(names(&styles), ["Normal", "Normal 2"]);
+    assert_eq!(losses.count(What::Style), 1);
+    // The document's own keeps the name, wherever it stands.
+    let paras = Style { name: "Normal".into(), ..Style::default() };
+    let document = Document { styles: vec![letters(), paras, letters()], ..Document::default() };
+    let (styles, _) = part(&document, "word/styles.xml");
+    assert_eq!(names(&styles), ["Normal 2", "Normal", "Normal 3"]);
 }
 
 #[test]

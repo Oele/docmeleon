@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use docmeleon_core::{Budget, Error, How, What};
 use docmeleon_packing::xml::escape;
-use docmeleon_text::{Document, ParaProps, StyleId, StyleKind};
+use docmeleon_text::{Document, ParaProps, Style, StyleId, StyleKind};
 use docmeleon_word::Lost;
 use docmeleon_word::write::lists::Numbers;
 use docmeleon_word::write::paras::to_say;
@@ -124,7 +124,20 @@ impl Styles {
             }
             new
         };
+        // This name is that of the style that paragraphs have, also if no other one of the document has it.
+        const NORMAL: &str = "normal";
+        let is_normal = |style: &Style| style.name.trim().eq_ignore_ascii_case(NORMAL);
+        let normal = document
+            .styles
+            .iter()
+            .take(MOST)
+            .position(|style| style.kind == StyleKind::Paragraph && is_normal(style));
         for (i, style) in document.styles.iter().take(MOST).enumerate() {
+            if normal == Some(i) {
+                taken.remove(NORMAL);
+            } else if is_normal(style) {
+                taken.insert(NORMAL.to_owned());
+            }
             let mut room = LONGEST;
             let mut has_room = |c: &char| {
                 room = room.saturating_sub(c.len_utf16());
