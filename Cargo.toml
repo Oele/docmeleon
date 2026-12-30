@@ -43,6 +43,7 @@ docmeleon-word = { path = "crates/word" }
 docmeleon-wordpro = { path = "crates/wordpro" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordstar = { path = "crates/wordstar" }
+docmeleon-wordstar2000 = { path = "crates/wordstar2000" }
 docmeleon-wordworth = { path = "crates/wordworth" }
 docmeleon-works = { path = "crates/works" }
 docmeleon-write = { path = "crates/write" }

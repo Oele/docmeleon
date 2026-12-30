@@ -103,6 +103,7 @@ fn says_what_is_wrong() {
         "pap   Papyrus, to read only",
         "awgs  AppleWorks GS, to read only",
         "aw    Applix Words, to read only",
+        "ws2   WordStar 2000, to read only",
         "wd5   Word for DOS",
         "doc   Word 1 for the Macintosh, to read only",
         "mw    MacWrite 1 to 5",

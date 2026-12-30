@@ -35,6 +35,7 @@ default = [
     "wordperfect",
     "wordpro",
     "wordstar",
+    "wordstar2000",
     "wordworth",
     "works",
     "write",
@@ -70,6 +71,8 @@ papyrus = ["dep:docmeleon-papyrus"]
 appleworksgs = ["dep:docmeleon-appleworksgs"]
 # Applix Words, to read.
 applix = ["dep:docmeleon-applix"]
+# WordStar 2000, to read.
+wordstar2000 = ["dep:docmeleon-wordstar2000"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -134,6 +137,7 @@ docmeleon-text602 = { workspace = true, optional = true }
 docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-wordpro = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }
+docmeleon-wordstar2000 = { workspace = true, optional = true }
 docmeleon-wordworth = { workspace = true, optional = true }
 docmeleon-works = { workspace = true, optional = true }
 docmeleon-write = { workspace = true, optional = true }

@@ -87,6 +87,8 @@ pub use docmeleon_wordperfect as wordperfect;
 pub use docmeleon_wordpro as wordpro;
 #[cfg(feature = "wordstar")]
 pub use docmeleon_wordstar as wordstar;
+#[cfg(feature = "wordstar2000")]
+pub use docmeleon_wordstar2000 as wordstar2000;
 #[cfg(feature = "wordworth")]
 pub use docmeleon_wordworth as wordworth;
 #[cfg(feature = "works")]
@@ -158,6 +160,9 @@ pub enum Format {
     /// Applix Words, the word processor of Applixware for Unix and Linux: only to read.
     #[cfg(feature = "applix")]
     ApplixWords,
+    /// WordStar 2000 for the IBM PC: only to read.
+    #[cfg(feature = "wordstar2000")]
+    WordStar2000,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -281,6 +286,8 @@ impl Format {
         Format::AppleWorksGs,
         #[cfg(feature = "applix")]
         Format::ApplixWords,
+        #[cfg(feature = "wordstar2000")]
+        Format::WordStar2000,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -370,6 +377,8 @@ impl Format {
             Format::AppleWorksGs => "AppleWorks GS",
             #[cfg(feature = "applix")]
             Format::ApplixWords => "Applix Words",
+            #[cfg(feature = "wordstar2000")]
+            Format::WordStar2000 => "WordStar 2000",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -454,6 +463,8 @@ impl Format {
             Format::AppleWorksGs => "awgs",
             #[cfg(feature = "applix")]
             Format::ApplixWords => "aw",
+            #[cfg(feature = "wordstar2000")]
+            Format::WordStar2000 => "ws2",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -554,6 +565,8 @@ impl Format {
             Format::AppleWorksGs => false,
             #[cfg(feature = "applix")]
             Format::ApplixWords => false,
+            #[cfg(feature = "wordstar2000")]
+            Format::WordStar2000 => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -659,6 +672,10 @@ impl Format {
             Format::ApplixWords if docmeleon_applix::is_applix(data) => Match::Sure,
             #[cfg(feature = "applix")]
             Format::ApplixWords => Match::No,
+            #[cfg(feature = "wordstar2000")]
+            Format::WordStar2000 if docmeleon_wordstar2000::is_wordstar_2000(data) => Match::Sure,
+            #[cfg(feature = "wordstar2000")]
+            Format::WordStar2000 => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -954,6 +971,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_applix::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordstar2000")]
+        Format::WordStar2000 => {
+            let (document, losses) = docmeleon_wordstar2000::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -1112,6 +1134,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::AppleWorksGs => Err(Error::UnsupportedVersion),
         #[cfg(feature = "applix")]
         Format::ApplixWords => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordstar2000")]
+        Format::WordStar2000 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

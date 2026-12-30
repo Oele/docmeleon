@@ -19,12 +19,12 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
-| Papyrus for the Atari, OS/2, Windows and the Mac | yes | no | [about it](docs/papyrus.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | OpenOffice 1 and StarOffice 6 and 7 text (.sxw, .stw) | yes | no | [about it](docs/sxw.md) |
+| Papyrus for the Atari, OS/2, Windows and the Mac | yes | no | [about it](docs/papyrus.md) |
 | PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS | yes | no | [about it](docs/pfswrite.md) |
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
@@ -45,6 +45,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | WordPerfect 4 | yes | no | [about it](docs/wordperfect4.md) |
 | WordPerfect 5.0 and 5.1 | yes | version 5.1 | [about it](docs/wordperfect.md) |
 | WordPerfect 6 and later (.wpd) | yes | yes | [about it](docs/wordperfect6.md) |
+| WordStar 2000 | yes | no | [about it](docs/wordstar2000.md) |
 | WordStar 3 to 7 | yes | version 5.5 | [about it](docs/wordstar.md) |
 | Wordworth for the Amiga and for Windows | yes | no | [about it](docs/wordworth.md) |
 | Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
