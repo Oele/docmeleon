@@ -109,6 +109,7 @@ fn says_what_is_wrong() {
         "pgf   Paige, to read only",
         "dwp   DeScribe, to read only",
         "lwp   IBM Works for OS/2, to read only",
+        "fw3   Framework, to read only",
         "wrd   Psion Word, to read only",
         "doc   Quill, to read only",
         "wd5   Word for DOS",

@@ -39,6 +39,7 @@ dependencies = [
  "docmeleon-dosword",
  "docmeleon-finalwriter",
  "docmeleon-firstword",
+ "docmeleon-framework",
  "docmeleon-fullwrite",
  "docmeleon-geowrite",
  "docmeleon-ibmworks",
@@ -216,6 +217,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-firstword"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-framework"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

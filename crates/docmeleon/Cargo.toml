@@ -22,6 +22,7 @@ default = [
     "dosword",
     "finalwriter",
     "firstword",
+    "framework",
     "fullwrite",
     "geowrite",
     "ibmworks",
@@ -93,6 +94,8 @@ paige = ["dep:docmeleon-paige"]
 describe = ["dep:docmeleon-describe"]
 # IBM Works for OS/2, to read.
 ibmworks = ["dep:docmeleon-ibmworks"]
+# Framework for DOS, to read.
+framework = ["dep:docmeleon-framework"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -152,6 +155,7 @@ docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
+docmeleon-framework = { workspace = true, optional = true }
 docmeleon-fullwrite = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
