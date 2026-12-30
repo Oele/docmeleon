@@ -310,3 +310,20 @@ fn more_notes_than_word_has_numbers_for() {
     let Block::Paragraph(p) = &last.blocks[0] else { panic!() };
     assert_eq!((now.notes.len(), &p.inlines[..]), (count as usize, &[Inline::text("32783")][..]));
 }
+
+#[test]
+fn tables_below_each_other_are_one() {
+    let table = |widths: &[i64]| {
+        let cell = |&width: &i64| Cell { width: Length::twips(width), ..Cell::default() };
+        Block::Table(Table { rows: vec![Row { cells: widths.iter().map(cell).collect(), ..Row::default() }] })
+    };
+    let (body, losses) =
+        part(&with(vec![table(&[1000, 3000]), table(&[2000]), paragraph(vec![])]), "word/document.xml");
+    assert_eq!(body.matches("<w:tbl>").count(), 1);
+    // Its columns are those of both.
+    let columns: Vec<&str> =
+        body.split("<w:gridCol w:w=\"").skip(1).map(|c| c.split('"').next().unwrap()).collect();
+    assert_eq!(columns, ["1000", "1000", "2000"]);
+    assert!(body.contains("<w:gridAfter w:val=\"1\"/>"), "{body}");
+    assert_eq!(losses.count(What::Table), 1);
+}

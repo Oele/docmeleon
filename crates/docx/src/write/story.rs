@@ -41,12 +41,16 @@ impl<'a> Writer<'a> {
                 Block::Paragraph(p) => {
                     self.write_paragraph(p, ends.filter(|_| i + 1 == blocks.len()))?;
                 }
-                Block::Table(table) => {
-                    if matches!(blocks.get(i + 1), Some(Block::Table(_))) {
-                        // Word shows them as one if there is nothing between them.
-                        self.lose(What::Table, How::Approximated);
-                    }
-                    self.table(table)?;
+                Block::Table(_) if i > 0 && matches!(blocks[i - 1], Block::Table(_)) => {
+                    // Word shows them as one if there is nothing between them.
+                    self.lose(What::Table, How::Approximated);
+                }
+                Block::Table(_) => {
+                    let tables = blocks[i..].iter().map_while(|block| match block {
+                        Block::Table(table) => Some(table),
+                        Block::Paragraph(_) => None,
+                    });
+                    self.table(&tables.collect::<Vec<_>>())?;
                 }
             }
         }

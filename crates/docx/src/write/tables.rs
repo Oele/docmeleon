@@ -10,13 +10,18 @@ use super::Writer;
 use super::properties::{alignment, border, put, shade};
 
 impl<'a> Writer<'a> {
-    pub(super) fn table(&mut self, table: &'a Table) -> Result<(), Error> {
-        let (rows, below) = place(table, &mut self.lost, &mut self.budget)?;
+    /// Writes tables with nothing between them, which are one in Word: other programs show its columns only if they are said together.
+    pub(super) fn table(&mut self, tables: &[&'a Table]) -> Result<(), Error> {
+        let mut placed = Vec::with_capacity(tables.len());
+        for table in tables {
+            placed.push(place(table, &mut self.lost, &mut self.budget)?);
+        }
         self.tell();
-        let Some(first) = rows.first().map(|placed| placed.row) else {
+        let all = || placed.iter().flat_map(|(rows, _)| rows);
+        let Some(first) = all().next().map(|placed| placed.row) else {
             return Ok(());
         };
-        let mut columns: Vec<i64> = rows.iter().flat_map(|placed| placed.edges.iter().copied()).collect();
+        let mut columns: Vec<i64> = all().flat_map(|placed| placed.edges.iter().copied()).collect();
         columns.sort_unstable();
         columns.dedup();
         let (left, right) = (columns[0], columns[columns.len() - 1]);
@@ -34,8 +39,10 @@ impl<'a> Writer<'a> {
             put!(out, "<w:gridCol w:w=\"{}\"/>", pair[1] - pair[0]);
         }
         out.push_str("</w:tblGrid>");
-        for (r, placed) in rows.iter().enumerate() {
-            self.row(placed, r, first, &columns, &below)?;
+        for (rows, below) in &placed {
+            for (r, placed) in rows.iter().enumerate() {
+                self.row(placed, r, first, &columns, below)?;
+            }
         }
         self.part.text.push_str("</w:tbl>");
         self.pay()
