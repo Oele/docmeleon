@@ -1,9 +1,9 @@
-//! Letters, and the names of fonts.
+//! Which letters the bytes are.
 
-use docmeleon_packing::{charset, windows_font};
+use docmeleon_packing::charset;
 
 /// The letters of OS/2 in the west of Europe, and in its middle.
-const WEST: u16 = 850;
+pub(crate) const WEST: u16 = 850;
 const MIDDLE: u16 = 852;
 /// Where the letters of fonts with signs are.
 const SIGNS: u32 = 0xf000;
@@ -35,53 +35,9 @@ pub(crate) fn letter(byte: u8, page: u16, has_signs: bool) -> char {
     }
 }
 
-/// A font by the name that OS/2 has for it, which says how it looks.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Face {
-    pub family: String,
-    pub is_bold: bool,
-    pub is_italic: bool,
-    pub has_signs: bool,
-}
-
-pub(crate) fn face(name: &[u8]) -> Face {
-    let name = charset::decode(WEST, name);
-    let mut rest = name.trim();
-    let (mut is_bold, mut is_italic) = (false, false);
-    loop {
-        let ends_with = |end: &str| rest.strip_suffix(end).map(str::trim_end).filter(|rest| !rest.is_empty());
-        if let Some(short) = ends_with(" Bold") {
-            (rest, is_bold) = (short, true);
-        } else if let Some(short) = ends_with(" Italic").or_else(|| ends_with(" Oblique")) {
-            (rest, is_italic) = (short, true);
-        } else {
-            break;
-        }
-    }
-    // The upright one of Times and others: "Times Roman", but not "Times New Roman".
-    if let Some(short) = rest.strip_suffix(" Roman").filter(|short| !short.ends_with(" New")) {
-        rest = short;
-    }
-    Face { family: rest.to_owned(), is_bold, is_italic, has_signs: windows_font::has_signs(rest) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_of_fonts() {
-        let of = |name: &str| {
-            let face = face(name.as_bytes());
-            (face.family, face.is_bold, face.is_italic)
-        };
-        assert_eq!(of("Helvetica Bold Italic"), ("Helvetica".into(), true, true));
-        assert_eq!(of("Courier Oblique"), ("Courier".into(), false, true));
-        assert_eq!(of("Times New Roman Bold"), ("Times New Roman".into(), true, false));
-        assert_eq!(of("Times Roman"), ("Times".into(), false, false));
-        assert_eq!(of(" Bold"), ("Bold".into(), false, false));
-        assert!(face(b"ZapfDingbats").has_signs);
-    }
 
     #[test]
     fn where_letters_are_from() {

@@ -16,6 +16,7 @@ docmeleon-amipro = { path = "crates/amipro" }
 docmeleon-appleworks = { path = "crates/appleworks" }
 docmeleon-appleworksgs = { path = "crates/appleworksgs" }
 docmeleon-applix = { path = "crates/applix" }
+docmeleon-atariworks = { path = "crates/atariworks" }
 docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
 docmeleon-dca = { path = "crates/dca" }
@@ -28,6 +29,7 @@ docmeleon-firstword = { path = "crates/firstword" }
 docmeleon-geowrite = { path = "crates/geowrite" }
 docmeleon-ibmworks = { path = "crates/ibmworks" }
 docmeleon-fullwrite = { path = "crates/fullwrite" }
+docmeleon-kindwords = { path = "crates/kindwords" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }

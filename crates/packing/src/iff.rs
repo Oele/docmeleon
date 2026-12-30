@@ -7,8 +7,9 @@
 /// The name of a chunk, or of a form.
 pub type Name = [u8; 4];
 
-/// The name of a chunk that has chunks in it.
+/// The names of chunks that have chunks in them: one of all kinds, and one of forms.
 const FORM: Name = *b"FORM";
+const LIST: Name = *b"CAT ";
 /// How long the name and the length are.
 const HEAD: usize = 8;
 
@@ -24,8 +25,17 @@ pub struct Form<'a> {
 impl<'a> Form<'a> {
     /// The form that a file is.
     pub fn of(file: &'a [u8]) -> Option<Form<'a>> {
+        Form::whole(file, FORM)
+    }
+
+    /// The list of forms that a file is, a chunk `CAT `. Its name is that of its forms, or blanks.
+    pub fn list(file: &'a [u8]) -> Option<Form<'a>> {
+        Form::whole(file, LIST)
+    }
+
+    fn whole(file: &'a [u8], name: Name) -> Option<Form<'a>> {
         let mut outer = Chunks { data: file, at: 0, from: 0, is_cut: false, damage: None };
-        let mut form = outer.next()?.form()?;
+        let mut form = outer.next()?.with(name)?;
         form.chunks.is_cut = outer.damage.is_some();
         Some(form)
     }
@@ -45,7 +55,12 @@ pub struct Chunk<'a> {
 impl<'a> Chunk<'a> {
     /// The form that it is, if it is one.
     pub fn form(&self) -> Option<Form<'a>> {
-        let (name, _) = self.data.split_first_chunk().filter(|_| self.name == FORM)?;
+        self.with(FORM)
+    }
+
+    /// The chunks that are in it, if that is its name.
+    fn with(&self, name: Name) -> Option<Form<'a>> {
+        let (name, _) = self.data.split_first_chunk().filter(|_| self.name == name)?;
         Some(Form {
             name: *name,
             chunks: Chunks { data: self.data, at: 4, from: self.place, is_cut: false, damage: None },

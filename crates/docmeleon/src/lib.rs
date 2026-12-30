@@ -36,6 +36,8 @@ pub use docmeleon_appleworks as appleworks;
 pub use docmeleon_appleworksgs as appleworksgs;
 #[cfg(feature = "applix")]
 pub use docmeleon_applix as applix;
+#[cfg(feature = "atariworks")]
+pub use docmeleon_atariworks as atariworks;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -61,6 +63,8 @@ pub use docmeleon_fullwrite as fullwrite;
 pub use docmeleon_geowrite as geowrite;
 #[cfg(feature = "ibmworks")]
 pub use docmeleon_ibmworks as ibmworks;
+#[cfg(feature = "kindwords")]
+pub use docmeleon_kindwords as kindwords;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "macwrite2")]
@@ -167,6 +171,9 @@ pub enum Format {
     /// Final Writer and Final Copy for the Amiga; it is read only.
     #[cfg(feature = "finalwriter")]
     FinalWriter,
+    /// KindWords for the Amiga, to read only.
+    #[cfg(feature = "kindwords")]
+    KindWords,
     /// Papyrus for the Atari, OS/2, Windows and the Mac; it is read only.
     #[cfg(feature = "papyrus")]
     Papyrus,
@@ -176,6 +183,9 @@ pub enum Format {
     /// Applix Words, the word processor of Applixware for Unix and Linux: only to read.
     #[cfg(feature = "applix")]
     ApplixWords,
+    /// Atari Works, for the Atari ST, TT and Falcon; it is read only.
+    #[cfg(feature = "atariworks")]
+    AtariWorks,
     /// WordStar 2000 for the IBM PC: only to read.
     #[cfg(feature = "wordstar2000")]
     WordStar2000,
@@ -320,12 +330,16 @@ impl Format {
         Format::Wordworth,
         #[cfg(feature = "finalwriter")]
         Format::FinalWriter,
+        #[cfg(feature = "kindwords")]
+        Format::KindWords,
         #[cfg(feature = "papyrus")]
         Format::Papyrus,
         #[cfg(feature = "appleworksgs")]
         Format::AppleWorksGs,
         #[cfg(feature = "applix")]
         Format::ApplixWords,
+        #[cfg(feature = "atariworks")]
+        Format::AtariWorks,
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000,
         #[cfg(feature = "paige")]
@@ -427,12 +441,16 @@ impl Format {
             Format::Wordworth => "Wordworth",
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => "Final Writer",
+            #[cfg(feature = "kindwords")]
+            Format::KindWords => "KindWords",
             #[cfg(feature = "papyrus")]
             Format::Papyrus => "Papyrus",
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => "AppleWorks GS",
             #[cfg(feature = "applix")]
             Format::ApplixWords => "Applix Words",
+            #[cfg(feature = "atariworks")]
+            Format::AtariWorks => "Atari Works",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "WordStar 2000",
             #[cfg(feature = "paige")]
@@ -529,12 +547,16 @@ impl Format {
             Format::Wordworth => "ww",
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => "fw",
+            #[cfg(feature = "kindwords")]
+            Format::KindWords => "kw",
             #[cfg(feature = "papyrus")]
             Format::Papyrus => "pap",
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => "awgs",
             #[cfg(feature = "applix")]
             Format::ApplixWords => "aw",
+            #[cfg(feature = "atariworks")]
+            Format::AtariWorks => "stw",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "ws2",
             #[cfg(feature = "paige")]
@@ -671,6 +693,10 @@ impl Format {
             Format::Nisus => false,
             #[cfg(feature = "fullwrite")]
             Format::FullWrite => false,
+            #[cfg(feature = "atariworks")]
+            Format::AtariWorks => false,
+            #[cfg(feature = "kindwords")]
+            Format::KindWords => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -764,6 +790,10 @@ impl Format {
             Format::FinalWriter if docmeleon_finalwriter::is_final_writer(data) => Match::Sure,
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => Match::No,
+            #[cfg(feature = "kindwords")]
+            Format::KindWords if docmeleon_kindwords::is_kindwords(data) => Match::Sure,
+            #[cfg(feature = "kindwords")]
+            Format::KindWords => Match::No,
             #[cfg(feature = "papyrus")]
             Format::Papyrus if docmeleon_papyrus::is_papyrus(data) => Match::Sure,
             #[cfg(feature = "papyrus")]
@@ -776,6 +806,10 @@ impl Format {
             Format::ApplixWords if docmeleon_applix::is_applix(data) => Match::Sure,
             #[cfg(feature = "applix")]
             Format::ApplixWords => Match::No,
+            #[cfg(feature = "atariworks")]
+            Format::AtariWorks if docmeleon_atariworks::is_atari_works(data) => Match::Sure,
+            #[cfg(feature = "atariworks")]
+            Format::AtariWorks => Match::No,
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 if docmeleon_wordstar2000::is_wordstar_2000(data) => Match::Sure,
             #[cfg(feature = "wordstar2000")]
@@ -1095,6 +1129,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_finalwriter::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "kindwords")]
+        Format::KindWords => {
+            let (document, losses) = docmeleon_kindwords::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "papyrus")]
         Format::Papyrus => {
             let (document, losses) = docmeleon_papyrus::open(data, limits)?;
@@ -1108,6 +1147,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
         #[cfg(feature = "applix")]
         Format::ApplixWords => {
             let (document, losses) = docmeleon_applix::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "atariworks")]
+        Format::AtariWorks => {
+            let (document, losses) = docmeleon_atariworks::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "wordstar2000")]
@@ -1307,12 +1351,16 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Wordworth => Err(Error::UnsupportedVersion),
         #[cfg(feature = "finalwriter")]
         Format::FinalWriter => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "kindwords")]
+        Format::KindWords => Err(Error::UnsupportedVersion),
         #[cfg(feature = "papyrus")]
         Format::Papyrus => Err(Error::UnsupportedVersion),
         #[cfg(feature = "appleworksgs")]
         Format::AppleWorksGs => Err(Error::UnsupportedVersion),
         #[cfg(feature = "applix")]
         Format::ApplixWords => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "atariworks")]
+        Format::AtariWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "paige")]

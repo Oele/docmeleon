@@ -8,6 +8,7 @@ pub mod base64;
 pub mod bitmap;
 pub mod charset;
 pub mod checksum;
+pub mod font_name;
 pub mod iff;
 pub mod language;
 pub mod mac_file;

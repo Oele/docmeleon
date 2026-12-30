@@ -13,6 +13,7 @@ default = [
     "appleworks",
     "appleworksgs",
     "applix",
+    "atariworks",
     "clarisworks",
     "dca",
     "describe",
@@ -21,9 +22,10 @@ default = [
     "dosword",
     "finalwriter",
     "firstword",
+    "fullwrite",
     "geowrite",
     "ibmworks",
-    "fullwrite",
+    "kindwords",
     "macwrite",
     "macwrite2",
     "macwritepro",
@@ -73,12 +75,16 @@ prowrite = ["dep:docmeleon-prowrite"]
 wordworth = ["dep:docmeleon-wordworth"]
 # Final Writer and Final Copy for the Amiga, to read
 finalwriter = ["dep:docmeleon-finalwriter"]
+# KindWords, to read
+kindwords = ["dep:docmeleon-kindwords"]
 # Papyrus, to read.
 papyrus = ["dep:docmeleon-papyrus"]
 # AppleWorks GS, to read.
 appleworksgs = ["dep:docmeleon-appleworksgs"]
 # Applix Words, to read.
 applix = ["dep:docmeleon-applix"]
+# Atari Works, to read
+atariworks = ["dep:docmeleon-atariworks"]
 # WordStar 2000, to read.
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
 # Paige, to read
@@ -136,6 +142,7 @@ docmeleon-amipro = { workspace = true, optional = true }
 docmeleon-appleworks = { workspace = true, optional = true }
 docmeleon-appleworksgs = { workspace = true, optional = true }
 docmeleon-applix = { workspace = true, optional = true }
+docmeleon-atariworks = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-dca = { workspace = true, optional = true }
@@ -145,9 +152,10 @@ docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
+docmeleon-fullwrite = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
-docmeleon-fullwrite = { workspace = true, optional = true }
+docmeleon-kindwords = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }

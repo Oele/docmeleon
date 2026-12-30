@@ -16,6 +16,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | AppleWorks 1 to 5 for the Apple II, III E-Z Pieces | yes | no | [about it](docs/appleworks.md) |
 | AppleWorks GS for the Apple IIgs | yes | no | [about it](docs/appleworks-gs.md) |
 | Applix Words (.aw, .ah) | yes | no | [about it](docs/applix.md) |
+| Atari Works (.stw) | yes | no | [about it](docs/atariworks.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |
@@ -23,6 +24,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | GeoWrite of GeoWorks Ensemble (.000), geoWrite of the Commodore 64 (.cvt) | yes | no | [about it](docs/geowrite.md) |
 | IBM Works for OS/2 (.lwp) | yes | no | [about it](docs/ibmworks.md) |
 | FullWrite for the Macintosh | yes | no | [about it](docs/fullwrite.md) |
+| KindWords for the Amiga | yes | no | [about it](docs/kindwords.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
@@ -63,7 +65,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.
 
 Old documents hold pictures that programs of today do not show. They are kept as they are. When a program asks for it, PICT, WMF, WPG,
-pictures of GEM and bitmaps of Windows [become PNG, JPEG or SVG](docs/pictures.md).
+pictures of GEM and bitmaps of Windows and of the Amiga [become PNG, JPEG or SVG](docs/pictures.md).
 
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
 

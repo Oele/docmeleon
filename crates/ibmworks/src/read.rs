@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
-use docmeleon_packing::charset;
+use docmeleon_packing::{charset, font_name::face};
 use docmeleon_text::{
     Alignment, Bands, Block, Border, BorderKind, CharProps, Document, Field, FieldKind, Inline, InlineKind,
     LineSpacing, Lines, Page, ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Row,
@@ -11,7 +11,7 @@ use docmeleon_text::{
 };
 
 use crate::file::{self, File, Object, Record, word};
-use crate::letters::{self, face};
+use crate::letters;
 
 /// The codes in a text. The first four are followed by a byte and themselves again, the picture by four.
 const FONT: u8 = 0x06;
@@ -415,7 +415,7 @@ impl Reader {
 }
 
 fn font_of(font: &file::Font<'_>) -> Font {
-    let face = face(font.name);
+    let face = face(&charset::decode(letters::WEST, font.name));
     let on = |is_on: bool| is_on.then_some(true);
     let chars = CharProps {
         font: (!font.name.is_empty()).then(|| face.family.into()),

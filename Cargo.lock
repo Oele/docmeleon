@@ -29,6 +29,7 @@ dependencies = [
  "docmeleon-appleworks",
  "docmeleon-appleworksgs",
  "docmeleon-applix",
+ "docmeleon-atariworks",
  "docmeleon-clarisworks",
  "docmeleon-core",
  "docmeleon-dca",
@@ -41,6 +42,7 @@ dependencies = [
  "docmeleon-fullwrite",
  "docmeleon-geowrite",
  "docmeleon-ibmworks",
+ "docmeleon-kindwords",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
  "docmeleon-macwritepro",
@@ -111,6 +113,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-applix"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-atariworks"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
@@ -234,6 +246,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-ibmworks"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-kindwords"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
