@@ -34,6 +34,8 @@ pub use docmeleon_amipro as amipro;
 pub use docmeleon_appleworks as appleworks;
 #[cfg(feature = "appleworksgs")]
 pub use docmeleon_appleworksgs as appleworksgs;
+#[cfg(feature = "applix")]
+pub use docmeleon_applix as applix;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
@@ -153,6 +155,9 @@ pub enum Format {
     /// AppleWorks GS; it is read only.
     #[cfg(feature = "appleworksgs")]
     AppleWorksGs,
+    /// Applix Words, the word processor of Applixware for Unix and Linux: only to read.
+    #[cfg(feature = "applix")]
+    ApplixWords,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -274,6 +279,8 @@ impl Format {
         Format::Papyrus,
         #[cfg(feature = "appleworksgs")]
         Format::AppleWorksGs,
+        #[cfg(feature = "applix")]
+        Format::ApplixWords,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -361,6 +368,8 @@ impl Format {
             Format::Papyrus => "Papyrus",
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => "AppleWorks GS",
+            #[cfg(feature = "applix")]
+            Format::ApplixWords => "Applix Words",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -443,6 +452,8 @@ impl Format {
             Format::Papyrus => "pap",
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => "awgs",
+            #[cfg(feature = "applix")]
+            Format::ApplixWords => "aw",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -541,6 +552,8 @@ impl Format {
             Format::Papyrus => false,
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => false,
+            #[cfg(feature = "applix")]
+            Format::ApplixWords => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -642,6 +655,10 @@ impl Format {
             Format::AppleWorksGs if docmeleon_appleworksgs::is_apple_works_gs(data) => Match::Sure,
             #[cfg(feature = "appleworksgs")]
             Format::AppleWorksGs => Match::No,
+            #[cfg(feature = "applix")]
+            Format::ApplixWords if docmeleon_applix::is_applix(data) => Match::Sure,
+            #[cfg(feature = "applix")]
+            Format::ApplixWords => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -932,6 +949,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_appleworksgs::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "applix")]
+        Format::ApplixWords => {
+            let (document, losses) = docmeleon_applix::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -1088,6 +1110,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Papyrus => Err(Error::UnsupportedVersion),
         #[cfg(feature = "appleworksgs")]
         Format::AppleWorksGs => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "applix")]
+        Format::ApplixWords => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;
