@@ -27,6 +27,7 @@ default = [
     "fullwrite",
     "geowrite",
     "ibmworks",
+    "ichitaro",
     "kindwords",
     "macwrite",
     "macwrite2",
@@ -110,6 +111,8 @@ framework = ["dep:docmeleon-framework"]
 chiwriter = ["dep:docmeleon-chiwriter"]
 # Pocket Word, to read only
 pocketword = ["dep:docmeleon-pocketword"]
+# Ichitaro, to read.
+ichitaro = ["dep:docmeleon-ichitaro"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -181,6 +184,7 @@ docmeleon-fullwrite = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-hangul = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
+docmeleon-ichitaro = { workspace = true, optional = true }
 docmeleon-kindwords = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }

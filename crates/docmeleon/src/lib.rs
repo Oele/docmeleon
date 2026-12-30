@@ -70,6 +70,8 @@ pub use docmeleon_geowrite as geowrite;
 pub use docmeleon_hangul as hangul;
 #[cfg(feature = "ibmworks")]
 pub use docmeleon_ibmworks as ibmworks;
+#[cfg(feature = "ichitaro")]
+pub use docmeleon_ichitaro as ichitaro;
 #[cfg(feature = "kindwords")]
 pub use docmeleon_kindwords as kindwords;
 #[cfg(feature = "macwrite")]
@@ -230,6 +232,9 @@ pub enum Format {
     /// Pocket Word of Windows CE, to read only. Its newer files are RTF.
     #[cfg(feature = "pocketword")]
     PocketWord,
+    /// Ichitaro of JustSystems, versions 3 to 12. Can only be read.
+    #[cfg(feature = "ichitaro")]
+    Ichitaro,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -400,6 +405,8 @@ impl Format {
         Format::ChiWriter,
         #[cfg(feature = "pocketword")]
         Format::PocketWord,
+        #[cfg(feature = "ichitaro")]
+        Format::Ichitaro,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -527,6 +534,8 @@ impl Format {
             Format::ChiWriter => "ChiWriter",
             #[cfg(feature = "pocketword")]
             Format::PocketWord => "Pocket Word",
+            #[cfg(feature = "ichitaro")]
+            Format::Ichitaro => "Ichitaro",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -649,6 +658,8 @@ impl Format {
             Format::ChiWriter => "chi",
             #[cfg(feature = "pocketword")]
             Format::PocketWord => "psw",
+            #[cfg(feature = "ichitaro")]
+            Format::Ichitaro => "jtd",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -803,6 +814,8 @@ impl Format {
             Format::TextMaker => false,
             #[cfg(feature = "tempusword")]
             Format::TempusWord => false,
+            #[cfg(feature = "ichitaro")]
+            Format::Ichitaro => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -952,6 +965,10 @@ impl Format {
             Format::PocketWord if docmeleon_pocketword::is_pocket_word(data) => Match::Sure,
             #[cfg(feature = "pocketword")]
             Format::PocketWord => Match::No,
+            #[cfg(feature = "ichitaro")]
+            Format::Ichitaro if docmeleon_ichitaro::is_ichitaro(data) => Match::Sure,
+            #[cfg(feature = "ichitaro")]
+            Format::Ichitaro => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1337,6 +1354,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_pocketword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "ichitaro")]
+        Format::Ichitaro => {
+            let (document, losses) = docmeleon_ichitaro::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1557,6 +1579,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::ChiWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "pocketword")]
         Format::PocketWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "ichitaro")]
+        Format::Ichitaro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]

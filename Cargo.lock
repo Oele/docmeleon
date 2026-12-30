@@ -45,6 +45,7 @@ dependencies = [
  "docmeleon-geowrite",
  "docmeleon-hangul",
  "docmeleon-ibmworks",
+ "docmeleon-ichitaro",
  "docmeleon-kindwords",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
@@ -284,6 +285,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-ibmworks"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-ichitaro"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

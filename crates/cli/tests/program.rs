@@ -114,6 +114,7 @@ fn says_what_is_wrong() {
         "fw3   Framework, to read only",
         "chi   ChiWriter, to read only",
         "psw   Pocket Word, to read only",
+        "jtd   Ichitaro, to read only",
         #[cfg(feature = "hangul")]
         "hwp   Hangul, to read only",
         "tmd   TextMaker, to read only",
