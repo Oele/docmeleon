@@ -38,6 +38,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
 | Quill for the Sinclair QL and for DOS (.doc) | yes | no | [about it](docs/quill.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
+| Signum! 1 and 2 for the Atari ST (.sdo) | yes | no | [about it](docs/signum.md) |
 | SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
 | StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
 | Text602 for DOS (.602) | yes | no | [about it](docs/text602.md) |

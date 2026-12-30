@@ -119,6 +119,7 @@ fn says_what_is_wrong() {
         "mwp   MacWrite Pro, to read only",
         "fwr   FullWrite, to read only",
         "doc   1st Word, to read only",
+        "sdo   Signum!, to read only",
         "abw   AbiWord, to read only",
         "rft   DCA/RFT, to read only",
         "000   GeoWrite, to read only",

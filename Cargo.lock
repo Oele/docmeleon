@@ -58,6 +58,7 @@ dependencies = [
  "docmeleon-psion",
  "docmeleon-quill",
  "docmeleon-rtf",
+ "docmeleon-signum",
  "docmeleon-simpletext",
  "docmeleon-starwriter",
  "docmeleon-testing",
@@ -414,6 +415,16 @@ dependencies = [
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-word",
+]
+
+[[package]]
+name = "docmeleon-signum"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

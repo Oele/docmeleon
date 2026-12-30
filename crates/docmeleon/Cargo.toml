@@ -40,6 +40,7 @@ default = [
     "psion",
     "quill",
     "rtf",
+    "signum",
     "simpletext",
     "starwriter",
     "text602",
@@ -112,6 +113,8 @@ macwritepro = ["dep:docmeleon-macwritepro"]
 fullwrite = ["dep:docmeleon-fullwrite"]
 # 1st Word and 1st Word Plus, to read only
 firstword = ["dep:docmeleon-firstword"]
+# Signum! for the Atari ST, to read
+signum = ["dep:docmeleon-signum"]
 # AbiWord, to read only.
 abiword = ["dep:docmeleon-abiword"]
 # DCA/RFT, of DisplayWrite and other word processors of IBM.
@@ -174,6 +177,7 @@ docmeleon-prowrite = { workspace = true, optional = true }
 docmeleon-psion = { workspace = true, optional = true }
 docmeleon-quill = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
+docmeleon-signum = { workspace = true, optional = true }
 docmeleon-simpletext = { workspace = true, optional = true }
 docmeleon-starwriter = { workspace = true, optional = true }
 docmeleon-text.workspace = true

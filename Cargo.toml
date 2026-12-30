@@ -45,6 +45,7 @@ docmeleon-prowrite = { path = "crates/prowrite" }
 docmeleon-psion = { path = "crates/psion" }
 docmeleon-quill = { path = "crates/quill" }
 docmeleon-rtf = { path = "crates/rtf" }
+docmeleon-signum = { path = "crates/signum" }
 docmeleon-simpletext = { path = "crates/simpletext" }
 docmeleon-starwriter = { path = "crates/starwriter" }
 docmeleon-testing = { path = "crates/testing" }

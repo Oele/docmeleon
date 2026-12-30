@@ -94,6 +94,8 @@ pub use docmeleon_psion as psion;
 pub use docmeleon_quill as quill;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
+#[cfg(feature = "signum")]
+pub use docmeleon_signum as signum;
 #[cfg(feature = "simpletext")]
 pub use docmeleon_simpletext as simpletext;
 #[cfg(feature = "starwriter")]
@@ -230,6 +232,9 @@ pub enum Format {
     /// 1st Word and 1st Word Plus, for the Atari ST and others; they are read only.
     #[cfg(feature = "firstword")]
     FirstWord,
+    /// Signum! 1 and 2 for the Atari ST: only to read.
+    #[cfg(feature = "signum")]
+    Signum,
     /// AbiWord, for Linux, Windows and others. It is read only, also if it is packed (.zabw) or a template (.awt).
     #[cfg(feature = "abiword")]
     AbiWord,
@@ -373,6 +378,8 @@ impl Format {
         Format::FullWrite,
         #[cfg(feature = "firstword")]
         Format::FirstWord,
+        #[cfg(feature = "signum")]
+        Format::Signum,
         #[cfg(feature = "abiword")]
         Format::AbiWord,
         #[cfg(feature = "dca")]
@@ -486,6 +493,8 @@ impl Format {
             Format::FullWrite => "FullWrite",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "1st Word",
+            #[cfg(feature = "signum")]
+            Format::Signum => "Signum!",
             #[cfg(feature = "abiword")]
             Format::AbiWord => "AbiWord",
             #[cfg(feature = "dca")]
@@ -594,6 +603,8 @@ impl Format {
             Format::FullWrite => "fwr",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "doc",
+            #[cfg(feature = "signum")]
+            Format::Signum => "sdo",
             #[cfg(feature = "abiword")]
             Format::AbiWord => "abw",
             #[cfg(feature = "dca")]
@@ -710,6 +721,8 @@ impl Format {
             Format::KindWords => false,
             #[cfg(feature = "framework")]
             Format::Framework => false,
+            #[cfg(feature = "signum")]
+            Format::Signum => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -877,6 +890,10 @@ impl Format {
             Format::FirstWord if docmeleon_firstword::is_first_word(data) => Match::Sure,
             #[cfg(feature = "firstword")]
             Format::FirstWord => Match::No,
+            #[cfg(feature = "signum")]
+            Format::Signum if docmeleon_signum::is_signum(data) => Match::Sure,
+            #[cfg(feature = "signum")]
+            Format::Signum => Match::No,
             #[cfg(feature = "abiword")]
             Format::AbiWord if docmeleon_abiword::is_abiword(data) => Match::Sure,
             #[cfg(feature = "abiword")]
@@ -1239,6 +1256,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_firstword::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "signum")]
+        Format::Signum => {
+            let (document, losses) = docmeleon_signum::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "abiword")]
         Format::AbiWord => {
             let (document, losses) = docmeleon_abiword::open(data, limits)?;
@@ -1415,6 +1437,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::FullWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "firstword")]
         Format::FirstWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "signum")]
+        Format::Signum => Err(Error::UnsupportedVersion),
         #[cfg(feature = "abiword")]
         Format::AbiWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dca")]
