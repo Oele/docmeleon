@@ -491,6 +491,41 @@ fn old_versions() {
 }
 
 #[test]
+fn pictures_of_old_versions() {
+    // 20 by 10 dots of two bits, on the first page.
+    let picture = |left: u32, top: u32, says: &[u8]| {
+        let mut head = [&[0, 20, 0, 10, 0, 2, 0, 0][..], &longs(&[left, top]), &[1, 1, 0, 2, 1, 4]].concat();
+        head.extend([0x0f, 0xff, 0, 0, 0x0b, 0x01, 0x07, 0x54]);
+        head.resize(170, 0);
+        [chunk(b"WPIC", &head), chunk(b"BODY", says)].concat()
+    };
+    let lines = |letter: &str| text(&format!("{letter}\u{f}").repeat(20));
+    let chunks = [
+        plain(),
+        lines("a"),
+        lines("b"),
+        picture(90_000, 300_000, b"middle"),
+        picture(72_000, 80_000, b"top"),
+        // One without its dots.
+        chunk(b"WPIC", &[1; 170]),
+    ];
+    let (document, losses) = read(&chunks);
+    assert_eq!(lost(&losses), [(What::Picture, How::Dropped, 1), (What::Picture, How::Approximated, 2)]);
+    let blocks = &document.sections[0].blocks;
+    let left = |block: &Block| match &paragraph(block).inlines[0].kind {
+        InlineKind::Picture(picture) => Some((picture.picture.0, paragraph(block).props.left)),
+        _ => None,
+    };
+    let found: Vec<_> = blocks.iter().map(left).collect();
+    assert_eq!(found, [None, Some((1, None)), Some((0, points(18))), None]);
+    let file = &document.pictures[0].data;
+    assert_eq!(file[20..40], [0, 20, 0, 10, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0]);
+    let colors = [255, 255, 255, 0, 0, 0, 187, 0, 17, 119, 85, 68];
+    assert_eq!(file[48..60], colors);
+    assert!(file.ends_with(b"BODY\0\0\0\x06middle"));
+}
+
+#[test]
 fn title_and_author() {
     let mut info = vec![0; 184];
     info[..13].copy_from_slice(b"A title\0rests");

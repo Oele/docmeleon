@@ -11,7 +11,7 @@ fn seeds(count: u64) -> std::ops::Range<u64> {
 }
 
 /// What chunks are called, and how long most of them are.
-const CHUNKS: [(&[u8; 4], usize); 22] = [
+const CHUNKS: [(&[u8; 4], usize); 25] = [
     (b"FONT", 10),
     (b"COLR", 8),
     (b"PSET", 14),
@@ -34,6 +34,9 @@ const CHUNKS: [(&[u8; 4], usize); 22] = [
     (b"PCTS", 2),
     (b"PINF", 14),
     (b"BODY", 30),
+    (b"PINF", 14),
+    (b"BODY", 30),
+    (b"BMAP", 90),
 ];
 
 /// Letters that mean something in a text.

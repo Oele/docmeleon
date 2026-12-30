@@ -6,7 +6,7 @@ use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
 use docmeleon_packing::iff::{Chunk, Chunks};
 use docmeleon_text::{
     Alignment, Bands, Block, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing, Lines,
-    ParaProps, Paragraph, Section, TabKind, TabStop,
+    ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Section, Sides, TabKind, TabStop,
 };
 
 use crate::file::{
@@ -56,7 +56,8 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         paragraph: None,
         is_fixed: false,
         run: None,
-        object: [0; 3],
+        object: Object::default(),
+        has_no_picture: None,
         has_even: Vec::new(),
         drawn: Vec::new(),
     };
@@ -139,6 +140,15 @@ enum Part {
     Left,
 }
 
+/// Where an object is on the pages, in tenths of a point. The top is counted from that of the first page.
+#[derive(Clone, Copy, Debug, Default)]
+struct Object {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+}
+
 struct Reader {
     document: Document,
     budget: Budget,
@@ -155,12 +165,14 @@ struct Reader {
     /// Its lines are as high as its letters say.
     is_fixed: bool,
     run: Option<Run>,
-    /// Where the last object is: from the left, from the top of the first page, and its height.
-    object: [i32; 3],
+    /// Where the last object is.
+    object: Object,
+    /// Where in the file it stands, if it is a picture and that has not come yet.
+    has_no_picture: Option<usize>,
     /// For each part of the document whether its pages with an even number have something else on them.
     has_even: Vec<bool>,
-    /// Letters that were drawn, with where they are.
-    drawn: Vec<([i32; 3], Paragraph)>,
+    /// Letters that were drawn and pictures, with where they are.
+    drawn: Vec<(Object, Paragraph)>,
 }
 
 impl Reader {
@@ -198,7 +210,10 @@ impl Reader {
                 }
                 b"GINF" => self.object(data, place),
                 b"TXOB" => self.drawn(data, place)?,
-                // What was taken before, the dots of a picture, and how lists, buttons, the program and the printer were set.
+                b"FORM" if data.starts_with(b"ILBM") && self.has_no_picture.take().is_some() => {
+                    self.picture(data, place)?;
+                }
+                // What was taken before, and how lists, buttons, the program and the printer were set.
                 b"FDTA" | b"SWCL" | b"PAGE" | b"PAG3" | b"SEC1" | b"FORM" | b"ASCI" | b"BIBD" | b"BIBH"
                 | b"BIBP" | b"BOXP" | b"BPAD" | b"BPAH" | b"BUTD" | b"DINF" | b"DISP" | b"DOC " | b"DSP2"
                 | b"ENDP" | b"FNTD" | b"FNTH" | b"GRMR" | b"GRTX" | b"HFDA" | b"HYPH" | b"IDXD" | b"IDXH"
@@ -217,13 +232,50 @@ impl Reader {
 
     /// An object on the pages: its kind and where it is. Of text the letters follow.
     fn object(&mut self, data: &[u8], place: usize) {
-        self.object = [300, 304, 312].map(|at| long(data, at) as i32);
+        self.end_picture();
+        let [left, top, width, height] = [300, 304, 308, 312].map(|at| long(data, at) as i32);
+        self.object = Object { left, top, width, height };
         match long(data, 4) {
             // The area of the text, and text.
             9 | 5 => {}
-            0x80 => self.lose(What::Picture, How::Dropped, place),
+            0x80 => self.has_no_picture = Some(place),
             _ => self.lose(What::Object, How::Dropped, place),
         }
+    }
+
+    /// Tells of a picture that did not come.
+    fn end_picture(&mut self) {
+        if let Some(place) = self.has_no_picture.take() {
+            self.lose(What::Picture, How::Dropped, place);
+        }
+    }
+
+    /// The picture of an object, which is a form in the file. We know where it is on the pages, but not where these begin in the text.
+    fn picture(&mut self, data: &[u8], place: usize) -> Result<(), Error> {
+        self.lose(What::Picture, How::Approximated, place);
+        self.budget.memory(size_of::<Paragraph>() + size_of::<Picture>() + data.len())?;
+        let picture = PictureId(self.document.pictures.len() as u32);
+        let file = [&b"FORM"[..], &(data.len() as u32).to_be_bytes(), data].concat();
+        self.document.pictures.push(Picture { kind: PictureKind::Ilbm, data: file.into() });
+        let size = |size: i32| (1..0x4000).contains(&size).then_some(tenths(size));
+        let placed = PlacedPicture {
+            picture,
+            width: size(self.object.width),
+            height: size(self.object.height),
+            crop: Sides::default(),
+            description: None,
+        };
+        let props = ParaProps { left: self.left_of_object(), ..ParaProps::default() };
+        let inlines = vec![Inline::new(InlineKind::Picture(placed))];
+        self.drawn.push((self.object, Paragraph { props, inlines, ..Paragraph::default() }));
+        Ok(())
+    }
+
+    /// How far the last object is from the left edge of the text, if it is.
+    fn left_of_object(&self) -> Option<Length> {
+        let left = Some(self.object.left).filter(|left| (0..0x4000).contains(left)).unwrap_or(0);
+        let left = tenths((left - i32::from(self.zone.left)).max(0));
+        Some(left).filter(|left| *left != Length::ZERO)
     }
 
     /// Letters that were drawn as an object.
@@ -232,18 +284,14 @@ impl Reader {
         let letters = data.get(DRAWN..).unwrap_or_default();
         let letters = &letters[..letters.len().min(word(data, DRAWN - 2).into())];
         self.budget.memory(size_of::<Paragraph>() + data.len())?;
-        let [left, _, height] = self.object;
         // A line is as high as its letters.
-        let size = u16::try_from(height / 10).unwrap_or(0).min(400);
+        let size = u16::try_from(self.object.height / 10).unwrap_or(0).min(400);
         let look = Look { color: byte(data, DRAWN_COLOR), style: byte(data, DRAWN_STYLE), ..Look::default() };
         let font = name(data.get(..DRAWN - 2).unwrap_or(data), 4);
         let props = self.looks.of(&Face::of(&font), size, look);
         let mut inlines = Vec::new();
         self.inlines(letters, &props, place + DRAWN, &mut inlines)?;
-        let left = Some(left).filter(|left| (0..0x4000).contains(left)).unwrap_or(0);
-        let left = tenths((left - i32::from(self.zone.left)).max(0));
-        let props =
-            ParaProps { left: Some(left).filter(|left| *left != Length::ZERO), ..ParaProps::default() };
+        let props = ParaProps { left: self.left_of_object(), ..ParaProps::default() };
         self.drawn.push((self.object, Paragraph { props, inlines, ..Paragraph::default() }));
         Ok(())
     }
@@ -407,6 +455,7 @@ impl Reader {
     }
 
     fn finish(&mut self) -> Result<(), Error> {
+        self.end_picture();
         self.end_section()?;
         if self.document.sections.is_empty() {
             self.document.sections.push(Section::default());
@@ -422,7 +471,7 @@ impl Reader {
                 }
             }
         }
-        self.drawn.sort_by_key(|([left, top, _], _)| (*top, *left));
+        self.drawn.sort_by_key(|(object, _)| (object.top, object.left));
         let drawn =
             std::mem::take(&mut self.drawn).into_iter().map(|(_, paragraph)| Block::Paragraph(paragraph));
         if let Some(section) = self.document.sections.last_mut() {

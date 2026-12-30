@@ -2,16 +2,17 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, What};
-use docmeleon_packing::iff::Chunk;
+use docmeleon_core::{Budget, Error, How, Length, Limits, Losses, Place, Unit, What};
+use docmeleon_packing::iff::{Chunk, Dots};
 use docmeleon_text::{
     Alignment, Bands, Block, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing, Lines,
-    ParaProps, Paragraph, Section, TabKind, TabStop,
+    ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Section, Sides, TabKind, TabStop,
 };
 
 use crate::file::{CHANGE, File, Look, Para, byte, changes, tenths, word};
 use crate::looks::Looks;
 use crate::pages::Sheet;
+use crate::planes::in_rows;
 
 /// Tab stops are so far apart where a paragraph has none of its own.
 const DEFAULT_TAB: Length = Length::points(36);
@@ -21,6 +22,13 @@ const STOP: usize = 4;
 const PAGE_NUMBER: u8 = 0x80;
 const DATE: u8 = 0x81;
 const TIME: u8 = 0x82;
+/// Where in a chunk `BMAP` the colours are.
+const COLORS: usize = 62;
+/// How a picture says that it has a bit for each dot that says whether it is there, and that it is packed.
+const MASK: u8 = 1;
+const PACKED: u8 = 1;
+/// The dots of pictures: a screen has 640 in 8 inches.
+const DOT: Unit = Unit::per_inch(80);
 
 /// Reads the document in a file, and says what of it the document does not have.
 pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Error> {
@@ -45,6 +53,7 @@ pub fn read(file: &File<'_>, limits: &Limits) -> Result<(Document, Losses), Erro
         para: Para { first: left, left, right, ..Para::default() },
         stops: Vec::new(),
         starts_page: false,
+        pictures: Vec::new(),
         blocks: Vec::new(),
         bands: [Vec::new(), Vec::new()],
     };
@@ -116,6 +125,14 @@ struct Band {
     blocks: Vec<Block>,
 }
 
+/// Where a picture is, by the edges of the paper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Spot {
+    page: u16,
+    top: u16,
+    left: u16,
+}
+
 struct Reader {
     document: Document,
     budget: Budget,
@@ -130,6 +147,8 @@ struct Reader {
     starts_page: bool,
     blocks: Vec<Block>,
     bands: [Vec<Band>; 2],
+    /// Those that were read, and where they are.
+    pictures: Vec<(Spot, Paragraph)>,
 }
 
 impl Reader {
@@ -167,7 +186,30 @@ impl Reader {
                     }
                     self.paragraph(data, next.map_or(&[], |chunk| chunk.data), place)?;
                 }
-                b"PINF" | b"BMAP" => self.lose(What::Picture, How::Dropped, place),
+                b"PINF" => {
+                    let mut ahead = chunks;
+                    match ahead.next().filter(|next| next.name == *b"BODY") {
+                        Some(rows) => {
+                            chunks = ahead;
+                            let colors = self.looks.all_colors();
+                            let (width, height) = (word(data, 0), word(data, 2));
+                            let (clear, colors, rows) = (byte(data, 12).into(), &colors, rows.data);
+                            let dots = Dots {
+                                width,
+                                height,
+                                planes: 3,
+                                packing: byte(data, 11),
+                                clear,
+                                colors,
+                                rows,
+                                ..Dots::default()
+                            };
+                            self.picture(data, dots, None, place)?;
+                        }
+                        None => self.lose(What::Picture, How::Dropped, place),
+                    }
+                }
+                b"BMAP" => self.bitmap(data, place)?,
                 // What was taken before, what belongs to a picture, and how the program and the printer were set.
                 b"FONT" | b"COLR" | b"PSET" | b"SECT" | b"BODY" | b"PNAM" | b"INFO" | b"PREC" => {}
                 _ => self.lose(What::Unknown, How::Dropped, place),
@@ -180,6 +222,64 @@ impl Reader {
         if let Some(place) = chunks.damage() {
             self.lose(What::Damage, How::Dropped, place);
         }
+        Ok(())
+    }
+
+    /// A picture of newer versions, with its dots and its colours in one chunk. It may stand on the page in another size.
+    fn bitmap(&mut self, data: &[u8], place: usize) -> Result<(), Error> {
+        let planes = word(data, 16).min(8) as u8;
+        // Four bits each for red, green and blue.
+        let colors = (0..1 << planes.min(5)).map(|number| {
+            let color = word(data, COLORS + 2 * number);
+            [color >> 8, color >> 4, color].map(|part| (part & 15) as u8 * 17)
+        });
+        let colors: Vec<[u8; 3]> = colors.collect();
+        let (width, height) = (word(data, 12), word(data, 14));
+        // Of two bytes each, and one more of them if a bit says where it has holes.
+        let row = usize::from(width).div_ceil(16) * 2;
+        let layers = usize::from(planes) + usize::from(byte(data, 10) == MASK);
+        let rows = data.get(COLORS + 2 * colors.len()..).unwrap_or_default();
+        let len = row.saturating_mul(height.into()).saturating_mul(layers);
+        // Packed ones cannot be more than that.
+        let len = len.min(rows.len().saturating_add(2).saturating_mul(64));
+        self.budget.memory(len.saturating_mul(2))?;
+        self.budget.work(len)?;
+        let rows = in_rows(rows, byte(data, 11) == PACKED, row, height.into(), layers.max(1));
+        let Some(rows) = rows.filter(|_| planes > 0) else {
+            self.lose(What::Picture, How::Dropped, place);
+            return Ok(());
+        };
+        let dots = Dots { width, height, planes, colors: &colors, rows: &rows, ..Dots::default() };
+        let size = [word(data, 0), word(data, 2)].map(|dots| Length::new(dots.into(), DOT));
+        self.picture(data, dots, Some(size), place)
+    }
+
+    /// Keeps a picture until all text is read. Its head says how it is packed, its page, and where it is there.
+    fn picture(
+        &mut self,
+        head: &[u8],
+        dots: Dots<'_>,
+        size: Option<[Length; 2]>,
+        place: usize,
+    ) -> Result<(), Error> {
+        if dots.width == 0 || dots.height == 0 {
+            self.lose(What::Picture, How::Dropped, place);
+            return Ok(());
+        }
+        self.lose(What::Picture, How::Approximated, place);
+        self.budget.memory(size_of::<(Spot, Paragraph, Picture)>() + dots.rows.len() + 200)?;
+        let dots = Dots { masking: byte(head, 10), ..dots };
+        let picture = PictureId(self.document.pictures.len() as u32);
+        self.document.pictures.push(Picture { kind: PictureKind::Ilbm, data: dots.to_bytes().into() });
+        let [width, height] =
+            [0, 1].map(|side| size.map(|size| size[side]).filter(|length| *length != Length::ZERO));
+        let placed = PlacedPicture { picture, width, height, crop: Sides::default(), description: None };
+        let spot = Spot { page: word(head, 4), top: word(head, 8), left: word(head, 6) };
+        let left = (tenths(spot.left) - tenths(self.margins.0)).max(Length::ZERO);
+        let props =
+            ParaProps { left: Some(left).filter(|left| *left != Length::ZERO), ..ParaProps::default() };
+        let inlines = vec![Inline::new(InlineKind::Picture(placed))];
+        self.pictures.push((spot, Paragraph { props, inlines, ..Paragraph::default() }));
         Ok(())
     }
 
@@ -318,6 +418,9 @@ impl Reader {
     }
 
     fn finish(&mut self) {
+        // It is known where they are on their pages, but not where these begin in the text.
+        self.pictures.sort_by_key(|(spot, _)| *spot);
+        self.blocks.extend(self.pictures.drain(..).map(|(_, paragraph)| Block::Paragraph(paragraph)));
         if self.blocks.is_empty() {
             self.blocks.push(Block::Paragraph(Paragraph::default()));
         }

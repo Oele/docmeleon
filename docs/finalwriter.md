@@ -2,7 +2,7 @@
 
 What a document of Final Writer is made of, a word processor of SoftWood for the Amiga (from about 1993 on), and of Final Copy II before it, and what this library makes of it. It reads them and writes none.
 
-We know of no published description. What stands here was worked out from 77 documents. Among them are samples and forms that came with the program, and a few manuals that say on their pages what they show. What is marked with *probably* rests on few of them. The sources are in [PROVENANCE.md](../PROVENANCE.md).
+We know of no published description. What stands here was worked out from 77 documents, and tried on 255 more. Among them are samples and forms that came with the program, and a few manuals that say on their pages what they show. What is marked with *probably* rests on few of them. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 
 ## The file
 
@@ -51,7 +51,7 @@ That lines are 1.18 of the size apart, and that a zone means what stands above, 
 
 **Styles.** `PASD` has the name of the font at 0, the size at 144, the three places as in `RULE` from 166 on, the name at 246, and the number at 266. Styles that come with the program are *Document Title*, *Section Name*, *Topic Name*, *Sub Topic*, *Body* and *Indented Body*.
 
-**Objects.** `GINF` has the kind at 4 (four bytes: 1 a line, 2 a box, 4 an oval, 5 text, 9 the area of a text, 80 a picture), and at 300 the left edge, the top, the width and the height, four bytes each. The top is counted through all pages. `TXOB` has the name of the font at 4, the colour at 155, the style at 157, how many letters there are at 176, and then the letters. They are as large as the object is high.
+**Objects.** `GINF` has the kind at 4 (four bytes: 1 a line, 2 a box, 4 an oval, 5 text, 9 the area of a text, 80 a picture, whose form `ILBM` follows), and at 300 the left edge, the top, the width and the height, four bytes each. The top is counted through all pages. `TXOB` has the name of the font at 4, the colour at 155, the style at 157, how many letters there are at 176, and then the letters. They are as large as the object is high.
 
 ## What is read
 
@@ -62,13 +62,13 @@ That lines are 1.18 of the size apart, and that a zone means what stands above, 
 | Styles | The same. What a paragraph has beyond its style is said of it |
 | Parts of the document | Sections, each with its margins, columns and first page |
 | Master pages | Headers and footers: what is above and below the highest empty room on the page. With a left one, even pages have their own |
-| Letters that were drawn | Paragraphs at the end of the document, from the first page to the last |
+| Letters that were drawn, and pictures | Paragraphs at the end of the document, from the first page to the last. Where they are on the pages is known, but not where the pages begin in the text |
 
 SoftSans, SoftSerif and NimbusRoman, which came with the program, get the name of a font of today beside their own. The widths of lines that were drawn show that SoftSans is as wide as Arial.
 
 Five files say neither what paper nor which colours they have. They get pages of 8.5 by 11 inches.
 
-Told as lost: pictures; lines, boxes, ovals and other drawings; that letters were drawn, with their place; how wide letters are; heights of lines that we do not know; the letter `90`, which one file has before words; damaged parts.
+Told as lost: lines, boxes, ovals and other drawings; that letters were drawn, with their place, and that of pictures; how wide letters are; heights of lines that we do not know; the letter `90`, which one file has before words; damaged parts.
 
 Not told: buttons; how lists, the program and the printer were set.
 

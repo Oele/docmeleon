@@ -278,6 +278,59 @@ fn headers_and_footers() {
     assert_eq!(said(&section.footers.even).as_deref(), Some("foot"));
 }
 
+/// Numbers of two bytes.
+fn words(words: &[u16]) -> Vec<u8> {
+    words.iter().flat_map(|word| word.to_be_bytes()).collect()
+}
+
+#[test]
+fn pictures_stand_behind_the_text() {
+    // How large it is, its page, and where it is there; it has a mask, and is packed.
+    let head = |page, left, top| words(&[16, 2, page, left, top, 0x0101, 0x0100]);
+    let old = |page, left, top, rows: &[u8]| {
+        [chunk(b"PINF", &head(page, left, top)), chunk(b"BODY", rows)].concat()
+    };
+    // One of 8 by 2 dots that is twice as large on the page, with two colours.
+    let mut new = [&head(0, 720, 900)[..12], &words(&[8, 2, 1])].concat();
+    new.resize(62, 0);
+    new[..4].copy_from_slice(&[0, 16, 0, 4]);
+    new.extend([0x0f, 0xff, 0x0f, 0x80]);
+    // First the dots of both rows, then where they are.
+    new.extend(b"\x03r1r2\x03m1m2");
+    let colors = chunk(b"COLR", &[0x25, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24]);
+    let pictures = [
+        chunk(b"PCTS", &[3, 0]),
+        old(1, 1080, 720, b"last"),
+        old(0, 100, 720, b"first"),
+        chunk(b"BMAP", &new),
+        // One that has no dots, and one without a size.
+        chunk(b"PINF", &head(0, 0, 0)),
+        old(0, 0, 0, b"none"),
+    ];
+    let mut pictures = pictures.concat();
+    let nothing = pictures.len() - 4 - 8 - 14;
+    pictures[nothing..nothing + 2].fill(0);
+    let (document, losses) = read(&[colors, para(PLAIN), text("a"), pictures]);
+    let found: Vec<_> = losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect();
+    assert_eq!(found, [(What::Picture, How::Dropped, 2), (What::Picture, How::Approximated, 3)]);
+    let blocks = paragraphs(&document.sections[0].blocks);
+    assert_eq!(blocks.len(), 4);
+    let mut placed = Vec::new();
+    for paragraph in &blocks[1..] {
+        let InlineKind::Picture(picture) = &paragraph.inlines[0].kind else { panic!() };
+        placed.push((picture.picture.0, picture.width, picture.height));
+    }
+    let dots = |count: i64| tenths(9 * count);
+    assert_eq!(placed, [(1, None, None), (2, dots(16), dots(4)), (0, None, None)]);
+    let file = &document.pictures[0].data;
+    assert_eq!(file[20..40], [&words(&[16, 2, 0, 0])[..], &[3, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0]].concat());
+    assert_eq!(file[40..57], *b"CMAP\0\0\0\x18\xff\xff\xff\0\0\0\xff\0\0");
+    assert!(file.ends_with(b"BODY\0\0\0\x04last"));
+    let file = &document.pictures[2].data;
+    assert_eq!(file[20..40], [&words(&[8, 2, 0, 0])[..], &[1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0]].concat());
+    assert!(file.ends_with(b"CMAP\0\0\0\x06\xff\xff\xff\xff\x88\0BODY\0\0\0\x08r1m1r2m2"));
+}
+
 #[test]
 fn what_is_lost_is_told() {
     let lost = |chunks: &[Vec<u8>]| {

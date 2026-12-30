@@ -11,7 +11,7 @@ fn seeds(count: u64) -> std::ops::Range<u64> {
 }
 
 /// What chunks are called, and how long most of them are.
-const CHUNKS: [(&[u8; 4], usize); 24] = [
+const CHUNKS: [(&[u8; 4], usize); 26] = [
     (b"FDTA", 144),
     (b"SWCL", 320),
     (b"PAGE", 34),
@@ -19,6 +19,8 @@ const CHUNKS: [(&[u8; 4], usize); 24] = [
     (b"SEC1", 288),
     (b"PASD", 278),
     (b"GINF", 422),
+    (b"GINF", 422),
+    (b"FORM", 40),
     (b"TXOB", 190),
     (b"SHD1", 80),
     (b"TBDY", 2),
@@ -60,6 +62,12 @@ fn file(random: &mut Random) -> Vec<u8> {
             b"CHRS" => (0..random.below(len + 1)).map(|_| random.of(&LETTERS)).collect(),
             _ => (0..len).map(|_| small(random)).collect(),
         };
+        match name {
+            // Many objects are pictures.
+            b"GINF" if random.one_in(2) => data[4..8].copy_from_slice(&[0, 0, 0, 0x80]),
+            b"FORM" => data[..4].copy_from_slice(b"ILBM"),
+            _ => {}
+        }
         // Most lengths of texts are right, or more than there is.
         if name == b"ATTR" && !random.one_in(8) {
             data[..4].copy_from_slice(&[0, 0, 1, 0]);

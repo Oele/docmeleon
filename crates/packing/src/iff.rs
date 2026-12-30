@@ -122,6 +122,53 @@ fn is_name(head: &[u8]) -> bool {
     head[..4].iter().all(|byte| matches!(byte, b' '..=b'~'))
 }
 
+/// The dots of a picture as they are in a form `ILBM`, for programs that keep them without one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dots<'a> {
+    /// How many dots there are in a row.
+    pub width: u16,
+    /// How many rows.
+    pub height: u16,
+    /// How many bits a dot has.
+    pub planes: u8,
+    /// How there are holes in it, as `ILBM` has it: 1 by one bit more for each dot, 2 where dots have the number `clear`.
+    pub masking: u8,
+    /// How its rows are packed: 0 not, 1 by counting bytes that are the same.
+    pub packing: u8,
+    /// The number of the dots that are not there.
+    pub clear: u16,
+    /// The colours, by their numbers.
+    pub colors: &'a [[u8; 3]],
+    /// The rows.
+    pub rows: &'a [u8],
+}
+
+impl Dots<'_> {
+    /// The picture as a file of its own. Its dots are as wide as they are high.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut head = Vec::with_capacity(20);
+        for number in [self.width, self.height, 0, 0] {
+            head.extend(number.to_be_bytes());
+        }
+        head.extend([self.planes, self.masking, self.packing, 0]);
+        head.extend(self.clear.to_be_bytes());
+        head.extend([1, 1]);
+        head.extend([0; 4]);
+        let mut file = b"FORM\0\0\0\0ILBM".to_vec();
+        for (name, data) in
+            [(b"BMHD", &head[..]), (b"CMAP", self.colors.as_flattened()), (b"BODY", self.rows)]
+        {
+            file.extend(name);
+            file.extend((data.len() as u32).to_be_bytes());
+            file.extend(data);
+            file.resize(file.len().next_multiple_of(2), 0);
+        }
+        let len = (file.len() - HEAD) as u32;
+        file[4..HEAD].copy_from_slice(&len.to_be_bytes());
+        file
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +195,22 @@ mod tests {
         let inside = all[1].form().expect("a form");
         assert_eq!(inside.name, *b"GTIP");
         assert_eq!(inside.chunks.collect::<Vec<_>>(), [Chunk { name: *b"LINE", place: 44, data: b"xy" }]);
+    }
+
+    #[test]
+    fn a_picture_without_a_form() {
+        let colors = [[255, 255, 255], [0, 0, 0]];
+        let dots =
+            Dots { width: 3, height: 1, planes: 1, colors: &colors, rows: b"\xa0\0?", ..Dots::default() };
+        let file = Dots { masking: 2, packing: 1, clear: 1, ..dots }.to_bytes();
+        let form = Form::of(&file).expect("a form");
+        assert_eq!(form.name, *b"ILBM");
+        let mut chunks = form.chunks;
+        let head = chunks.next().expect("a chunk");
+        assert_eq!(head.data, [0, 3, 0, 1, 0, 0, 0, 0, 1, 2, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0]);
+        assert_eq!(chunks.next().map(|chunk| chunk.data), Some(colors.as_flattened()));
+        assert_eq!(chunks.next().map(|chunk| (chunk.name, chunk.data)), Some((*b"BODY", dots.rows)));
+        assert_eq!((chunks.next(), chunks.damage(), file.len() % 2), (None, None, 0));
     }
 
     #[test]

@@ -6,6 +6,7 @@
 mod file;
 mod looks;
 mod pages;
+mod planes;
 mod read;
 
 use docmeleon_core::{Error, Limits, Losses};

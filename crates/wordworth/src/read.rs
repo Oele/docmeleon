@@ -6,7 +6,8 @@ use docmeleon_core::{Budget, Color, Error, How, Length, Limits, Losses, Place, R
 use docmeleon_packing::iff::{Chunk, Chunks};
 use docmeleon_text::{
     Alignment, Bands, Block, Break, CharProps, Document, Field, FieldKind, Inline, InlineKind, LineSpacing,
-    Lines, ParaProps, Paragraph, Section, TabKind, TabLeader, TabStop,
+    Lines, ParaProps, Paragraph, Picture, PictureId, PictureKind, PlacedPicture, Section, Sides, TabKind,
+    TabLeader, TabStop,
 };
 
 use crate::boxes::{Placed, among};
@@ -149,6 +150,13 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
+    /// Adds a picture to the document, from a form `ILBM`.
+    pub(crate) fn add_picture(&mut self, data: Vec<u8>) -> PlacedPicture {
+        let picture = PictureId(self.document.pictures.len() as u32);
+        self.document.pictures.push(Picture { kind: PictureKind::Ilbm, data: data.into() });
+        PlacedPicture { picture, width: None, height: None, crop: Sides::default(), description: None }
+    }
+
     pub(crate) fn lose(&mut self, what: What, how: How, place: usize) {
         self.losses.add(what, how, Place::Byte(place as u64));
     }
@@ -186,7 +194,16 @@ impl Reader {
                     };
                     self.pages_of_boxes(form.chunks, &mut placed)?;
                 }
-                b"WPIC" => self.lose(What::Picture, How::Dropped, chunk.place),
+                b"WPIC" => {
+                    let mut ahead = chunks;
+                    match ahead.next().filter(|next| next.name == *b"BODY") {
+                        Some(rows) => {
+                            chunks = ahead;
+                            self.picture(chunk, rows.data, &mut placed)?;
+                        }
+                        None => self.lose(What::Picture, How::Dropped, chunk.place),
+                    }
+                }
                 // What was taken before, the bytes of a picture, and how the program and the screen were set.
                 b"WVRN" | b"WFNT" | b"WDOC" | b"WKCO" | b"BODY" | b"WSMD" | b"WPAL" | b"WPF0" | b"WPF1"
                 | b"WPF2" | b"WGRD" | b"WBUL" => {}

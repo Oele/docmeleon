@@ -24,7 +24,7 @@ A file is an IFF form with the name `WOWO`: chunks with a name of four letters a
 | `WPAG`, `WCBK` | A new page, and a new column |
 | `WHED`, `WFOT` | A header or a footer begins: on which pages it stands (1 left ones, 2 right ones, 3 both), and whether also on the first (*probably*). It has paragraphs of its own |
 | `WBOK` | The name of a bookmark |
-| `WPIC`, `BODY` | A picture, in versions 1 and 2 |
+| `WPIC`, `BODY` | A picture, in versions 1 and 2: how many dots it is wide and high, how many bits they have, its page, counted from 0 (*probably*: all are on the first one), two bytes each; at 8 its left edge and at 12 its top on the paper; at 17 how it is packed; at 22 its colours, two bytes each with four bits for red, green and blue. `BODY` has the dots as in a form `ILBM` |
 | `GTID` | What stands on the pages beside the text, a form |
 | `WSMD`, `WPAL`, `WPF0` to `WPF2`, `WGRD`, `WBUL`, `WLNK` | How the screen, the printer and the program were set |
 
@@ -65,12 +65,12 @@ In a text `09` is a tab, `01` the number of the page, `02` the date, `03` the ti
 | Pages, columns, first page | The same |
 | `WPAG`, `WCBK` | A paragraph that starts a new page, and a break to the next column |
 | `WHED`, `WFOT` | The same, for odd and for even pages and for the first |
-| Boxes with text, tables | Paragraphs and tables after the paragraph that they are beside, as far from the sides as they were. The file does not say where on its page a paragraph is: that is counted from the lines before it |
+| Boxes with text, tables, pictures of versions 1 and 2 | Paragraphs and tables after the paragraph that they are beside, as far from the sides as they were. The file does not say where on its page a paragraph is: that is counted from the lines before it. A dot of a picture is an 80th of an inch: labels with pictures at all sides fit together then |
 | Title, author | The same |
 
 The fonts of the system and those that came with the program, such as topaz, CG Times and Shannon, get the name of a font of today beside their own.
 
-Told as lost: pictures and drawings; that text and tables stood in boxes; letters that were drawn, which become plain text; bookmarks; headers and footers that were switched off; what a paragraph or letters have that we do not know.
+Told as lost: pictures of later versions, and drawings; that text and tables stood in boxes; letters that were drawn, which become plain text; bookmarks; headers and footers that were switched off; what a paragraph or letters have that we do not know.
 
 Not told: how the program, the screen and the printer were set; dates; which style a style was made from.
 

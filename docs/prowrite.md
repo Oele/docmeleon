@@ -21,7 +21,9 @@ A file is an IFF form with the name `WORD`: chunks with a name of four letters a
 | `TEXT` | A paragraph |
 | `FSCC` | Letters of the paragraph before it that look otherwise than its first one: from which on, and the look, eight bytes each |
 | `PAGE` | A new page |
-| `PCTS`, `PINF`, `BODY`, `BMAP` | Pictures, by the page on which they stand and the place on it |
+| `PCTS` | Pictures follow, that stand on the pages beside the text |
+| `PINF`, `BODY` | A picture: how many dots it is wide and high, its page, counted from 0, its left edge and its top on the paper, how it has holes and how it is packed (a byte each), and the number of the dots that are not there. `BODY` has the dots as in a form `ILBM`, three bits each |
+| `BMAP` | Later versions: a picture with all in one chunk. The first 12 bytes are as in `PINF`, but the size is that on the page; at 12, 14 and 16 are how many dots it is wide and high, and how many bits they have. At 62 are its colours, two bytes each with four bits for red, green and blue, and after them the dots: all first bits of the picture, then all second bits, and so on, and last where it has holes. Three files have it |
 | `INFO`, `PREC` | How the program and the printer were set |
 
 `PARA` has at 0 where the first line starts, at 2 where the others do and at 4 how far lines end from the right; at 6 the room between lines (0 single, `08` one and a half, `10` double), at 7 the alignment (0 left, 1 centred, 2 right, 3 justified), and from 8 on a look: the font, the style (1 underlined, 2 bold, 4 italic, 8 extended), whether letters are raised (1) or lowered (2), and the colour. In later versions the size follows at 15; in `FSCC` it is the last byte. Places are measured from what `SECT` leaves free, which is a quarter of an inch if there is none. A 12 at byte 12 of a paragraph means something that we do not know.
@@ -38,10 +40,11 @@ In a text a tab is `09`. `80` is the number of the page, `81` the date and `82` 
 | Paragraphs, tab stops | The same. Where a file has no tab stops they are half an inch apart, which we assume |
 | `HEAD`, `FOOT` | The same, for odd and for even pages and for the first |
 | `PAGE` | A paragraph that starts a new page |
+| Pictures | Paragraphs at the end of the document, from the first page to the last. Where they are on their pages is known, but not where these begin in the text. A dot of the page is an 80th of an inch, which we assume: a screen has 640 in 8 inches |
 
 The fonts of the system and of its printers, such as topaz and CG Times, get the name of a font of today beside their own.
 
-Told as lost: pictures; letters that are extended; what a paragraph has that we do not know; chunks that we do not know.
+Told as lost: that pictures had a place of their own; letters that are extended; what a paragraph has that we do not know; chunks that we do not know.
 
 Not told: how the program and the printer were set.
 

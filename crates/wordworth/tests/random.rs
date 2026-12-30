@@ -11,7 +11,7 @@ fn seeds(count: u64) -> std::ops::Range<u64> {
 }
 
 /// What chunks are called, and how long most of them are.
-const CHUNKS: [(&[u8; 4], usize); 30] = [
+const CHUNKS: [(&[u8; 4], usize); 31] = [
     (b"WFNT", 14),
     (b"WKCO", 26),
     (b"WDOC", 54),
@@ -35,6 +35,7 @@ const CHUNKS: [(&[u8; 4], usize); 30] = [
     (b"WFOT", 6),
     (b"WLNK", 32),
     (b"WPIC", 170),
+    (b"BODY", 20),
     (b"SIZE", 12),
     (b"CLDA", 8),
     (b"WOWO", 81),

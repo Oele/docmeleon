@@ -104,10 +104,13 @@ impl Looks {
 
     /// The colour with a number, unless it is black.
     fn color(&self, number: u8) -> Option<Rgb> {
-        let number = self.colors.get(usize::from(number))?.checked_sub(FIRST_COLOR)?;
-        // Red, green and blue are a bit each.
-        let part = |bit: u8| if number & bit != 0 { 255 } else { 0 };
-        (1..8).contains(&number).then(|| Rgb::from_bytes([part(1), part(2), part(4)]))
+        let color = parts(*self.colors.get(usize::from(number))?);
+        (color != [0; 3]).then(|| Rgb::from_bytes(color))
+    }
+
+    /// The colours with all numbers, for pictures.
+    pub(crate) fn all_colors(&self) -> [[u8; 3]; 8] {
+        self.colors.map(parts)
     }
 
     /// What is known of the fonts.
@@ -127,4 +130,10 @@ impl Looks {
 
 fn points(size: u16) -> Length {
     Length::points(i64::from(size.min(1000)))
+}
+
+/// Red, green and blue of a colour, that are a bit each. One that is not known is black.
+fn parts(color: u8) -> [u8; 3] {
+    let color = color.checked_sub(FIRST_COLOR).filter(|color| *color < 8).unwrap_or(0);
+    [1, 2, 4].map(|bit| if color & bit != 0 { 255 } else { 0 })
 }

@@ -3,8 +3,8 @@
 use docmeleon_core::{Color, Error, How, Length, Limits, Losses, Rgb, What};
 use docmeleon_finalwriter::{File, is_final_writer, open};
 use docmeleon_text::{
-    Alignment, Block, Document, FieldKind, Inline, InlineKind, LineSpacing, Lines, Paragraph, Position,
-    TabKind, Underline,
+    Alignment, Block, Document, FieldKind, Inline, InlineKind, LineSpacing, Lines, Paragraph, PictureId,
+    PictureKind, Position, TabKind, Underline,
 };
 
 fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -388,7 +388,39 @@ fn what_is_lost_is_told() {
     assert_eq!(second.props.left, Some(tenths(1000)));
     let look = &second.inlines[0].props;
     assert_eq!((look.size, look.bold, look.italic), (Some(Length::points(24)), Some(true), Some(true)));
-    // A file that is cut off.
+}
+
+#[test]
+fn pictures_stand_behind_the_text() {
+    let picture = |says: &[u8]| chunk(b"FORM", &[b"ILBMBODY\0\0\0\x02", says].concat());
+    let chunks = [
+        body(),
+        [object(0x80, [1720, 9000, 300, 240]), picture(b"no")].concat(),
+        // One that has none, and one that nothing said.
+        object(0x80, [0, 0, 100, 100]),
+        [object(0x80, [100, 80, 0, 180]), picture(b"yo"), picture(b"??")].concat(),
+        text("a"),
+    ];
+    let (document, losses) = read(&chunks);
+    let found: Vec<_> = losses.iter().map(|loss| (loss.what, loss.how, loss.count)).collect();
+    assert_eq!(found, [(What::Picture, How::Dropped, 1), (What::Picture, How::Approximated, 2)]);
+    let blocks = paragraphs(&document.sections[0].blocks);
+    assert_eq!(blocks.len(), 3);
+    let placed = blocks[1..].iter().map(|paragraph| match &paragraph.inlines[0].kind {
+        InlineKind::Picture(placed) => (placed.picture, placed.width, placed.height, paragraph.props.left),
+        other => panic!("{other:?}"),
+    });
+    let expected = [
+        (PictureId(1), None, Some(tenths(180)), None),
+        (PictureId(0), Some(tenths(300)), Some(tenths(240)), Some(tenths(1000))),
+    ];
+    assert_eq!(placed.collect::<Vec<_>>(), expected);
+    assert_eq!(document.pictures[0].kind, PictureKind::Ilbm);
+    assert_eq!(*document.pictures[0].data, *picture(b"no"));
+}
+
+#[test]
+fn a_file_that_is_cut_off() {
     let whole = form(&[body(), text("some text"), text("more")]);
     let (document, losses) = open(&whole[..whole.len() - 70], &Limits::default()).expect("a file");
     assert_eq!(texts(&document.sections[0].blocks).len(), 1);
