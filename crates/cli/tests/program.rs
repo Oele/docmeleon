@@ -100,6 +100,7 @@ fn says_what_is_wrong() {
         "pw    ProWrite, to read only",
         "ww    Wordworth, to read only",
         "fw    Final Writer, to read only",
+        "pap   Papyrus, to read only",
         "wd5   Word for DOS",
         "doc   Word 1 for the Macintosh, to read only",
         "mw    MacWrite 1 to 5",

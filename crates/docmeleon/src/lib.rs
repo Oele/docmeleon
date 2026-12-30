@@ -58,6 +58,8 @@ pub use docmeleon_macwritepro as macwritepro;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
+#[cfg(feature = "papyrus")]
+pub use docmeleon_papyrus as papyrus;
 #[cfg(feature = "pfswrite")]
 pub use docmeleon_pfswrite as pfswrite;
 #[cfg(feature = "pictures")]
@@ -143,6 +145,9 @@ pub enum Format {
     /// Final Writer and Final Copy for the Amiga; it is read only.
     #[cfg(feature = "finalwriter")]
     FinalWriter,
+    /// Papyrus for the Atari, OS/2, Windows and the Mac; it is read only.
+    #[cfg(feature = "papyrus")]
+    Papyrus,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -260,6 +265,8 @@ impl Format {
         Format::Wordworth,
         #[cfg(feature = "finalwriter")]
         Format::FinalWriter,
+        #[cfg(feature = "papyrus")]
+        Format::Papyrus,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -343,6 +350,8 @@ impl Format {
             Format::Wordworth => "Wordworth",
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => "Final Writer",
+            #[cfg(feature = "papyrus")]
+            Format::Papyrus => "Papyrus",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -421,6 +430,8 @@ impl Format {
             Format::Wordworth => "ww",
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => "fw",
+            #[cfg(feature = "papyrus")]
+            Format::Papyrus => "pap",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -515,6 +526,8 @@ impl Format {
             Format::Wordworth => false,
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => false,
+            #[cfg(feature = "papyrus")]
+            Format::Papyrus => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -608,6 +621,10 @@ impl Format {
             Format::FinalWriter if docmeleon_finalwriter::is_final_writer(data) => Match::Sure,
             #[cfg(feature = "finalwriter")]
             Format::FinalWriter => Match::No,
+            #[cfg(feature = "papyrus")]
+            Format::Papyrus if docmeleon_papyrus::is_papyrus(data) => Match::Sure,
+            #[cfg(feature = "papyrus")]
+            Format::Papyrus => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -888,6 +905,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_finalwriter::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "papyrus")]
+        Format::Papyrus => {
+            let (document, losses) = docmeleon_papyrus::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -1040,6 +1062,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Wordworth => Err(Error::UnsupportedVersion),
         #[cfg(feature = "finalwriter")]
         Format::FinalWriter => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "papyrus")]
+        Format::Papyrus => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

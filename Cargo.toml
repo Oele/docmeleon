@@ -27,6 +27,7 @@ docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }
 docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
+docmeleon-papyrus = { path = "crates/papyrus" }
 docmeleon-pfswrite = { path = "crates/pfswrite" }
 docmeleon-pictures = { path = "crates/pictures" }
 docmeleon-prowrite = { path = "crates/prowrite" }
