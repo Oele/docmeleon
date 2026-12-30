@@ -47,6 +47,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Signum! 1 and 2 for the Atari ST (.sdo) | yes | no | [about it](docs/signum.md) |
 | SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
 | StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
+| ST Writer for the Atari ST, ST Writer Elite, MagniWriter ST (.stw, .txt) | yes | no | [about it](docs/stwriter.md) |
 | Tempus Word for the Atari ST (.twd) | yes | no | [about it](docs/tempusword.md) |
 | Text602 for DOS (.602) | yes | no | [about it](docs/text602.md) |
 | TextMaker up to 2010 (.tmd, .tmv) | yes | no | [about it](docs/textmaker.md) |

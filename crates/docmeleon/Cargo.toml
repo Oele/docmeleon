@@ -48,6 +48,7 @@ default = [
     "signum",
     "simpletext",
     "starwriter",
+    "stwriter",
     "tempusword",
     "text602",
     "textmaker",
@@ -119,6 +120,8 @@ ichitaro = ["dep:docmeleon-ichitaro"]
 dagesh = ["dep:docmeleon-dagesh"]
 # JustWrite and Q&A Write for Windows
 justwrite = ["dep:docmeleon-justwrite"]
+# ST Writer, to read only
+stwriter = ["dep:docmeleon-stwriter"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -212,6 +215,7 @@ docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-signum = { workspace = true, optional = true }
 docmeleon-simpletext = { workspace = true, optional = true }
 docmeleon-starwriter = { workspace = true, optional = true }
+docmeleon-stwriter = { workspace = true, optional = true }
 docmeleon-tempusword = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-text602 = { workspace = true, optional = true }

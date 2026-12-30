@@ -113,6 +113,8 @@ pub use docmeleon_signum as signum;
 pub use docmeleon_simpletext as simpletext;
 #[cfg(feature = "starwriter")]
 pub use docmeleon_starwriter as starwriter;
+#[cfg(feature = "stwriter")]
+pub use docmeleon_stwriter as stwriter;
 #[cfg(feature = "tempusword")]
 pub use docmeleon_tempusword as tempusword;
 pub use docmeleon_text as text;
@@ -245,6 +247,9 @@ pub enum Format {
     /// JustWrite and Q&A Write, a word processor for Windows.
     #[cfg(feature = "justwrite")]
     JustWrite,
+    /// ST Writer, the free word processor of Atari for the ST, to read only.
+    #[cfg(feature = "stwriter")]
+    StWriter,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -421,6 +426,8 @@ impl Format {
         Format::Dagesh,
         #[cfg(feature = "justwrite")]
         Format::JustWrite,
+        #[cfg(feature = "stwriter")]
+        Format::StWriter,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -554,6 +561,8 @@ impl Format {
             Format::Dagesh => "Dagesh and Accent",
             #[cfg(feature = "justwrite")]
             Format::JustWrite => "JustWrite and Q&A Write for Windows",
+            #[cfg(feature = "stwriter")]
+            Format::StWriter => "ST Writer",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -682,6 +691,8 @@ impl Format {
             Format::Dagesh => "dgs",
             #[cfg(feature = "justwrite")]
             Format::JustWrite => "jw",
+            #[cfg(feature = "stwriter")]
+            Format::StWriter => "stw",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -842,6 +853,8 @@ impl Format {
             Format::Dagesh => false,
             #[cfg(feature = "justwrite")]
             Format::JustWrite => false,
+            #[cfg(feature = "stwriter")]
+            Format::StWriter => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -1003,6 +1016,10 @@ impl Format {
             Format::JustWrite if docmeleon_justwrite::is_just_write(data) => Match::Sure,
             #[cfg(feature = "justwrite")]
             Format::JustWrite => Match::No,
+            #[cfg(feature = "stwriter")]
+            Format::StWriter if docmeleon_stwriter::is_st_writer(data) => Match::Sure,
+            #[cfg(feature = "stwriter")]
+            Format::StWriter => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1403,6 +1420,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_justwrite::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "stwriter")]
+        Format::StWriter => {
+            let (document, losses) = docmeleon_stwriter::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1629,6 +1651,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Dagesh => Err(Error::UnsupportedVersion),
         #[cfg(feature = "justwrite")]
         Format::JustWrite => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "stwriter")]
+        Format::StWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]
