@@ -109,6 +109,9 @@ pub enum Format {
     /// Word's .docx, which Word 2007 and later have. What is saved is as Word 2013 and later have it.
     #[cfg(feature = "docx")]
     Docx,
+    /// The XML of Word 2003, from which .docx was made; it is read only.
+    #[cfg(feature = "docx")]
+    Word2003,
     /// ClarisWorks, and AppleWorks 5 and 6, whose documents with text can be read only.
     #[cfg(feature = "clarisworks")]
     ClarisWorks,
@@ -235,6 +238,8 @@ impl Format {
         Format::MacWord,
         #[cfg(feature = "docx")]
         Format::Docx,
+        #[cfg(feature = "docx")]
+        Format::Word2003,
         #[cfg(feature = "clarisworks")]
         Format::ClarisWorks,
         #[cfg(feature = "amipro")]
@@ -316,6 +321,8 @@ impl Format {
             Format::MacWord => "Word 3 to 5 for the Macintosh",
             #[cfg(feature = "docx")]
             Format::Docx => "Word 2007 and later",
+            #[cfg(feature = "docx")]
+            Format::Word2003 => "XML of Word 2003",
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => "ClarisWorks and AppleWorks",
             #[cfg(feature = "amipro")]
@@ -392,6 +399,8 @@ impl Format {
             Format::Doc | Format::Word6 | Format::Word2 | Format::MacWord => "doc",
             #[cfg(feature = "docx")]
             Format::Docx => "docx",
+            #[cfg(feature = "docx")]
+            Format::Word2003 => "xml",
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks => "cwk",
             #[cfg(feature = "amipro")]
@@ -462,6 +471,8 @@ impl Format {
         match self {
             #[cfg(feature = "doc")]
             Format::Word6 | Format::Word2 | Format::MacWord => false,
+            #[cfg(feature = "docx")]
+            Format::Word2003 => false,
             #[cfg(feature = "dosword")]
             Format::MacWord1 => false,
             #[cfg(feature = "odt")]
@@ -554,7 +565,9 @@ impl Format {
             #[cfg(feature = "docx")]
             Format::Docx if docmeleon_docx::is_docx(data) => Match::Sure,
             #[cfg(feature = "docx")]
-            Format::Docx => Match::No,
+            Format::Word2003 if docmeleon_docx::is_word2003(data) => Match::Sure,
+            #[cfg(feature = "docx")]
+            Format::Docx | Format::Word2003 => Match::No,
             #[cfg(feature = "clarisworks")]
             Format::ClarisWorks if docmeleon_clarisworks::is_clarisworks(data) => Match::Sure,
             #[cfg(feature = "clarisworks")]
@@ -818,7 +831,10 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "docx")]
-        Format::Docx => {
+        Format::Docx | Format::Word2003 => {
+            if docmeleon_docx::is_word2003(data) != (format == Format::Word2003) {
+                return Err(Error::NotThisFormat);
+            }
             let (document, losses) = docmeleon_docx::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
@@ -997,6 +1013,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Word6 | Format::Word2 | Format::MacWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::MacWord1 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "docx")]
+        Format::Word2003 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "docx")]
         Format::Docx => {
             let (data, losses) = docmeleon_docx::save(document, limits)?;

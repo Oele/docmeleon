@@ -2,6 +2,8 @@
 
 mod drawing;
 mod events;
+mod first;
+pub(crate) mod flat;
 mod lists;
 pub(crate) mod package;
 mod paragraphs;
@@ -31,7 +33,7 @@ use styles::Sheet;
 /// Reads a file into a document, and says what was lost.
 pub fn read(file: &File, limits: &Limits) -> Result<(Document, Losses), Error> {
     let mut budget = Budget::new(limits);
-    let package = Package::open(file.data(), &mut budget)?;
+    let package = Package::open(file.data(), file.form(), &mut budget)?;
     let mut reader = Reader::new(&package, budget)?;
     reader.body()?;
     settle(&mut reader.document, &mut reader.budget, &mut |_, _| {})?;

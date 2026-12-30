@@ -10,6 +10,8 @@ A file is a ZIP package with parts, most of them XML. `is_docx` goes by what is 
 `File::parse` keeps the bytes, and `to_bytes` gives the same file. `File::part` gives a part by its name, and `File::from_parts` makes a file of parts. A package that ends too soon gives the parts that are there. Both forms of
 the standard are read, the strict one and the transitional one that Word saves. A file with a password gives `Error::Protected`.
 
+The same parts one after the other in one XML file (`pkg:package`), which Word saves as "Word XML document", are read too: `File::form` says so. The [XML of Word 2003](wordml.md) is another format.
+
 ## What is read
 
 | In the file | In the document |

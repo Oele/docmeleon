@@ -89,6 +89,7 @@ fn says_what_is_wrong() {
         "doc   Word 1 and 2 for Windows, to read only",
         "doc   Word 3 to 5 for the Macintosh, to read only",
         "docx  Word 2007 and later",
+        "xml   XML of Word 2003, to read only",
         "cwk   ClarisWorks and AppleWorks, to read only",
         "sam   Ami Pro, to read only",
         "awp   AppleWorks for the Apple II, to read only",

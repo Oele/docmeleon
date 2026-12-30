@@ -8,6 +8,8 @@ use docmeleon_packing::xml::decode;
 use docmeleon_packing::zip::{Zip, plain_name};
 use docmeleon_text::{Font, FontFamily};
 
+use super::flat::Parts;
+use crate::Form;
 use crate::names::{Event, Of, Xml};
 
 /// The headers and footers that are read.
@@ -55,10 +57,54 @@ impl Text {
     }
 }
 
+/// Where the parts of a file are.
+#[derive(Debug)]
+pub(crate) enum Store<'d> {
+    Zip(Zip<'d>),
+    Flat(Parts),
+}
+
+impl<'d> Store<'d> {
+    pub(crate) fn open(data: &'d [u8], form: Form, budget: &mut Budget) -> Result<Store<'d>, Error> {
+        Ok(match form {
+            Form::Package => Store::Zip(Zip::open(data, budget)?),
+            form => Store::Flat(Parts::of(data, form, budget)?),
+        })
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        match self {
+            Store::Zip(zip) => zip.names().map(str::to_owned).collect(),
+            Store::Flat(parts) => parts.names().map(str::to_owned).collect(),
+        }
+    }
+
+    /// The bytes of a part, and whether they are all there.
+    pub(crate) fn part(&self, name: &str, budget: &mut Budget) -> Result<Option<(Vec<u8>, bool)>, Error> {
+        match self {
+            Store::Zip(zip) => {
+                Ok(zip.part(name, budget)?.map(|part| (part.data.into_owned(), part.is_whole)))
+            }
+            Store::Flat(parts) => {
+                let Some(data) = parts.part(name) else { return Ok(None) };
+                budget.memory(data.len())?;
+                Ok(Some((data.to_vec(), true)))
+            }
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        match self {
+            Store::Zip(zip) => zip.has(name),
+            Store::Flat(parts) => parts.part(name).is_some(),
+        }
+    }
+}
+
 /// A file taken apart.
 #[derive(Debug)]
 pub(crate) struct Package<'d> {
-    zip: Zip<'d>,
+    store: Store<'d>,
     pub(crate) document: Text,
     pub(crate) styles: String,
     pub(crate) numbering: Text,
@@ -77,20 +123,21 @@ pub(crate) struct Package<'d> {
 }
 
 impl<'d> Package<'d> {
-    pub(crate) fn open(data: &'d [u8], budget: &mut Budget) -> Result<Package<'d>, Error> {
-        let zip = Zip::open(data, budget)?;
-        if zip.is_locked() {
-            return Err(Error::Protected);
-        }
-        let mut is_damaged = zip.is_mended();
+    pub(crate) fn open(data: &'d [u8], form: Form, budget: &mut Budget) -> Result<Package<'d>, Error> {
+        let store = Store::open(data, form, budget)?;
+        let mut is_damaged = match &store {
+            Store::Zip(zip) if zip.is_locked() => return Err(Error::Protected),
+            Store::Zip(zip) => zip.is_mended(),
+            Store::Flat(parts) => parts.is_damaged,
+        };
         let mut read = |name: &str| -> Result<Option<String>, Error> {
-            let Some(part) = zip.part(name, budget)? else { return Ok(None) };
-            is_damaged |= !part.is_whole;
-            budget.memory(part.data.len())?;
-            Ok(Some(decode(&part.data).into_owned()))
+            let Some((data, is_whole)) = store.part(name, budget)? else { return Ok(None) };
+            is_damaged |= !is_whole;
+            budget.memory(data.len())?;
+            Ok(Some(decode(&data).into_owned()))
         };
         let of_all = relations(&mut read, "")?;
-        let main = of_all.named("officeDocument").filter(|name| zip.has(name));
+        let main = of_all.named("officeDocument").filter(|name| store.has(name));
         let main = main.unwrap_or("word/document.xml").to_owned();
         let text = read(&main)?.filter(|text| is_document(text)).ok_or(Error::NotThisFormat)?;
         let document = Text { text, ..relations(&mut read, &main)? };
@@ -122,7 +169,7 @@ impl<'d> Package<'d> {
         let info = whole(of_all.named("core-properties").unwrap_or("docProps/core.xml"))?;
         is_damaged |= count > MOST_BANDS;
         Ok(Package {
-            zip,
+            store,
             styles,
             numbering,
             settings,
@@ -139,7 +186,7 @@ impl<'d> Package<'d> {
 
     /// The bytes of a part, and whether they are all there.
     pub(crate) fn part(&self, name: &str, budget: &mut Budget) -> Result<Option<(Vec<u8>, bool)>, Error> {
-        Ok(self.zip.part(name, budget)?.map(|part| (part.data.into_owned(), part.is_whole)))
+        self.store.part(name, budget)
     }
 
     /// What the file says of fonts, and which have signs in the place of letters, and which do not.

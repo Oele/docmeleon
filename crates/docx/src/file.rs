@@ -5,19 +5,32 @@ use std::borrow::Cow;
 use docmeleon_core::{Budget, Error, Limits};
 use docmeleon_packing::zip::{Writer, Zip, is_zip};
 
-use crate::read::package::Package;
+use crate::read::flat::form_of;
+use crate::read::package::{Package, Store};
 
-/// A .docx file.
+/// How a file has its parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Form {
+    /// In a ZIP file: a .docx.
+    Package,
+    /// The same parts one after the other in one XML file.
+    Flat,
+    /// The XML of Word 2003, from which .docx was made. This library reads it, and does not write it.
+    Word2003,
+}
+
+/// A .docx file, or one of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File<'a> {
+    form: Form,
     data: Cow<'a, [u8]>,
 }
 
 impl<'a> File<'a> {
     /// Takes the bytes of a file, if there is a document of Word in it.
     pub fn parse(data: &'a [u8], limits: &Limits) -> Result<File<'a>, Error> {
-        let file = File { data: Cow::Borrowed(data) };
-        Package::open(&file.data, &mut Budget::new(limits))?;
+        let file = File { form: form_of(data).unwrap_or(Form::Package), data: Cow::Borrowed(data) };
+        Package::open(&file.data, file.form, &mut Budget::new(limits))?;
         Ok(file)
     }
 
@@ -31,20 +44,24 @@ impl<'a> File<'a> {
             let is_packed = [".png", ".jpeg", ".gif"].iter().any(|end| name.ends_with(end));
             if is_packed { zip.store(name, data) } else { zip.add(name, data) }
         }
-        Ok(File { data: Cow::Owned(zip.finish()?) })
+        Ok(File { form: Form::Package, data: Cow::Owned(zip.finish()?) })
     }
 
-    /// The names of its parts, in the order of the file.
+    /// How it has its parts.
+    pub fn form(&self) -> Form {
+        self.form
+    }
+
+    /// The names of its parts, in the order of the file. One of Word 2003 has the parts that a .docx would have.
     pub fn names(&self, limits: &Limits) -> Result<Vec<String>, Error> {
-        let zip = Zip::open(&self.data, &mut Budget::new(limits))?;
-        Ok(zip.names().map(str::to_owned).collect())
+        Ok(Store::open(&self.data, self.form, &mut Budget::new(limits))?.names())
     }
 
     /// What is in a part, as far as it can be read; none if there is no such part. Capitals in the name make no difference.
     pub fn part(&self, name: &str, limits: &Limits) -> Result<Option<Vec<u8>>, Error> {
         let mut budget = Budget::new(limits);
-        let zip = Zip::open(&self.data, &mut budget)?;
-        Ok(zip.part(name, &mut budget)?.map(|part| part.data.into_owned()))
+        let store = Store::open(&self.data, self.form, &mut budget)?;
+        Ok(store.part(name, &mut budget)?.map(|(data, _)| data))
     }
 
     /// Its bytes: of a file that was read those that it had.
@@ -61,8 +78,16 @@ impl<'a> File<'a> {
     }
 }
 
-/// Whether bytes are a file with a document of Word in it, by the names of its parts and their kinds.
+/// Whether bytes are the XML of Word 2003.
+pub fn is_word2003(data: &[u8]) -> bool {
+    form_of(data) == Some(Form::Word2003)
+}
+
+/// Whether bytes are a file with a document of Word in it, by the names of its parts and their kinds, or such parts in one XML file.
 pub fn is_docx(data: &[u8]) -> bool {
+    if form_of(data) == Some(Form::Flat) {
+        return File::parse(data, &Limits::default()).is_ok();
+    }
     is_zip(data) && {
         let mut budget = Budget::new(&Limits::default());
         let Ok(zip) = Zip::open(data, &mut budget) else { return false };

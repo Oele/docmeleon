@@ -9,7 +9,7 @@ mod names;
 mod read;
 mod write;
 
-pub use file::{File, is_docx};
+pub use file::{File, Form, is_docx, is_word2003};
 pub use read::read;
 pub use write::write;
 
