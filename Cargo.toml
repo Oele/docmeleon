@@ -26,6 +26,7 @@ docmeleon-dosword = { path = "crates/dosword" }
 docmeleon-finalwriter = { path = "crates/finalwriter" }
 docmeleon-firstword = { path = "crates/firstword" }
 docmeleon-geowrite = { path = "crates/geowrite" }
+docmeleon-ibmworks = { path = "crates/ibmworks" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }

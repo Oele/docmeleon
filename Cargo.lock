@@ -39,6 +39,7 @@ dependencies = [
  "docmeleon-finalwriter",
  "docmeleon-firstword",
  "docmeleon-geowrite",
+ "docmeleon-ibmworks",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
  "docmeleon-macwritepro",
@@ -211,6 +212,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-geowrite"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-ibmworks"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

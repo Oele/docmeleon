@@ -106,6 +106,7 @@ fn says_what_is_wrong() {
         "ws2   WordStar 2000, to read only",
         "pgf   Paige, to read only",
         "dwp   DeScribe, to read only",
+        "lwp   IBM Works for OS/2, to read only",
         "wrd   Psion Word, to read only",
         "doc   Quill, to read only",
         "wd5   Word for DOS",

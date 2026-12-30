@@ -57,6 +57,8 @@ pub use docmeleon_finalwriter as finalwriter;
 pub use docmeleon_firstword as firstword;
 #[cfg(feature = "geowrite")]
 pub use docmeleon_geowrite as geowrite;
+#[cfg(feature = "ibmworks")]
+pub use docmeleon_ibmworks as ibmworks;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "macwrite2")]
@@ -179,6 +181,9 @@ pub enum Format {
     /// DeScribe, a word processor for OS/2 and Windows: only to read.
     #[cfg(feature = "describe")]
     DeScribe,
+    /// IBM Works for OS/2, the word processor that came with OS/2 Warp: only to read.
+    #[cfg(feature = "ibmworks")]
+    IbmWorks,
     /// Word on the pocket computers of Psion: the Series 3 and the Series 5, and those like them; it is read only.
     #[cfg(feature = "psion")]
     PsionWord,
@@ -317,6 +322,8 @@ impl Format {
         Format::Paige,
         #[cfg(feature = "describe")]
         Format::DeScribe,
+        #[cfg(feature = "ibmworks")]
+        Format::IbmWorks,
         #[cfg(feature = "psion")]
         Format::PsionWord,
         #[cfg(feature = "quill")]
@@ -418,6 +425,8 @@ impl Format {
             Format::Paige => "Paige",
             #[cfg(feature = "describe")]
             Format::DeScribe => "DeScribe",
+            #[cfg(feature = "ibmworks")]
+            Format::IbmWorks => "IBM Works for OS/2",
             #[cfg(feature = "psion")]
             Format::PsionWord => "Psion Word",
             #[cfg(feature = "quill")]
@@ -514,6 +523,8 @@ impl Format {
             Format::Paige => "pgf",
             #[cfg(feature = "describe")]
             Format::DeScribe => "dwp",
+            #[cfg(feature = "ibmworks")]
+            Format::IbmWorks => "lwp",
             #[cfg(feature = "psion")]
             Format::PsionWord => "wrd",
             #[cfg(feature = "quill")]
@@ -632,6 +643,8 @@ impl Format {
             Format::PsionWord => false,
             #[cfg(feature = "quill")]
             Format::Quill => false,
+            #[cfg(feature = "ibmworks")]
+            Format::IbmWorks => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -749,6 +762,10 @@ impl Format {
             Format::DeScribe if docmeleon_describe::is_describe(data) => Match::Sure,
             #[cfg(feature = "describe")]
             Format::DeScribe => Match::No,
+            #[cfg(feature = "ibmworks")]
+            Format::IbmWorks if docmeleon_ibmworks::is_ibm_works(data) => Match::Sure,
+            #[cfg(feature = "ibmworks")]
+            Format::IbmWorks => Match::No,
             #[cfg(feature = "psion")]
             Format::PsionWord if docmeleon_psion::is_psion(data) => Match::Sure,
             #[cfg(feature = "psion")]
@@ -1071,6 +1088,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_describe::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "ibmworks")]
+        Format::IbmWorks => {
+            let (document, losses) = docmeleon_ibmworks::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "psion")]
         Format::PsionWord => {
             let (document, losses) = docmeleon_psion::open(data, limits)?;
@@ -1250,6 +1272,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Paige => Err(Error::UnsupportedVersion),
         #[cfg(feature = "describe")]
         Format::DeScribe => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "ibmworks")]
+        Format::IbmWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "psion")]
         Format::PsionWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "quill")]

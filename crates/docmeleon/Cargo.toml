@@ -22,6 +22,7 @@ default = [
     "finalwriter",
     "firstword",
     "geowrite",
+    "ibmworks",
     "macwrite",
     "macwrite2",
     "macwritepro",
@@ -82,6 +83,8 @@ wordstar2000 = ["dep:docmeleon-wordstar2000"]
 paige = ["dep:docmeleon-paige"]
 # DeScribe, to read.
 describe = ["dep:docmeleon-describe"]
+# IBM Works for OS/2, to read.
+ibmworks = ["dep:docmeleon-ibmworks"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -137,6 +140,7 @@ docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
+docmeleon-ibmworks = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }
