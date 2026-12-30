@@ -21,6 +21,7 @@ default = [
     "dosword",
     "finalwriter",
     "firstword",
+    "geowrite",
     "macwrite",
     "macwrite2",
     "macwritepro",
@@ -93,6 +94,8 @@ firstword = ["dep:docmeleon-firstword"]
 abiword = ["dep:docmeleon-abiword"]
 # DCA/RFT, of DisplayWrite and other word processors of IBM.
 dca = ["dep:docmeleon-dca"]
+# GeoWrite of GeoWorks Ensemble
+geowrite = ["dep:docmeleon-geowrite"]
 # OpenDocument text, .odt.
 odt = ["dep:docmeleon-odt"]
 # Pictures of old kinds become PNG, JPEG or SVG when that is asked for.
@@ -127,6 +130,7 @@ docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }
 docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
+docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }

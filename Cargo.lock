@@ -38,6 +38,7 @@ dependencies = [
  "docmeleon-dosword",
  "docmeleon-finalwriter",
  "docmeleon-firstword",
+ "docmeleon-geowrite",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
  "docmeleon-macwritepro",
@@ -198,6 +199,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-firstword"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-geowrite"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

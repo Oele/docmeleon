@@ -20,6 +20,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
+| GeoWrite of GeoWorks Ensemble (.000), geoWrite of the Commodore 64 (.cvt) | yes | no | [about it](docs/geowrite.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |

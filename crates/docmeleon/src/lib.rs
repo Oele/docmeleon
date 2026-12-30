@@ -55,6 +55,8 @@ pub use docmeleon_dosword as dosword;
 pub use docmeleon_finalwriter as finalwriter;
 #[cfg(feature = "firstword")]
 pub use docmeleon_firstword as firstword;
+#[cfg(feature = "geowrite")]
+pub use docmeleon_geowrite as geowrite;
 #[cfg(feature = "macwrite")]
 pub use docmeleon_macwrite as macwrite;
 #[cfg(feature = "macwrite2")]
@@ -197,6 +199,9 @@ pub enum Format {
     /// DCA/RFT, the revisable form in which DisplayWrite and other word processors of IBM gave their documents to each other; it is read only.
     #[cfg(feature = "dca")]
     Dca,
+    /// GeoWrite of GeoWorks Ensemble, and geoWrite of GEOS for the Commodore 64. It can only be read.
+    #[cfg(feature = "geowrite")]
+    GeoWrite,
     /// OpenDocument text, which LibreOffice and OpenOffice have. Templates and files that are all one XML can be opened too.
     #[cfg(feature = "odt")]
     OpenDocument,
@@ -318,6 +323,8 @@ impl Format {
         Format::AbiWord,
         #[cfg(feature = "dca")]
         Format::Dca,
+        #[cfg(feature = "geowrite")]
+        Format::GeoWrite,
         #[cfg(feature = "odt")]
         Format::OpenDocument,
         #[cfg(feature = "odt")]
@@ -413,6 +420,8 @@ impl Format {
             Format::AbiWord => "AbiWord",
             #[cfg(feature = "dca")]
             Format::Dca => "DCA/RFT",
+            #[cfg(feature = "geowrite")]
+            Format::GeoWrite => "GeoWrite",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "OpenDocument text",
             #[cfg(feature = "odt")]
@@ -503,6 +512,8 @@ impl Format {
             Format::AbiWord => "abw",
             #[cfg(feature = "dca")]
             Format::Dca => "rft",
+            #[cfg(feature = "geowrite")]
+            Format::GeoWrite => "000",
             #[cfg(feature = "odt")]
             Format::OpenDocument => "odt",
             #[cfg(feature = "odt")]
@@ -593,6 +604,8 @@ impl Format {
             Format::Paige => false,
             #[cfg(feature = "describe")]
             Format::DeScribe => false,
+            #[cfg(feature = "geowrite")]
+            Format::GeoWrite => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -740,6 +753,10 @@ impl Format {
             Format::Dca if docmeleon_dca::is_dca(data) => Match::Sure,
             #[cfg(feature = "dca")]
             Format::Dca => Match::No,
+            #[cfg(feature = "geowrite")]
+            Format::GeoWrite if docmeleon_geowrite::is_geowrite(data) => Match::Sure,
+            #[cfg(feature = "geowrite")]
+            Format::GeoWrite => Match::No,
             #[cfg(feature = "odt")]
             Format::OpenDocument if docmeleon_odt::is_odt(data) => Match::Sure,
             #[cfg(feature = "odt")]
@@ -1058,6 +1075,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_dca::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "geowrite")]
+        Format::GeoWrite => {
+            let (document, losses) = docmeleon_geowrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "odt")]
         Format::OpenDocument | Format::OpenOffice1 => {
             if docmeleon_odt::is_sxw(data) != (format == Format::OpenOffice1) {
@@ -1204,6 +1226,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::AbiWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dca")]
         Format::Dca => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "geowrite")]
+        Format::GeoWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]
         Format::OpenOffice1 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "odt")]

@@ -114,6 +114,7 @@ fn says_what_is_wrong() {
         "doc   1st Word, to read only",
         "abw   AbiWord, to read only",
         "rft   DCA/RFT, to read only",
+        "000   GeoWrite, to read only",
         "odt   OpenDocument text",
         "sxw   OpenOffice 1 text, to read only",
         "rtf   Rich Text Format",
