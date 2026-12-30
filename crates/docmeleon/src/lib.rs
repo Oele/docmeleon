@@ -112,6 +112,8 @@ pub use docmeleon_text::Document;
 use docmeleon_text::PictureKind;
 #[cfg(feature = "text602")]
 pub use docmeleon_text602 as text602;
+#[cfg(feature = "textmaker")]
+pub use docmeleon_textmaker as textmaker;
 #[cfg(feature = "wordperfect")]
 pub use docmeleon_wordperfect as wordperfect;
 #[cfg(feature = "wordpro")]
@@ -227,6 +229,9 @@ pub enum Format {
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
     Hangul,
+    /// TextMaker's own documents and templates, up to 2010: only to read.
+    #[cfg(feature = "textmaker")]
+    TextMaker,
     /// Word on the pocket computers of Psion: the Series 3 and the Series 5, and those like them; it is read only.
     #[cfg(feature = "psion")]
     PsionWord,
@@ -390,6 +395,8 @@ impl Format {
         Format::PocketWord,
         #[cfg(feature = "hangul")]
         Format::Hangul,
+        #[cfg(feature = "textmaker")]
+        Format::TextMaker,
         #[cfg(feature = "psion")]
         Format::PsionWord,
         #[cfg(feature = "quill")]
@@ -513,6 +520,8 @@ impl Format {
             Format::PocketWord => "Pocket Word",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
+            #[cfg(feature = "textmaker")]
+            Format::TextMaker => "TextMaker",
             #[cfg(feature = "psion")]
             Format::PsionWord => "Psion Word",
             #[cfg(feature = "quill")]
@@ -631,6 +640,8 @@ impl Format {
             Format::PocketWord => "psw",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
+            #[cfg(feature = "textmaker")]
+            Format::TextMaker => "tmd",
             #[cfg(feature = "psion")]
             Format::PsionWord => "wrd",
             #[cfg(feature = "quill")]
@@ -777,6 +788,8 @@ impl Format {
             Format::PocketWord => false,
             #[cfg(feature = "hangul")]
             Format::Hangul => false,
+            #[cfg(feature = "textmaker")]
+            Format::TextMaker => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -926,6 +939,10 @@ impl Format {
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
             Format::Hangul => Match::No,
+            #[cfg(feature = "textmaker")]
+            Format::TextMaker if docmeleon_textmaker::is_textmaker(data) => Match::Sure,
+            #[cfg(feature = "textmaker")]
+            Format::TextMaker => Match::No,
             #[cfg(feature = "psion")]
             Format::PsionWord if docmeleon_psion::is_psion(data) => Match::Sure,
             #[cfg(feature = "psion")]
@@ -1303,6 +1320,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "textmaker")]
+        Format::TextMaker => {
+            let (document, losses) = docmeleon_textmaker::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "psion")]
         Format::PsionWord => {
             let (document, losses) = docmeleon_psion::open(data, limits)?;
@@ -1513,6 +1535,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::PocketWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "textmaker")]
+        Format::TextMaker => Err(Error::UnsupportedVersion),
         #[cfg(feature = "psion")]
         Format::PsionWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "quill")]

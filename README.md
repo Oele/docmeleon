@@ -45,6 +45,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
 | StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
 | Text602 for DOS (.602) | yes | no | [about it](docs/text602.md) |
+| TextMaker up to 2010 (.tmd, .tmv) | yes | no | [about it](docs/textmaker.md) |
 | Windows Write | yes | yes | [about it](docs/write.md) |
 | Word 1 and 2 for Windows (.doc) | yes | no | [about it](docs/winword.md) |
 | Word 1 for the Macintosh, Write for the Atari ST | yes | no | [about it](docs/macword1.md) |

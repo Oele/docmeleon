@@ -46,6 +46,7 @@ default = [
     "simpletext",
     "starwriter",
     "text602",
+    "textmaker",
     "wordperfect",
     "wordpro",
     "wordstar",
@@ -108,6 +109,8 @@ chiwriter = ["dep:docmeleon-chiwriter"]
 pocketword = ["dep:docmeleon-pocketword"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
+# TextMaker, to read.
+textmaker = ["dep:docmeleon-textmaker"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -196,6 +199,7 @@ docmeleon-simpletext = { workspace = true, optional = true }
 docmeleon-starwriter = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-text602 = { workspace = true, optional = true }
+docmeleon-textmaker = { workspace = true, optional = true }
 docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-wordpro = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }

@@ -115,6 +115,7 @@ fn says_what_is_wrong() {
         "psw   Pocket Word, to read only",
         #[cfg(feature = "hangul")]
         "hwp   Hangul, to read only",
+        "tmd   TextMaker, to read only",
         "wrd   Psion Word, to read only",
         "doc   Quill, to read only",
         "wd5   Word for DOS",

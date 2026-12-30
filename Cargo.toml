@@ -54,6 +54,7 @@ docmeleon-starwriter = { path = "crates/starwriter" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-text602 = { path = "crates/text602" }
+docmeleon-textmaker = { path = "crates/textmaker" }
 docmeleon-word = { path = "crates/word" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordpro = { path = "crates/wordpro" }
