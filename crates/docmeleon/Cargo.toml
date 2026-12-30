@@ -37,6 +37,7 @@ default = [
     "papyrus",
     "pfswrite",
     "pictures",
+    "pocketword",
     "prowrite",
     "psion",
     "quill",
@@ -103,6 +104,8 @@ ibmworks = ["dep:docmeleon-ibmworks"]
 framework = ["dep:docmeleon-framework"]
 # ChiWriter for DOS, to read.
 chiwriter = ["dep:docmeleon-chiwriter"]
+# Pocket Word, to read only
+pocketword = ["dep:docmeleon-pocketword"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -180,6 +183,7 @@ docmeleon-paige = { workspace = true, optional = true }
 docmeleon-papyrus = { workspace = true, optional = true }
 docmeleon-pfswrite = { workspace = true, optional = true }
 docmeleon-pictures = { workspace = true, optional = true }
+docmeleon-pocketword = { workspace = true, optional = true }
 docmeleon-prowrite = { workspace = true, optional = true }
 docmeleon-psion = { workspace = true, optional = true }
 docmeleon-quill = { workspace = true, optional = true }

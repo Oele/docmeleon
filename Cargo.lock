@@ -55,6 +55,7 @@ dependencies = [
  "docmeleon-papyrus",
  "docmeleon-pfswrite",
  "docmeleon-pictures",
+ "docmeleon-pocketword",
  "docmeleon-prowrite",
  "docmeleon-psion",
  "docmeleon-quill",
@@ -386,6 +387,16 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-testing",
  "miniz_oxide",
+]
+
+[[package]]
+name = "docmeleon-pocketword"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

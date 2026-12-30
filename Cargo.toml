@@ -42,6 +42,7 @@ docmeleon-paige = { path = "crates/paige" }
 docmeleon-papyrus = { path = "crates/papyrus" }
 docmeleon-pfswrite = { path = "crates/pfswrite" }
 docmeleon-pictures = { path = "crates/pictures" }
+docmeleon-pocketword = { path = "crates/pocketword" }
 docmeleon-prowrite = { path = "crates/prowrite" }
 docmeleon-psion = { path = "crates/psion" }
 docmeleon-quill = { path = "crates/quill" }

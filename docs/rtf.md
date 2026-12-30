@@ -5,7 +5,7 @@ What this library makes of Rich Text Format, and where it had to choose. The sou
 ## The file
 
 A file is a row of tokens: braces, control words, control symbols, bytes as `\'hh`, runs of text, line ends that mean nothing, and
-the data of `\bin`. `File::parse` accepts all that begins with `{\rtf` and keeps every byte, so `to_bytes` gives the same file. Braces that do not match
+the data of `\bin`. `File::parse` accepts all that begins with `{\rtf`, or with `{\pwd` as the RTF of [Pocket Word](pocketword.md) does, and keeps every byte, so `to_bytes` gives the same file. Braces that do not match
 are no reason to refuse a file: the reader closes what is open at the end, and stops where the first group ends.
 
 ## What is read

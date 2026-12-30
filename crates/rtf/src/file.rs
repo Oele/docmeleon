@@ -36,9 +36,10 @@ pub enum Kind<'t> {
     Binary(&'t [u8]),
 }
 
-/// Whether a file is RTF, by how it begins.
+/// Whether a file is RTF, by how it begins. That of Pocket Word has a name of its own.
 pub fn is_rtf(data: &[u8]) -> bool {
-    data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data).trim_ascii_start().starts_with(b"{\\rtf")
+    let start = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data).trim_ascii_start();
+    [&b"{\\rtf"[..], b"{\\pwd"].iter().any(|name| start.starts_with(name))
 }
 
 impl<'a> File<'a> {
@@ -304,6 +305,7 @@ mod tests {
     #[test]
     fn what_is_rtf() {
         assert!(is_rtf(b"{\\rtf1 a}") && is_rtf(b"\xef\xbb\xbf\r\n {\\rtf"));
+        assert!(is_rtf(b"{\\pwd2 a}") && !is_rtf(b"{\\pwi\x15"));
         assert!(!is_rtf(b"") && !is_rtf(b"{\\rt") && !is_rtf(b"a{\\rtf1"));
         assert_eq!(File::parse(b"no", &Limits::default()), Err(Error::NotThisFormat));
     }

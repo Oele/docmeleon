@@ -112,6 +112,7 @@ fn says_what_is_wrong() {
         "lwp   IBM Works for OS/2, to read only",
         "fw3   Framework, to read only",
         "chi   ChiWriter, to read only",
+        "psw   Pocket Word, to read only",
         "wrd   Psion Word, to read only",
         "doc   Quill, to read only",
         "wd5   Word for DOS",

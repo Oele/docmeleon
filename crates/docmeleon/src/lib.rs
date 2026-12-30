@@ -88,6 +88,8 @@ pub use docmeleon_papyrus as papyrus;
 pub use docmeleon_pfswrite as pfswrite;
 #[cfg(feature = "pictures")]
 pub use docmeleon_pictures as pictures;
+#[cfg(feature = "pocketword")]
+pub use docmeleon_pocketword as pocketword;
 #[cfg(feature = "prowrite")]
 pub use docmeleon_prowrite as prowrite;
 #[cfg(feature = "psion")]
@@ -215,6 +217,9 @@ pub enum Format {
     /// ChiWriter for DOS, texts with formulas: only to read.
     #[cfg(feature = "chiwriter")]
     ChiWriter,
+    /// Pocket Word of Windows CE, to read only. Its newer files are RTF.
+    #[cfg(feature = "pocketword")]
+    PocketWord,
     /// Word on the pocket computers of Psion: the Series 3 and the Series 5, and those like them; it is read only.
     #[cfg(feature = "psion")]
     PsionWord,
@@ -374,6 +379,8 @@ impl Format {
         Format::Framework,
         #[cfg(feature = "chiwriter")]
         Format::ChiWriter,
+        #[cfg(feature = "pocketword")]
+        Format::PocketWord,
         #[cfg(feature = "psion")]
         Format::PsionWord,
         #[cfg(feature = "quill")]
@@ -493,6 +500,8 @@ impl Format {
             Format::Framework => "Framework",
             #[cfg(feature = "chiwriter")]
             Format::ChiWriter => "ChiWriter",
+            #[cfg(feature = "pocketword")]
+            Format::PocketWord => "Pocket Word",
             #[cfg(feature = "psion")]
             Format::PsionWord => "Psion Word",
             #[cfg(feature = "quill")]
@@ -607,6 +616,8 @@ impl Format {
             Format::Framework => "fw3",
             #[cfg(feature = "chiwriter")]
             Format::ChiWriter => "chi",
+            #[cfg(feature = "pocketword")]
+            Format::PocketWord => "psw",
             #[cfg(feature = "psion")]
             Format::PsionWord => "wrd",
             #[cfg(feature = "quill")]
@@ -749,6 +760,8 @@ impl Format {
             Format::ChiWriter => false,
             #[cfg(feature = "wordstarwindows")]
             Format::WordStarWindows => false,
+            #[cfg(feature = "pocketword")]
+            Format::PocketWord => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -890,6 +903,10 @@ impl Format {
             Format::ChiWriter if docmeleon_chiwriter::is_chiwriter(data) => Match::Sure,
             #[cfg(feature = "chiwriter")]
             Format::ChiWriter => Match::No,
+            #[cfg(feature = "pocketword")]
+            Format::PocketWord if docmeleon_pocketword::is_pocket_word(data) => Match::Sure,
+            #[cfg(feature = "pocketword")]
+            Format::PocketWord => Match::No,
             #[cfg(feature = "psion")]
             Format::PsionWord if docmeleon_psion::is_psion(data) => Match::Sure,
             #[cfg(feature = "psion")]
@@ -1257,6 +1274,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_chiwriter::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "pocketword")]
+        Format::PocketWord => {
+            let (document, losses) = docmeleon_pocketword::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "psion")]
         Format::PsionWord => {
             let (document, losses) = docmeleon_psion::open(data, limits)?;
@@ -1463,6 +1485,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Framework => Err(Error::UnsupportedVersion),
         #[cfg(feature = "chiwriter")]
         Format::ChiWriter => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "pocketword")]
+        Format::PocketWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "psion")]
         Format::PsionWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "quill")]

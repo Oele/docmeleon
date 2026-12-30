@@ -36,6 +36,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Paige, the text engine in America Online for the Macintosh, Panorama, Mariner Write Lite and others | yes | no | [about it](docs/paige.md) |
 | Papyrus for the Atari, OS/2, Windows and the Mac | yes | no | [about it](docs/papyrus.md) |
 | PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS | yes | no | [about it](docs/pfswrite.md) |
+| Pocket Word (.psw, .pwi) | yes | no | [about it](docs/pocketword.md) |
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
 | Quill for the Sinclair QL and for DOS (.doc) | yes | no | [about it](docs/quill.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
