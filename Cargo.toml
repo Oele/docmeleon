@@ -23,6 +23,7 @@ docmeleon-core = { path = "crates/core" }
 docmeleon-dagesh = { path = "crates/dagesh" }
 docmeleon-dca = { path = "crates/dca" }
 docmeleon-describe = { path = "crates/describe" }
+docmeleon-deskmate = { path = "crates/deskmate" }
 docmeleon-doc = { path = "crates/doc" }
 docmeleon-docx = { path = "crates/docx" }
 docmeleon-dosword = { path = "crates/dosword" }

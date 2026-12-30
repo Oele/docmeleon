@@ -19,6 +19,7 @@ default = [
     "dagesh",
     "dca",
     "describe",
+    "deskmate",
     "doc",
     "docx",
     "dosword",
@@ -122,6 +123,8 @@ dagesh = ["dep:docmeleon-dagesh"]
 justwrite = ["dep:docmeleon-justwrite"]
 # ST Writer, to read only
 stwriter = ["dep:docmeleon-stwriter"]
+# DeskMate, to read only
+deskmate = ["dep:docmeleon-deskmate"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -184,6 +187,7 @@ docmeleon-core.workspace = true
 docmeleon-dagesh = { workspace = true, optional = true }
 docmeleon-dca = { workspace = true, optional = true }
 docmeleon-describe = { workspace = true, optional = true }
+docmeleon-deskmate = { workspace = true, optional = true }
 docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }

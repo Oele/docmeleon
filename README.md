@@ -22,6 +22,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Dagesh and Accent (.dgs, .acc) | yes | no | [about it](docs/dagesh.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |
+| DeskMate, Text of Tandy (.doc) | yes | no | [about it](docs/deskmate.md) |
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
 | Framework II to IV for DOS (.fw2, .fw3, .fw4) | yes | no | [about it](docs/framework.md) |
 | GeoWrite of GeoWorks Ensemble (.000), geoWrite of the Commodore 64 (.cvt) | yes | no | [about it](docs/geowrite.md) |
