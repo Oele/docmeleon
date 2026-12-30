@@ -11,6 +11,7 @@ default = [
     "abiword",
     "amipro",
     "appleworks",
+    "appleworksgs",
     "clarisworks",
     "dca",
     "doc",
@@ -64,6 +65,8 @@ wordworth = ["dep:docmeleon-wordworth"]
 finalwriter = ["dep:docmeleon-finalwriter"]
 # Papyrus, to read.
 papyrus = ["dep:docmeleon-papyrus"]
+# AppleWorks GS, to read.
+appleworksgs = ["dep:docmeleon-appleworksgs"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -101,6 +104,7 @@ writenow = ["dep:docmeleon-writenow"]
 docmeleon-abiword = { workspace = true, optional = true }
 docmeleon-amipro = { workspace = true, optional = true }
 docmeleon-appleworks = { workspace = true, optional = true }
+docmeleon-appleworksgs = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-dca = { workspace = true, optional = true }

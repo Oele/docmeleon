@@ -27,6 +27,7 @@ dependencies = [
  "docmeleon-abiword",
  "docmeleon-amipro",
  "docmeleon-appleworks",
+ "docmeleon-appleworksgs",
  "docmeleon-clarisworks",
  "docmeleon-core",
  "docmeleon-dca",
@@ -84,6 +85,16 @@ name = "docmeleon-appleworks"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-appleworksgs"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
  "docmeleon-testing",
  "docmeleon-text",
 ]
