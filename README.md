@@ -30,6 +30,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Papyrus for the Atari, OS/2, Windows and the Mac | yes | no | [about it](docs/papyrus.md) |
 | PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS | yes | no | [about it](docs/pfswrite.md) |
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
+| Quill for the Sinclair QL and for DOS (.doc) | yes | no | [about it](docs/quill.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
 | SimpleText and TeachText for the Macintosh | yes | no | [about it](docs/simpletext.md) |
 | StarWriter 2, and StarWriter in StarOffice 3 to 5 | yes | no | [about it](docs/starwriter.md) |
@@ -43,6 +44,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Word 2007 and later (.docx) | yes | yes | [about it](docs/docx.md) |
 | XML of Word 2003 (.xml) | yes | no | [about it](docs/wordml.md) |
 | Word for DOS | yes | version 5 | [about it](docs/dosword.md) |
+| Word for the Psion Series 3 and Series 5 (.wrd) | yes | no | [about it](docs/psion.md) |
 | Word Pro 96 and later (.lwp, .mwp) | yes | no | [about it](docs/wordpro.md) |
 | WordPerfect 2 and 3 for the Macintosh | yes | no | [about it](docs/wordperfect-mac.md) |
 | WordPerfect 4 | yes | no | [about it](docs/wordperfect4.md) |

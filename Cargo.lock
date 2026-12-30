@@ -49,6 +49,8 @@ dependencies = [
  "docmeleon-pfswrite",
  "docmeleon-pictures",
  "docmeleon-prowrite",
+ "docmeleon-psion",
+ "docmeleon-quill",
  "docmeleon-rtf",
  "docmeleon-simpletext",
  "docmeleon-starwriter",
@@ -309,6 +311,26 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-prowrite"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-psion"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-quill"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

@@ -76,6 +76,10 @@ pub use docmeleon_pfswrite as pfswrite;
 pub use docmeleon_pictures as pictures;
 #[cfg(feature = "prowrite")]
 pub use docmeleon_prowrite as prowrite;
+#[cfg(feature = "psion")]
+pub use docmeleon_psion as psion;
+#[cfg(feature = "quill")]
+pub use docmeleon_quill as quill;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 #[cfg(feature = "simpletext")]
@@ -175,6 +179,12 @@ pub enum Format {
     /// DeScribe, a word processor for OS/2 and Windows: only to read.
     #[cfg(feature = "describe")]
     DeScribe,
+    /// Word on the pocket computers of Psion: the Series 3 and the Series 5, and those like them; it is read only.
+    #[cfg(feature = "psion")]
+    PsionWord,
+    /// Quill for the Sinclair QL, and for DOS; it is read only.
+    #[cfg(feature = "quill")]
+    Quill,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -307,6 +317,10 @@ impl Format {
         Format::Paige,
         #[cfg(feature = "describe")]
         Format::DeScribe,
+        #[cfg(feature = "psion")]
+        Format::PsionWord,
+        #[cfg(feature = "quill")]
+        Format::Quill,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -404,6 +418,10 @@ impl Format {
             Format::Paige => "Paige",
             #[cfg(feature = "describe")]
             Format::DeScribe => "DeScribe",
+            #[cfg(feature = "psion")]
+            Format::PsionWord => "Psion Word",
+            #[cfg(feature = "quill")]
+            Format::Quill => "Quill",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -496,6 +514,10 @@ impl Format {
             Format::Paige => "pgf",
             #[cfg(feature = "describe")]
             Format::DeScribe => "dwp",
+            #[cfg(feature = "psion")]
+            Format::PsionWord => "wrd",
+            #[cfg(feature = "quill")]
+            Format::Quill => "doc",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -606,6 +628,10 @@ impl Format {
             Format::DeScribe => false,
             #[cfg(feature = "geowrite")]
             Format::GeoWrite => false,
+            #[cfg(feature = "psion")]
+            Format::PsionWord => false,
+            #[cfg(feature = "quill")]
+            Format::Quill => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -723,6 +749,14 @@ impl Format {
             Format::DeScribe if docmeleon_describe::is_describe(data) => Match::Sure,
             #[cfg(feature = "describe")]
             Format::DeScribe => Match::No,
+            #[cfg(feature = "psion")]
+            Format::PsionWord if docmeleon_psion::is_psion(data) => Match::Sure,
+            #[cfg(feature = "psion")]
+            Format::PsionWord => Match::No,
+            #[cfg(feature = "quill")]
+            Format::Quill if docmeleon_quill::is_quill(data) => Match::Sure,
+            #[cfg(feature = "quill")]
+            Format::Quill => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -1037,6 +1071,16 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_describe::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "psion")]
+        Format::PsionWord => {
+            let (document, losses) = docmeleon_psion::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "quill")]
+        Format::Quill => {
+            let (document, losses) = docmeleon_quill::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -1206,6 +1250,10 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Paige => Err(Error::UnsupportedVersion),
         #[cfg(feature = "describe")]
         Format::DeScribe => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "psion")]
+        Format::PsionWord => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "quill")]
+        Format::Quill => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;
