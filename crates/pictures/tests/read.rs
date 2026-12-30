@@ -368,3 +368,89 @@ fn a_picture_for_more_dots_to_an_inch_has_a_frame_of_its_own() {
     let svg = svg(Kind::Pict, &file);
     assert!(svg.contains("width=\"72pt\" height=\"72pt\" viewBox=\"0 0 300 300\""), "{svg}");
 }
+
+/// The colours of a picture of the Amiga.
+fn colors(colors: &[[u8; 3]]) -> Vec<u8> {
+    chunk(b"CMAP", &colors.concat())
+}
+
+fn amiga(data: &[u8]) -> Vec<Vec<[u8; 4]>> {
+    let made = made(Kind::Ilbm, data);
+    assert_eq!(made.form, Form::Png);
+    dots(&made.data)
+}
+
+#[test]
+fn pictures_of_the_amiga() {
+    const CLEAR: [u8; 4] = [0; 4];
+    let map = colors(&[[0; 3], [0xf0; 3], [0xf0, 0, 0], [0, 0, 0x50]]);
+    // Two rows of three dots, first the lower bits of each.
+    let body = [0b0100_0000, 0, 0b0010_0000, 0, 0b1110_0000, 0, 0b1000_0000, 0];
+    let file = ilbm([3, 2], [2, 0, 0], std::slice::from_ref(&map), &body);
+    let all = [[full(BLACK), full(WHITE), full(RED)], [[0, 0, 0x55, 255], full(WHITE), full(WHITE)]];
+    assert_eq!(amiga(&file), all);
+    // Dots of 640 on 8 inches, and higher than wide.
+    let (width, height) = made(Kind::Ilbm, &file).size.unwrap();
+    assert!((Length::points(2)..Length::points(3)).contains(&width));
+    assert!((Length::points(3)..Length::points(4)).contains(&height));
+    // Packed: two bytes as they are, one byte twice, nothing, and four as they are.
+    let packed = [1, 0b0100_0000, 0, 0xff, 0b0010_0000, 0x80, 3, 0b1110_0000, 0, 0b1000_0000, 0];
+    assert_eq!(amiga(&ilbm([3, 2], [2, 0, 1], std::slice::from_ref(&map), &packed)), all);
+    // Holes where the number is 1, and holes that a bitmap has.
+    let holes = amiga(&ilbm([3, 2], [2, 2, 0], std::slice::from_ref(&map), &body));
+    assert_eq!(holes[0], [full(BLACK), CLEAR, full(RED)]);
+    let body = [0b0100_0000, 0, 0b0010_0000, 0, 0b0110_0000, 0];
+    let holes = amiga(&ilbm([3, 1], [2, 1, 0], &[map], &body));
+    assert_eq!(holes[0], [CLEAR, full(WHITE), full(RED)]);
+}
+
+#[test]
+fn colors_of_the_amiga() {
+    let mode = |mode: u32| chunk(b"CAMG", &mode.to_be_bytes());
+    let row = |numbers: &[u32], planes: u32| -> Vec<u8> {
+        let plane = |plane: u32| {
+            let bits = numbers.iter().enumerate();
+            let bits =
+                bits.fold(0_u16, |bits, (x, number)| bits | ((number >> plane & 1) as u16) << (15 - x));
+            bits.to_be_bytes()
+        };
+        (0..planes).flat_map(plane).collect()
+    };
+    let map = colors(&[[0x20; 3], [0x80, 0x40, 0xff]]);
+    // Those from 32 on are half as light.
+    let half = ilbm([3, 1], [6, 0, 0], &[map.clone(), mode(0x80)], &row(&[1, 33, 2], 6));
+    assert_eq!(amiga(&half)[0], [[0x80, 0x40, 0xff, 255], [0x40, 0x20, 0x7f, 255], full(BLACK)]);
+    // A dot changes blue, red or green of the one before it.
+    let numbers = [0x1f, 1, 0x2a, 0x30];
+    let held =
+        [[0x20, 0x20, 0xff, 255], [0x80, 0x40, 0xff, 255], [0xaa, 0x40, 0xff, 255], [0xaa, 0, 0xff, 255]];
+    for more in [vec![map.clone(), mode(0x804)], vec![map.clone()]] {
+        assert_eq!(amiga(&ilbm([4, 1], [6, 0, 0], &more, &row(&numbers, 6)))[0], held);
+    }
+    let numbers = [0x7f, 1, 0x80];
+    let held = [[0x20, 0x20, 0xfc, 255], [0x80, 0x40, 0xff, 255], [0, 0x40, 0xff, 255]];
+    assert_eq!(amiga(&ilbm([3, 1], [8, 0, 0], &[map, mode(0x800)], &row(&numbers, 8)))[0], held);
+    // Dots that are colours themselves, and grays if there are no colours.
+    let deep = ilbm([2, 1], [24, 0, 0], &[], &row(&[0x03_0201, 0xff_0000], 24));
+    assert_eq!(amiga(&deep)[0], [[1, 2, 3, 255], full(BLUE)]);
+    assert_eq!(amiga(&ilbm([2, 1], [1, 0, 0], &[], &[0x40, 0]))[0], [full(BLACK), full(WHITE)]);
+}
+
+#[test]
+fn broken_pictures_of_the_amiga() {
+    let file = ilbm([3, 2], [1, 0, 0], &[], &[0xe0, 0]);
+    assert_eq!(lost(Kind::Ilbm, &file), [(What::Damage, How::Dropped, 1)]);
+    let (made, _) = convert(Kind::Ilbm, &file, &Limits::default()).unwrap();
+    assert_eq!(dots(&made.data), [[full(WHITE); 3], [full(BLACK); 3]]);
+    let huge = ilbm([0xffff, 0xffff], [24, 1, 1], &[], &[]);
+    let limits = Limits { memory: 1 << 24, ..Limits::default() };
+    assert_eq!(convert(Kind::Ilbm, &huge, &limits).err(), Some(Error::Limit(Limit::Memory)));
+    for bad in [
+        &b""[..],
+        b"FORM\0\0\0\x04ILBM",
+        &ilbm([0, 1], [1, 0, 0], &[], &[]),
+        &ilbm([1, 1], [9, 0, 0], &[], &[]),
+    ] {
+        assert_eq!(convert(Kind::Ilbm, bad, &Limits::default()).err(), Some(Error::NotThisFormat));
+    }
+}

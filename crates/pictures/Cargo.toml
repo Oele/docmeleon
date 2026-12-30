@@ -1,6 +1,6 @@
 [package]
 name = "docmeleon-pictures"
-description = "Makes PNG and SVG of the pictures that old documents hold: PICT, WMF, WPG and those of GEM"
+description = "Makes PNG and SVG of the pictures that old documents hold: PICT, WMF, WPG, ILBM and those of GEM"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

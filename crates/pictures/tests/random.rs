@@ -21,7 +21,7 @@ fn numbers(random: &mut Random, count: usize) -> Vec<i32> {
 /// A picture with something of everything.
 fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
     let count = 3 + random.below(12);
-    match random.below(7) {
+    match random.below(8) {
         5 => {
             let records: Vec<_> = (0..count).map(|_| gem_record(random)).collect();
             let corners = numbers(random, 4);
@@ -48,6 +48,15 @@ fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
             }
             let sides = [1 + random.below(99), 1 + random.below(9)].map(|side| side as i32);
             (Kind::GemImage, img(planes as i32, piece as i32, sides, more, &rows))
+        }
+        7 => {
+            let sides = [0; 2].map(|_| 1 + random.below(40) as u16);
+            let bits = random.of(&[1, 2, 5, 6, 6, 8, 24]);
+            let mode = chunk(b"CAMG", &random.of(&[0_u32, 0x80, 0x800, 0x8004]).to_be_bytes());
+            let colors = chunk(b"CMAP", &(0..3 * random.below(40)).map(|n| n as u8).collect::<Vec<_>>());
+            let body: Vec<u8> = (0..20 * count).map(|_| random.below(256) as u8).collect();
+            let kinds = [bits, random.below(4) as u8, random.below(2) as u8];
+            (Kind::Ilbm, ilbm(sides, kinds, &[mode, colors], &body))
         }
         4 => {
             let row = |random: &mut Random| [0; 7].map(|_| [0; 3].map(|_| random.below(256) as u8));

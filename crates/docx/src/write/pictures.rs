@@ -48,6 +48,7 @@ fn type_of(kind: PictureKind) -> Option<(&'static str, &'static str)> {
         PictureKind::Emf => ("emf", "image/x-emf"),
         PictureKind::Pict => ("pict", "image/x-pict"),
         PictureKind::Wpg => ("wpg", "image/x-wpg"),
+        PictureKind::Ilbm => ("iff", "image/x-ilbm"),
         _ => return None,
     })
 }

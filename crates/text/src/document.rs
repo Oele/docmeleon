@@ -436,6 +436,8 @@ pub enum PictureKind {
     Gem,
     /// A bitmap of GEM.
     GemImage,
+    /// A picture of the Amiga: a form `ILBM` of IFF.
+    Ilbm,
     /// GIF.
     Gif,
     /// TIFF.

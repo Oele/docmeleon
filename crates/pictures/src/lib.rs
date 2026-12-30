@@ -1,5 +1,6 @@
 //! Pictures of old documents as programs of today show them: QuickDraw's PICT, Windows metafiles (WMF), bitmaps of Windows,
-//! WordPerfect's graphics (WPG), and GEM's metafiles and bitmaps become SVG, or PNG where the picture is nothing but one bitmap.
+//! WordPerfect's graphics (WPG), GEM's metafiles and bitmaps, and pictures of the Amiga (ILBM) become SVG, or PNG where the picture is
+//! nothing but one bitmap.
 //!
 //! What a picture says is said again, and nothing more: lines stay lines, text stays text with the name of its font, and only
 //! bitmaps are bitmaps. What cannot be said is counted in the [`Losses`].
@@ -8,6 +9,7 @@ mod bytes;
 mod dib;
 mod draw;
 mod gem;
+mod ilbm;
 mod image;
 mod letters;
 mod pict;
@@ -33,6 +35,8 @@ pub enum Kind {
     Gem,
     /// A bitmap of GEM, with colours or without. It becomes a PNG.
     GemImage,
+    /// A picture of the Amiga: a form `ILBM` of IFF. It becomes a PNG.
+    Ilbm,
 }
 
 /// What it became.
@@ -73,6 +77,7 @@ pub fn convert_within(kind: Kind, data: &[u8], budget: &mut Budget) -> Result<(C
         Kind::Wpg => wpg::read(data, &mut drawing),
         Kind::Gem => gem::read(data, &mut drawing),
         Kind::GemImage => gem::draw_image(data, &mut drawing),
+        Kind::Ilbm => ilbm::draw(data, &mut drawing),
     };
     let made = read.and_then(|()| drawing.finish());
     budget.settle(&drawing.budget);

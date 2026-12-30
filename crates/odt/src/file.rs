@@ -148,7 +148,7 @@ fn is_made_here(name: &str) -> bool {
 }
 
 /// What the ends of names say of parts.
-const MEDIA_TYPES: [(&str, &str); 13] = [
+const MEDIA_TYPES: [(&str, &str); 14] = [
     ("xml", "text/xml"),
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
@@ -159,6 +159,7 @@ const MEDIA_TYPES: [(&str, &str); 13] = [
     ("wpg", "image/x-wpg"),
     ("gem", "image/x-gem"),
     ("img", "image/x-gem-img"),
+    ("iff", "image/x-ilbm"),
     ("gif", "image/gif"),
     ("tif", "image/tiff"),
     ("svg", "image/svg+xml"),

@@ -1,4 +1,4 @@
-# Pictures: PICT, WMF, WPG, GEM and bitmaps of Windows
+# Pictures: PICT, WMF, WPG, GEM, bitmaps of Windows and of the Amiga
 
 Documents of old programs hold pictures that programs of today do not show. This library keeps their bytes, and `docmeleon-pictures` makes something of them that every
 program knows. It is asked for; nothing is converted by itself: `docmeleon::convert_pictures` does it for the pictures of a document, by the kinds that the program which asks
@@ -12,6 +12,7 @@ can show. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 | GEM | Metafiles of GEM, the desktop of the Atari and of programs for DOS such as Ventura Publisher |
 | IMG | Bitmaps of GEM with 1 to 8, 16, 24 or 32 planes, also those with a palette (`XIMG`). They become PNG |
 | DIB | Bitmaps of Windows of 1 to 32 bits, packed or not, with or without the header of a file. They become PNG |
+| ILBM | Bitmaps of the Amiga: forms of IFF with 1 to 8 or 24 bits for a dot, packed or not. They become PNG |
 
 `convert(kind, data, &limits)` gives the picture, its size if it says so itself, and what was lost.
 
@@ -59,6 +60,14 @@ The eight colours of before Color QuickDraw are those that Color QuickDraw shows
 | Escapes, for printers and for an EMF inside | Nothing |
 
 A metafile says how large it is only in the header that a file has. A document has that by itself, so the size is an `Option`.
+
+## ILBM
+
+A dot has a number of a colour, or is a colour itself if it has 24 bits. If the mode of the screen says so, the numbers from 32 on are colours that are half as light, or a
+dot changes red, green or blue of the dot to the left of it (HAM, with 6 or 8 bits). Without a mode 6 bits with 16 colours or fewer are taken for that. Colours of four bits
+become colours of eight. A mask, or a number that shows nothing, becomes holes.
+
+The size goes by the screen for which the picture was made: that is 8 inches wide, and a dot need not be as high as it is wide.
 
 ## WPG
 

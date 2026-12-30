@@ -27,6 +27,7 @@ impl PictureKind {
             [b'B', b'M', ..] if data.len() > BITMAP_HEAD + 12 => PictureKind::Dib,
             [0xff, b'W', b'P', b'C', ..] => PictureKind::Wpg,
             [b'G', b'I', b'F', b'8', ..] => PictureKind::Gif,
+            [b'F', b'O', b'R', b'M', _, _, _, _, b'I', b'L', b'B', b'M', ..] => PictureKind::Ilbm,
             [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => PictureKind::Tiff,
             // How long its head is, its version, and which way y goes.
             [0xff, 0xff, 14..=0xff, 0, _, _, 0 | 2, 0, ..]
@@ -51,6 +52,7 @@ impl PictureKind {
                 "gem" => PictureKind::Gem,
                 "img" => PictureKind::GemImage,
                 "gif" => PictureKind::Gif,
+                "iff" | "ilbm" | "lbm" => PictureKind::Ilbm,
                 "tif" | "tiff" => PictureKind::Tiff,
                 "svg" => PictureKind::Svg,
                 _ => return None,
@@ -97,6 +99,7 @@ impl Picture {
                 let side = |at: usize| Some(dots(big_word(data, at + 4)?, 25_400, big_word(data, at)?));
                 [side(8)?, side(10)?]
             }
+            PictureKind::Ilbm => ilbm(data)?,
             PictureKind::Svg => svg(data)?,
             PictureKind::Dib => {
                 let head = little(data, 0)?;
@@ -131,6 +134,17 @@ fn little_word(data: &[u8], at: usize) -> Option<i64> {
 
 fn big_word(data: &[u8], at: usize) -> Option<i64> {
     data.get(at..at.checked_add(2)?).map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]]).into())
+}
+
+/// Pictures of the Amiga, whose screens were 8 inches wide. A dot need not be as wide as it is high.
+fn ilbm(data: &[u8]) -> Option<[Length; 2]> {
+    let head = data.get(20..40).filter(|_| data.get(12..16) == Some(b"BMHD"))?;
+    let screen = big_word(head, 16).filter(|screen| (160..=1600).contains(screen)).unwrap_or(640);
+    let dot = |count: i64| Length::from_smallest(8 * Length::PER_INCH).scaled(count, screen);
+    let (x, y) = (i64::from(head[14]), i64::from(head[15]));
+    let is_likely = x > 0 && y > 0 && x <= 5 * y && y <= 5 * x;
+    let height = dot(big_word(head, 2)?);
+    Some([dot(big_word(head, 0)?), if is_likely { height.scaled(y, x) } else { height }])
 }
 
 /// WordPerfect's graphics: their first record says it, in parts of an inch.
@@ -321,6 +335,10 @@ mod tests {
         // WordPerfect's: 2400 by 1200 parts of 1/1200 inch, and in version 2 of 1/100 inch from -50 to 150.
         let head = |version: u8| [&b"\xffWPC\x10\0\0\0\x01\x16"[..], &[version, 0, 0, 0, 0, 0]].concat();
         let first = [&head(1)[..], &[15, 6, 1, 0, 0x60, 9, 0xb0, 4]].concat();
+        let mut amiga = b"FORM\0\0\0\x20ILBMBMHD\0\0\0\x14".to_vec();
+        amiga.extend([1, 64, 0, 100, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 10, 11, 1, 64, 0, 200]);
+        assert_eq!(size(PictureKind::Ilbm, &amiga), points(576, 198));
+        assert_eq!(PictureKind::in_file(&amiga, ""), Some((PictureKind::Ilbm, &amiga[..])));
         assert_eq!(size(PictureKind::Wpg, &first), points(144, 72));
         let words = |words: &[i16]| words.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>();
         let place = [&words(&[100, 100])[..], &[0], &words(&[-50, 0, 150, 100])].concat();

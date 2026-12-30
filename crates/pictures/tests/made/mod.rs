@@ -232,3 +232,24 @@ pub(crate) fn dots(png: &[u8]) -> Vec<Vec<[u8; 4]>> {
     assert_eq!(out.len(), side(4));
     out
 }
+
+/// A chunk of IFF.
+pub(crate) fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut chunk = [&name[..], &(data.len() as u32).to_be_bytes(), data].concat();
+    chunk.resize(chunk.len().next_multiple_of(2), 0);
+    chunk
+}
+
+/// A picture of the Amiga that is so wide and high and has so many bits for a dot; what holes there are, and how it is packed.
+pub(crate) fn ilbm(
+    [width, height]: [u16; 2],
+    [planes, holes, packing]: [u8; 3],
+    more: &[Vec<u8>],
+    body: &[u8],
+) -> Vec<u8> {
+    let head = [width, height, 0, 0, u16::from_be_bytes([planes, holes]), u16::from_be_bytes([packing, 0])];
+    let head = [head, [1, u16::from_be_bytes([5, 11]), 640, 200, 0, 0]].concat();
+    let head: Vec<u8> = head[..10].iter().flat_map(|number| number.to_be_bytes()).collect();
+    let chunks = [b"ILBM".to_vec(), chunk(b"BMHD", &head), more.concat(), chunk(b"BODY", body)].concat();
+    chunk(b"FORM", &chunks)
+}
