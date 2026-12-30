@@ -33,6 +33,7 @@ dependencies = [
  "docmeleon-chiwriter",
  "docmeleon-clarisworks",
  "docmeleon-core",
+ "docmeleon-dagesh",
  "docmeleon-dca",
  "docmeleon-describe",
  "docmeleon-doc",
@@ -170,6 +171,16 @@ dependencies = [
 [[package]]
 name = "docmeleon-core"
 version = "0.0.0"
+
+[[package]]
+name = "docmeleon-dagesh"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
 
 [[package]]
 name = "docmeleon-dca"

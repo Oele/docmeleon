@@ -16,6 +16,7 @@ default = [
     "atariworks",
     "chiwriter",
     "clarisworks",
+    "dagesh",
     "dca",
     "describe",
     "doc",
@@ -113,6 +114,8 @@ chiwriter = ["dep:docmeleon-chiwriter"]
 pocketword = ["dep:docmeleon-pocketword"]
 # Ichitaro, to read.
 ichitaro = ["dep:docmeleon-ichitaro"]
+# Dagesh and Accent, to read only
+dagesh = ["dep:docmeleon-dagesh"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -172,6 +175,7 @@ docmeleon-atariworks = { workspace = true, optional = true }
 docmeleon-chiwriter = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
+docmeleon-dagesh = { workspace = true, optional = true }
 docmeleon-dca = { workspace = true, optional = true }
 docmeleon-describe = { workspace = true, optional = true }
 docmeleon-doc = { workspace = true, optional = true }

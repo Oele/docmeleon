@@ -46,6 +46,8 @@ pub use docmeleon_clarisworks as clarisworks;
 pub use docmeleon_core as core;
 use docmeleon_core::{Budget, How, Place, What};
 pub use docmeleon_core::{Error, Limits, Losses};
+#[cfg(feature = "dagesh")]
+pub use docmeleon_dagesh as dagesh;
 #[cfg(feature = "dca")]
 pub use docmeleon_dca as dca;
 #[cfg(feature = "describe")]
@@ -235,6 +237,9 @@ pub enum Format {
     /// Ichitaro of JustSystems, versions 3 to 12. Can only be read.
     #[cfg(feature = "ichitaro")]
     Ichitaro,
+    /// Dagesh and Accent, the word processors for many languages of Kivun and Accent Software, to read only.
+    #[cfg(feature = "dagesh")]
+    Dagesh,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -407,6 +412,8 @@ impl Format {
         Format::PocketWord,
         #[cfg(feature = "ichitaro")]
         Format::Ichitaro,
+        #[cfg(feature = "dagesh")]
+        Format::Dagesh,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -536,6 +543,8 @@ impl Format {
             Format::PocketWord => "Pocket Word",
             #[cfg(feature = "ichitaro")]
             Format::Ichitaro => "Ichitaro",
+            #[cfg(feature = "dagesh")]
+            Format::Dagesh => "Dagesh and Accent",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -660,6 +669,8 @@ impl Format {
             Format::PocketWord => "psw",
             #[cfg(feature = "ichitaro")]
             Format::Ichitaro => "jtd",
+            #[cfg(feature = "dagesh")]
+            Format::Dagesh => "dgs",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -816,6 +827,8 @@ impl Format {
             Format::TempusWord => false,
             #[cfg(feature = "ichitaro")]
             Format::Ichitaro => false,
+            #[cfg(feature = "dagesh")]
+            Format::Dagesh => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -969,6 +982,10 @@ impl Format {
             Format::Ichitaro if docmeleon_ichitaro::is_ichitaro(data) => Match::Sure,
             #[cfg(feature = "ichitaro")]
             Format::Ichitaro => Match::No,
+            #[cfg(feature = "dagesh")]
+            Format::Dagesh if docmeleon_dagesh::is_dagesh(data) => Match::Sure,
+            #[cfg(feature = "dagesh")]
+            Format::Dagesh => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1359,6 +1376,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_ichitaro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "dagesh")]
+        Format::Dagesh => {
+            let (document, losses) = docmeleon_dagesh::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1581,6 +1603,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::PocketWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "ichitaro")]
         Format::Ichitaro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "dagesh")]
+        Format::Dagesh => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]

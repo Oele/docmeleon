@@ -20,6 +20,7 @@ docmeleon-atariworks = { path = "crates/atariworks" }
 docmeleon-chiwriter = { path = "crates/chiwriter" }
 docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
+docmeleon-dagesh = { path = "crates/dagesh" }
 docmeleon-dca = { path = "crates/dca" }
 docmeleon-describe = { path = "crates/describe" }
 docmeleon-doc = { path = "crates/doc" }
