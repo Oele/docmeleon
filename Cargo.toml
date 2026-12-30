@@ -51,6 +51,7 @@ docmeleon-rtf = { path = "crates/rtf" }
 docmeleon-signum = { path = "crates/signum" }
 docmeleon-simpletext = { path = "crates/simpletext" }
 docmeleon-starwriter = { path = "crates/starwriter" }
+docmeleon-tempusword = { path = "crates/tempusword" }
 docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-text602 = { path = "crates/text602" }

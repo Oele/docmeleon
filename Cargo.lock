@@ -64,6 +64,7 @@ dependencies = [
  "docmeleon-signum",
  "docmeleon-simpletext",
  "docmeleon-starwriter",
+ "docmeleon-tempusword",
  "docmeleon-testing",
  "docmeleon-text",
  "docmeleon-text602",
@@ -481,6 +482,16 @@ dependencies = [
  "docmeleon-testing",
  "docmeleon-text",
  "miniz_oxide",
+]
+
+[[package]]
+name = "docmeleon-tempusword"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

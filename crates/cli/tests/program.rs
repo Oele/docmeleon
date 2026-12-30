@@ -107,6 +107,7 @@ fn says_what_is_wrong() {
         "stw   Atari Works, to read only",
         "ws2   WordStar 2000, to read only",
         "wsd   WordStar for Windows, to read only",
+        "twd   Tempus Word, to read only",
         "pgf   Paige, to read only",
         "dwp   DeScribe, to read only",
         "lwp   IBM Works for OS/2, to read only",

@@ -45,6 +45,7 @@ default = [
     "signum",
     "simpletext",
     "starwriter",
+    "tempusword",
     "text602",
     "textmaker",
     "wordperfect",
@@ -95,6 +96,8 @@ atariworks = ["dep:docmeleon-atariworks"]
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
 # WordStar for Windows, to read only
 wordstarwindows = ["dep:docmeleon-wordstarwindows"]
+# Tempus Word, to read
+tempusword = ["dep:docmeleon-tempusword"]
 # Paige, to read
 paige = ["dep:docmeleon-paige"]
 # DeScribe, to read.
@@ -197,6 +200,7 @@ docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-signum = { workspace = true, optional = true }
 docmeleon-simpletext = { workspace = true, optional = true }
 docmeleon-starwriter = { workspace = true, optional = true }
+docmeleon-tempusword = { workspace = true, optional = true }
 docmeleon-text.workspace = true
 docmeleon-text602 = { workspace = true, optional = true }
 docmeleon-textmaker = { workspace = true, optional = true }

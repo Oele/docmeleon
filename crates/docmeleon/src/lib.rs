@@ -107,6 +107,8 @@ pub use docmeleon_signum as signum;
 pub use docmeleon_simpletext as simpletext;
 #[cfg(feature = "starwriter")]
 pub use docmeleon_starwriter as starwriter;
+#[cfg(feature = "tempusword")]
+pub use docmeleon_tempusword as tempusword;
 pub use docmeleon_text as text;
 pub use docmeleon_text::Document;
 use docmeleon_text::PictureKind;
@@ -207,6 +209,9 @@ pub enum Format {
     /// WordStar for Windows, which was called Legacy before: only to read.
     #[cfg(feature = "wordstarwindows")]
     WordStarWindows,
+    /// Tempus Word for the Atari ST, to read only.
+    #[cfg(feature = "tempusword")]
+    TempusWord,
     /// A document of a program with the text engine Paige: America Online for the Macintosh, Panorama, Mariner Write.
     #[cfg(feature = "paige")]
     Paige,
@@ -381,6 +386,8 @@ impl Format {
         Format::WordStar2000,
         #[cfg(feature = "wordstarwindows")]
         Format::WordStarWindows,
+        #[cfg(feature = "tempusword")]
+        Format::TempusWord,
         #[cfg(feature = "paige")]
         Format::Paige,
         #[cfg(feature = "describe")]
@@ -506,6 +513,8 @@ impl Format {
             Format::WordStar2000 => "WordStar 2000",
             #[cfg(feature = "wordstarwindows")]
             Format::WordStarWindows => "WordStar for Windows",
+            #[cfg(feature = "tempusword")]
+            Format::TempusWord => "Tempus Word",
             #[cfg(feature = "paige")]
             Format::Paige => "Paige",
             #[cfg(feature = "describe")]
@@ -626,6 +635,8 @@ impl Format {
             Format::WordStar2000 => "ws2",
             #[cfg(feature = "wordstarwindows")]
             Format::WordStarWindows => "wsd",
+            #[cfg(feature = "tempusword")]
+            Format::TempusWord => "twd",
             #[cfg(feature = "paige")]
             Format::Paige => "pgf",
             #[cfg(feature = "describe")]
@@ -790,6 +801,8 @@ impl Format {
             Format::Hangul => false,
             #[cfg(feature = "textmaker")]
             Format::TextMaker => false,
+            #[cfg(feature = "tempusword")]
+            Format::TempusWord => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -911,6 +924,10 @@ impl Format {
             Format::WordStarWindows if docmeleon_wordstarwindows::is_wordstar_windows(data) => Match::Sure,
             #[cfg(feature = "wordstarwindows")]
             Format::WordStarWindows => Match::No,
+            #[cfg(feature = "tempusword")]
+            Format::TempusWord if docmeleon_tempusword::is_tempus_word(data) => Match::Sure,
+            #[cfg(feature = "tempusword")]
+            Format::TempusWord => Match::No,
             #[cfg(feature = "paige")]
             Format::Paige if docmeleon_paige::is_paige(data) => Match::Sure,
             #[cfg(feature = "paige")]
@@ -1285,6 +1302,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_wordstarwindows::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "tempusword")]
+        Format::TempusWord => {
+            let (document, losses) = docmeleon_tempusword::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "paige")]
         Format::Paige => {
             let (document, losses) = docmeleon_paige::open(data, limits)?;
@@ -1521,6 +1543,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::WordStar2000 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordstarwindows")]
         Format::WordStarWindows => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "tempusword")]
+        Format::TempusWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "paige")]
         Format::Paige => Err(Error::UnsupportedVersion),
         #[cfg(feature = "describe")]
