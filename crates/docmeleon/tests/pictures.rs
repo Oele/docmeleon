@@ -91,6 +91,26 @@ fn what_is_not_shown_becomes_another_kind() {
 }
 
 #[test]
+fn metafiles_and_bitmaps_of_gem() {
+    use PictureKind::*;
+    // A line from corner to corner of a page of 1 by 2 inches, and a bitmap of eight dots.
+    let words = [-1, 15, 101, 2, 0, 0, 100, 200, 254, 508, 0, 200, 100, 0, 0, 6, 2, 0, 0, 0, 0, 100, 200, -1];
+    let gem = Picture { kind: Gem, data: words.map(i16::to_le_bytes).concat().into() };
+    let image = [&[1, 8, 1, 1, 254, 254, 8, 1].map(u16::to_be_bytes).concat()[..], &[0x80, 1, 0x55]].concat();
+    let image = Picture { kind: GemImage, data: image.into() };
+    let old = document(vec![gem, image], vec![placed(0, None, None), placed(1, None, Some(9))]);
+    let mut new = old.clone();
+    let losses = convert_pictures(&mut new, &[Png, Svg], &Limits::default()).unwrap();
+    assert!(losses.is_empty(), "{losses:?}");
+    assert_eq!(kinds(&new), [Svg, Png]);
+    assert_eq!(sizes(&new), [[Some(72), Some(144)], [Some(72), Some(9)]]);
+    let kept = document(vec![old.pictures[0].clone()], vec![]);
+    let mut shown = kept.clone();
+    convert_pictures(&mut shown, &[Gem], &Limits::default()).unwrap();
+    assert_eq!(shown, kept);
+}
+
+#[test]
 fn one_that_costs_too_much_stays() {
     use PictureKind::*;
     let mut large = dib().data.to_vec();

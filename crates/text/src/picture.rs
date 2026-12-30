@@ -28,6 +28,13 @@ impl PictureKind {
             [0xff, b'W', b'P', b'C', ..] => PictureKind::Wpg,
             [b'G', b'I', b'F', b'8', ..] => PictureKind::Gif,
             [b'I', b'I', 42, 0, ..] | [b'M', b'M', 0, 42, ..] => PictureKind::Tiff,
+            // How long its head is, its version, and which way y goes.
+            [0xff, 0xff, 14..=0xff, 0, _, _, 0 | 2, 0, ..]
+                if matches!(little_word(data, 4), Some(100..1000)) =>
+            {
+                PictureKind::Gem
+            }
+            _ if is_gem_image(data) => PictureKind::GemImage,
             _ if data.starts_with(b"<?xml") || data.starts_with(b"<svg") => {
                 let start = &data[..data.len().min(1000)];
                 return start.windows(4).any(|four| four == b"<svg").then_some((PictureKind::Svg, data));
@@ -41,6 +48,8 @@ impl PictureKind {
                 "emf" => PictureKind::Emf,
                 "bmp" => PictureKind::Dib,
                 "wpg" => PictureKind::Wpg,
+                "gem" => PictureKind::Gem,
+                "img" => PictureKind::GemImage,
                 "gif" => PictureKind::Gif,
                 "tif" | "tiff" => PictureKind::Tiff,
                 "svg" => PictureKind::Svg,
@@ -82,6 +91,12 @@ impl Picture {
                 [side(4)?, side(2)?].map(Length::points)
             }
             PictureKind::Wpg => wpg(data)?,
+            PictureKind::Gem => gem(data)?,
+            PictureKind::GemImage => {
+                // How large a dot is, in thousandths of a millimetre.
+                let side = |at: usize| Some(dots(big_word(data, at + 4)?, 25_400, big_word(data, at)?));
+                [side(8)?, side(10)?]
+            }
             PictureKind::Svg => svg(data)?,
             PictureKind::Dib => {
                 let head = little(data, 0)?;
@@ -149,6 +164,36 @@ fn wpg(data: &[u8]) -> Option<[Length; 2]> {
     };
     let sides = [side(0, little_word(record, at)?)?, side(1, little_word(record, at + 2)?)?];
     (data.get(10) == Some(&2) && record[1] == 1).then_some(sides)
+}
+
+/// Whether it is a bitmap of GEM: its version, the length of its head, how many planes it has, how long the piece is that is there
+/// again and again, and how wide and high it is. Those with colours have a word that says so.
+fn is_gem_image(data: &[u8]) -> bool {
+    let word = |at: usize| big_word(data, 2 * at).unwrap_or(0);
+    let is_ximg = data.get(16..20) == Some(b"XIMG");
+    (word(0) == 1 && word(1) >= 8 || is_ximg && word(0) <= 1)
+        && word(1) <= 0x1000
+        && matches!(word(2), 1..=8 | 16 | 24 | 32)
+        && matches!(word(3), 1..=8)
+        && word(6) > 0
+        && word(7) > 0
+}
+
+/// A metafile of GEM says how large its page is, in tenths of millimetres, what its corners are, and on what part of it is drawn.
+fn gem(data: &[u8]) -> Option<[Length; 2]> {
+    let word = |at: usize| little_word(data, 2 * at).map(|n| i64::from(n as i16));
+    let corners = |at: usize| Some([word(at)?, word(at + 1)?, word(at + 2)?, word(at + 3)?]);
+    let (drawn, window) = (corners(4)?, corners(10)?);
+    let side = |n: usize| {
+        let [part, whole] = [drawn, window].map(|corners| (corners[n + 2] - corners[n]).abs());
+        let page = word(8 + n)?.max(0);
+        let shown = if drawn == [0; 4] { whole } else { part };
+        (whole > 0).then(|| Length::new(page, Unit::per_inch(254)).scaled(shown, whole))
+    };
+    // Some programs only counted what is left of the middle and above it. Then what is drawn may be more.
+    let is_told =
+        word(0)? == -1 && (drawn == [0; 4] || drawn[0].max(drawn[2]) > 0 || drawn[1].max(drawn[3]) > 0);
+    is_told.then_some([side(0)?, side(1)?])
 }
 
 /// What an SVG says in its first element.
@@ -245,6 +290,12 @@ mod tests {
         assert_eq!(is(b"", "a.png"), None);
         assert_eq!(is(b"abc", "image/JPEG"), Some((Jpeg, &b"abc"[..])));
         assert_eq!(is(b"abc", "image/other"), None);
+        assert!(matches!(is(b"\xff\xff\x18\0\x65\0\x02\0", ""), Some((Gem, _))));
+        assert_eq!(is(b"\xff\xff\x18\0\0\0\x02\0", ""), None);
+        let image = b"\0\x01\0\x08\0\x01\0\x02\0\x55\0\x55\0\x10\0\x01";
+        assert!(matches!(is(image, ""), Some((GemImage, _))));
+        assert_eq!(is(&image[..14], ""), None);
+        assert_eq!(is(b"\0\x01\0\0\0\x0a\0\x02\0\x55\0\x55\0\x10\0\x01", "a.ttf"), None);
     }
 
     fn size(kind: PictureKind, data: &[u8]) -> Option<[Length; 2]> {
@@ -283,7 +334,18 @@ mod tests {
         assert_eq!(svg("width='2.54cm' height='.5in'"), points(72, 36));
         assert_eq!([svg("width='100%' height='1em'"), svg("viewBox='0 0 1 1'")], [None; 2]);
         use PictureKind::*;
-        for kind in [Png, Jpeg, Gif, Emf, Dib, Pict, Tiff, Wpg, Svg] {
+        // GEM's: a page of 4 by 2 inches, 8000 by 4000 units, and drawn on is the half of it.
+        let head = |drawn: [i16; 4]| {
+            let page = [1016, 508, -4000, 2000, 4000, -2000, 0];
+            words(&[&[-1, 15, 101, 2][..], &drawn, &page].concat())
+        };
+        assert_eq!(size(Gem, &head([-2000, -2000, 2000, 0])), points(144, 72));
+        assert_eq!(size(Gem, &head([0; 4])), points(288, 144));
+        assert_eq!(size(Gem, &head([-2000, -2000, -9, 0])), None);
+        // And 100 by 50 dots of 254 and 508 thousandths of a millimetre.
+        let image = [1, 8, 1, 2, 254, 508, 100, 50].map(u16::to_be_bytes).concat();
+        assert_eq!(size(GemImage, &image), points(72, 72));
+        for kind in [Png, Jpeg, Gif, Emf, Dib, Pict, Tiff, Wpg, Gem, GemImage, Svg] {
             for end in 0..40 {
                 size(kind, &[0xff; 40][..end]);
                 size(kind, &jpeg[..end.min(jpeg.len())]);

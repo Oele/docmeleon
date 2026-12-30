@@ -63,7 +63,7 @@ says stays where it says it: a style says what the style says, and text says onl
 - **Text in a cell that goes on from the one above it.** Word does not show it, so it goes to the first of these cells. Cells are joined only if they are as wide as each other. A row has at most 63 cells.
 - **A note in a header or in another note** becomes text below the paragraph, with its mark or a `*`.
 - **A text ends with a paragraph,** also after a table.
-- **Pictures** are PNG, JPEG, TIFF, BMP, EMF, WMF or PICT. GIF, SVG and WPG have no place, and are left out. Sizes are whole twentieths of a point. One without a size gets that of its file, or an inch if this library cannot find it there, which is told.
+- **Pictures** are PNG, JPEG, TIFF, BMP, EMF, WMF or PICT. GIF, SVG, WPG and pictures of GEM have no place, and are left out. Sizes are whole twentieths of a point. One without a size gets that of its file, or an inch if this library cannot find it there, which is told.
 - **A field of a form** is written as the text that it shows, and an object as its picture.
 - **Lengths** are at most 22 inches, and lines at most 31 points from the text.
 - **Leaders** of tabs are those of Word. One of `=` becomes one of `-`.

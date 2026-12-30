@@ -333,7 +333,7 @@ fn what_is_not_understood_is_told() {
 fn what_is_no_picture() {
     let limits = Limits::default();
     let error = |kind: Kind, data: &[u8]| convert(kind, data, &limits).unwrap_err();
-    for kind in [Kind::Dib, Kind::Pict, Kind::Wmf, Kind::Wpg] {
+    for kind in [Kind::Dib, Kind::Pict, Kind::Wmf, Kind::Wpg, Kind::Gem, Kind::GemImage] {
         assert_eq!(error(kind, b""), Error::NotThisFormat);
         assert_eq!(error(kind, &[0x20; 600]), Error::NotThisFormat);
     }

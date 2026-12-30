@@ -7,10 +7,10 @@ use docmeleon_text::{Block, Document, Inline, InlineKind, Picture, PictureKind, 
 /// Converts the pictures in a document that a program does not show, for whom `shown` are the kinds that it does: a browser shows
 /// PNG, JPEG, GIF and SVG, and [`Format::shown_pictures`](crate::Format::shown_pictures) says it of the programs that open a format.
 ///
-/// PICT, Windows metafiles, bitmaps of Windows and WordPerfect's graphics can be converted: to PNG if there is only a bitmap in it, to
-/// JPEG if there is only a photograph, and else to SVG. A picture stays what it is if that is not a kind that is shown, if it cannot be read, or
-/// if it would cost more than there is left. What the new pictures do not have is in the losses. If there is an error, the document is
-/// as it was.
+/// PICT, Windows metafiles, bitmaps of Windows, WordPerfect's graphics, and GEM's metafiles and bitmaps can be converted: to PNG if there
+/// is only a bitmap in it, to JPEG if there is only a photograph, and else to SVG. A picture stays what it is if that is not a kind that is
+/// shown, if it cannot be read, or if it would cost more than there is left. What the new pictures do not have is in the losses. If there
+/// is an error, the document is as it was.
 ///
 /// ```
 /// use docmeleon::{Document, Limits, convert_pictures, text::PictureKind::*};
@@ -60,6 +60,8 @@ fn converted(
         PictureKind::Pict => Kind::Pict,
         PictureKind::Wmf => Kind::Wmf,
         PictureKind::Wpg => Kind::Wpg,
+        PictureKind::Gem => Kind::Gem,
+        PictureKind::GemImage => Kind::GemImage,
         _ => return None,
     };
     if shown.contains(&picture.kind) {

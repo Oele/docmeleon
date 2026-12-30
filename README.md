@@ -62,8 +62,8 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 
 Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.
 
-Old documents hold pictures that programs of today do not show. They are kept as they are. When a program asks for it, PICT, WMF, WPG and
-bitmaps of Windows [become PNG, JPEG or SVG](docs/pictures.md).
+Old documents hold pictures that programs of today do not show. They are kept as they are. When a program asks for it, PICT, WMF, WPG,
+pictures of GEM and bitmaps of Windows [become PNG, JPEG or SVG](docs/pictures.md).
 
 More are to come. [DESIGN.md](DESIGN.md) says how it is made, and [PROVENANCE.md](PROVENANCE.md) where the knowledge of each format comes from.
 

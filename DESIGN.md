@@ -12,7 +12,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-core` | Lengths, colours, losses, limits, errors, reading bytes safely. For every kind of office file | nothing |
 | `docmeleon-text` | The model of a text document | core |
 | `docmeleon-packing` | MacBinary, AppleSingle, BinHex, OLE, ZIP, IFF; old character sets | core |
-| `docmeleon-pictures` | PICT, WPG, WMF and bitmaps of Windows to PNG, JPEG or SVG, when a program asks for it | core, packing |
+| `docmeleon-pictures` | PICT, WPG, WMF, pictures of GEM and bitmaps of Windows to PNG, JPEG or SVG, when a program asks for it | core, packing |
 | `docmeleon-word` | What .doc and .docx have in common, and RTF with them | core, text |
 | `docmeleon-rtf`, `docmeleon-macwrite`, … | One per format | core, text, what it needs of the others |
 | `docmeleon` | The front door: recognises a file, `open`, `save`, what each format can do. Each format is a Cargo feature | all chosen |

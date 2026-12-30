@@ -1,4 +1,4 @@
-# Pictures: PICT, WMF, WPG and bitmaps of Windows
+# Pictures: PICT, WMF, WPG, GEM and bitmaps of Windows
 
 Documents of old programs hold pictures that programs of today do not show. This library keeps their bytes, and `docmeleon-pictures` makes something of them that every
 program knows. It is asked for; nothing is converted by itself: `docmeleon::convert_pictures` does it for the pictures of a document, by the kinds that the program which asks
@@ -9,6 +9,8 @@ can show. The sources are in [PROVENANCE.md](../PROVENANCE.md).
 | PICT | QuickDraw's pictures, of the Macintosh, versions 1 and 2, with or without the 512 bytes that a file has before it |
 | WMF | Windows metafiles, with or without the header of a file |
 | WPG | WordPerfect's graphics, version 1 (WordPerfect 5) and version 2 (WordPerfect 6 and later) |
+| GEM | Metafiles of GEM, the desktop of the Atari and of programs for DOS such as Ventura Publisher |
+| IMG | Bitmaps of GEM with 1 to 8, 16, 24 or 32 planes, also those with a palette (`XIMG`). They become PNG |
 | DIB | Bitmaps of Windows of 1 to 32 bits, packed or not, with or without the header of a file. They become PNG |
 
 `convert(kind, data, &limits)` gives the picture, its size if it says so itself, and what was lost.
@@ -76,6 +78,30 @@ Some things were settled by real pictures, not by the description:
 - Fills are black until a brush is told.
 - The frame is the first of the two rectangles in the first record, the "viewport". The native size that a document of WordPerfect 6 has of its picture is that of the viewport in all of the 42 real cases where the two rectangles differ enough to tell.
 
+## GEM
+
+A metafile is what a program told GEM to draw, call after call. Only files with the lowest byte of a word first were met, also from the Atari, whose own order is the other one.
+
+| In the picture | In the SVG |
+|---|---|
+| Lines, filled areas, bars, round rectangles, circles, ellipses, arcs and pies | The same shapes. Curves (Bézier) and jumps between points as well, which GEM has since version 3 and the Atari with its later fonts |
+| Lines that are broken, thick, round at their ends or with an arrow | Strokes, and a filled arrow |
+| The 24 patterns, the 12 kinds of lines, and patterns of the program's own | Patterns of dots of a 75th of an inch. Where a grey is told in thousandths besides, for printers, it is that grey |
+| Pens by number and what the program makes of them, and colours that are told at once | Colours |
+| The ways to draw: with white, without, the opposite, the white alone | White where the pattern has none, or a hole. What turns round what lies below it needs a program that knows blending of CSS, and is told |
+| Text, with font, size, effects, colour, how it is aligned and turned, and how long it is | Text. The numbers of fonts are those of Digital Research; one with another number is told, if its name is not there |
+| Marks at points, clipping | Lines, clip paths |
+| Marks of programs: groups, shapes, grids, shadows | Nothing: what they are about is drawn by the calls between them |
+| The name of a bitmap in another file, filling until another colour comes | Nothing, which is told |
+
+The frame is what the header says is drawn on, or the whole page if it does not say it. Its size comes from the size of the page.
+
+Not all is described. These are guesses: how round a round rectangle is (an eighth of an inch), how large an arrow is, how small the smallest mark at a point, and how high a line of letters is for its
+size. Colours that go over into each other, of GEM/4, are not described anywhere that we know of: what the calls 139 to 141 say was seen in eight files, and one that uses them is told as approximated.
+
+A bitmap has rows that are packed, plane after plane. Its colours are those that it brings, or else those of the pens that belong to the planes on a screen of 4, 8 or 16 colours. With more
+planes and no colours they are greys.
+
 ## Limits
 
 All memory and work is paid for from the `Limits` before it is used, so that a small file cannot ask for a large bitmap, and records in records can be only so deep.
@@ -85,5 +111,8 @@ All memory and work is paid for from the `Limits` before it is used, so that a s
 On 2026-12-29, of 3,228 documents that this library reads, 636 have pictures. As .docx with `convert_pictures`, all 2,178 PICT and 90 WPG in them became 1,245 PNG, 1,017 SVG and 6 JPEG.
 239 of the documents were laid out by LibreOffice 26.2 with the old pictures and with the new ones: all have as many pages as before, and 208 look the same. Of the other 31 the 18 that
 differ most were looked at. There the new ones show what is missing with the old ones: whole pictures of WordPerfect, fills, photographs, lines and text.
+
+On 2026-12-30 196 metafiles and 166 bitmaps of GEM from many discs, and 188 different metafiles out of documents of Atari Works, were converted and looked at. In 94 bitmaps in black and white all
+dots are as `gemtopnm` has them.
 
 Not tested: Word, and the programs that the pictures are from.

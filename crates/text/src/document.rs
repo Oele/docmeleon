@@ -432,6 +432,10 @@ pub enum PictureKind {
     Dib,
     /// WordPerfect's graphics.
     Wpg,
+    /// A metafile of GEM.
+    Gem,
+    /// A bitmap of GEM.
+    GemImage,
     /// GIF.
     Gif,
     /// TIFF.

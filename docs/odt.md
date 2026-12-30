@@ -34,7 +34,7 @@ and drawings, which have the same packing, are no text documents and are refused
 | `text:page-number`, `date`, `time`, `title`, … | Fields, with the result that the file has |
 | `text:a`, bookmarks, references to them | Links and bookmarks |
 | Tables, in each other too | Tables with joined cells, lines, shades and heading rows. A row or cell that the file has once for many becomes many. Tables with nothing between them become one, since a document's rows need not have the same columns; it looks the same, but heading rows of the second no longer come back on a next page. That is not told |
-| Pictures: PNG, JPEG, GIF, TIFF, SVG, BMP, PICT, WMF, EMF, WPG | Pictures in the line, with the size at which they are shown and what is cut off |
+| Pictures: PNG, JPEG, GIF, TIFF, SVG, BMP, PICT, WMF, EMF, WPG, GEM's | Pictures in the line, with the size at which they are shown and what is cut off |
 | `text:line-break`, `text:s`, `text:tab` | A new line, spaces and a tab. White space in the XML is one space, as the standard has it |
 
 Told as a loss, but with their words kept:

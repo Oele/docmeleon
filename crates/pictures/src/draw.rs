@@ -241,6 +241,11 @@ impl Drawing {
         self.drawn = Some(self.drawn.map_or(bounds, |drawn| drawn.with(bounds)));
     }
 
+    /// What was drawn on so far, about.
+    pub(crate) fn drawn(&self) -> Option<Rect> {
+        self.drawn
+    }
+
     /// Whether nothing was drawn there yet.
     pub(crate) fn is_blank(&self, bounds: Rect) -> bool {
         self.drawn.is_none_or(|drawn| {

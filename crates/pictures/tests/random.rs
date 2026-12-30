@@ -21,7 +21,34 @@ fn numbers(random: &mut Random, count: usize) -> Vec<i32> {
 /// A picture with something of everything.
 fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
     let count = 3 + random.below(12);
-    match random.below(5) {
+    match random.below(7) {
+        5 => {
+            let records: Vec<_> = (0..count).map(|_| gem_record(random)).collect();
+            let corners = numbers(random, 4);
+            let drawn = [corners[0], corners[1], corners[2] / 2 - 300, corners[3]];
+            let page = random.of(&[[1016, 508], [0, 0], [100, 2000]]);
+            let window = random.of(&[[0, 300, 300, 0], [-300, -300, 300, 300], [0; 4]]);
+            (Kind::Gem, gem(random.of(&[drawn, [0; 4], [0, 0, 300, 300]]), page, window, &records))
+        }
+        6 => {
+            let planes = random.of(&[1, 1, 2, 3, 4, 8, 16, 24]);
+            let piece = 1 + random.below(8);
+            let any: Vec<u8> = (0..800).map(|_| random.below(256) as u8).collect();
+            let colors = [&b"XIMG\0\0"[..], &any[..if planes <= 4 { 6 << planes } else { 0 }]].concat();
+            let more: &[u8] = random.of(&[&[][..], &[0, 1], &colors]);
+            let mut rows = Vec::new();
+            for _ in 0..count * planes {
+                rows.extend(match random.below(5) {
+                    0 => vec![random.below(256) as u8 | 1; 2],
+                    1 => [&[0x80, 5][..], &any[..5]].concat(),
+                    2 => [&[0, 1 + random.below(9) as u8][..], &any[..piece]].concat(),
+                    3 => vec![0, 0, 0xff, random.below(20) as u8, 0x7f],
+                    _ => vec![0x7f],
+                });
+            }
+            let sides = [1 + random.below(99), 1 + random.below(9)].map(|side| side as i32);
+            (Kind::GemImage, img(planes as i32, piece as i32, sides, more, &rows))
+        }
         4 => {
             let row = |random: &mut Random| [0; 7].map(|_| [0; 3].map(|_| random.below(256) as u8));
             let rows: Vec<_> = (0..count).map(|_| row(random)).collect();
@@ -119,6 +146,37 @@ fn picture(random: &mut Random) -> (Kind, Vec<u8>) {
             records.push(two(2, &[], &[]));
             (Kind::Wpg, wpg(2, &records))
         }
+    }
+}
+
+/// A record of GEM's with something in it.
+fn gem_record(random: &mut Random) -> Vec<u8> {
+    let any: Vec<i32> = numbers(random, 24).iter().map(|&n| i32::from(n as i16)).collect();
+    let points: Vec<[i32; 2]> = any[..16].as_chunks::<2>().0.to_vec();
+    let some = &points[..1 + random.below(8)];
+    let mut flags = || (0..8).map(|_| random.below(4) as u8).collect::<Vec<_>>();
+    let flags = marks(&flags());
+    match random.below(16) {
+        0 => call(random.of(&[6, 9]), 13, some, &flags),
+        1 => call(random.of(&[6, 7, 9, 114]), 0, some, &[]),
+        2 => call(11, 1 + random.below(9) as i32, &points[..4], &[any[16] * 10, any[17] * 10]),
+        3 => call(random.of(&[8, 241]), 0, some, &[84, 0x81, 0xffe1, 7, 0x20]),
+        4 => call(11, 10, &points[..2], &[1, 1, 84, 101]),
+        5 => call(14, 0, &[], &[random.below(20) as i32, any[16] * 4, any[17] * 4, 900]),
+        6 => call(random.of(&[15, 18, 23, 32]), 0, &[], &[random.below(9) as i32]),
+        7 => call(random.of(&[17, 20, 22, 24, 25]), 0, &[], &[random.below(30) as i32]),
+        8 => call(random.of(&[12, 16, 19]), 0, &[[any[16] / 9, any[17] / 9]], &[]),
+        9 => call(108, 0, &[], &[random.below(3) as i32, random.below(3) as i32]),
+        10 => call(112, 0, &[], &any[..16]),
+        11 => call(random.of(&[13, 21, 39, 104, 106, 107, 113, 246]), 0, &[], &any[20..22]),
+        12 => call(129, 0, some, &[random.below(2) as i32]),
+        13 => call(138, random.below(4) as i32, &[], &any[..3]),
+        14 => match random.below(3) {
+            0 => call(139, 0, some, &flags),
+            1 => call(140, 0, &points[..2], &[-1, 0, 0]),
+            _ => call(141, 0, &[], &[6, 1000, 0, 0, 0, 500, 0, 0]),
+        },
+        _ => call(5, random.of(&[23, 99, 18500, 18501]), some, &any[..5]),
     }
 }
 

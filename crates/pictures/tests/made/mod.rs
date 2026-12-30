@@ -142,6 +142,35 @@ pub(crate) fn fixed(number: f64) -> Vec<u8> {
     ((number * 65536.0) as i32).to_le_bytes().to_vec()
 }
 
+/// A metafile of GEM: what is drawn on (left, top, right, bottom), the page in tenths of millimetres, and its window: the lower left
+/// corner and the upper right one.
+pub(crate) fn gem(drawn: [i32; 4], page: [i32; 2], window: [i32; 4], records: &[Vec<u8>]) -> Vec<u8> {
+    let mut head = vec![-1, 15, 101, 2];
+    head.extend(drawn);
+    head.extend(page);
+    head.extend(window);
+    head.push(0);
+    [&little(&head)[..], &records.concat(), &[0xff, 0xff]].concat()
+}
+
+/// A record of it: what to do, which of a family, points and numbers.
+pub(crate) fn call(code: i32, kind: i32, points: &[[i32; 2]], numbers: &[i32]) -> Vec<u8> {
+    let head = little(&[code, points.len() as i32, numbers.len() as i32, kind]);
+    [head, little(points.as_flattened()), little(numbers)].concat()
+}
+
+/// What is said of points, a byte each, as numbers.
+pub(crate) fn marks(marks: &[u8]) -> Vec<i32> {
+    marks.chunks(2).map(|two| i32::from(two[0]) | i32::from(*two.get(1).unwrap_or(&0)) << 8).collect()
+}
+
+/// A bitmap of GEM with dots of a 100th of an inch: how many planes, how long the piece is that is there again and again, how wide and
+/// high, what the header has more, and the rows.
+pub(crate) fn img(planes: i32, piece: i32, sides: [i32; 2], more: &[u8], rows: &[u8]) -> Vec<u8> {
+    let len = 8 + more.len() as i32 / 2;
+    [&big(&[1, len, planes, piece, 254, 254, sides[0], sides[1]])[..], more, rows].concat()
+}
+
 pub(crate) fn made(kind: Kind, data: &[u8]) -> Converted {
     let (made, losses) = convert(kind, data, &Limits::default()).unwrap();
     assert!(losses.is_empty(), "{losses:?}");

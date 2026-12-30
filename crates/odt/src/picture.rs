@@ -4,7 +4,7 @@ use docmeleon_core::{Length, Unit};
 use docmeleon_text::PictureKind;
 
 /// The ends of the names of parts with pictures.
-const NAMES: [(PictureKind, &str); 10] = [
+const NAMES: [(PictureKind, &str); 12] = [
     (PictureKind::Png, "png"),
     (PictureKind::Jpeg, "jpg"),
     (PictureKind::Pict, "pct"),
@@ -12,6 +12,8 @@ const NAMES: [(PictureKind, &str); 10] = [
     (PictureKind::Emf, "emf"),
     (PictureKind::Dib, "bmp"),
     (PictureKind::Wpg, "wpg"),
+    (PictureKind::Gem, "gem"),
+    (PictureKind::GemImage, "img"),
     (PictureKind::Gif, "gif"),
     (PictureKind::Tiff, "tif"),
     (PictureKind::Svg, "svg"),
@@ -89,7 +91,7 @@ mod tests {
     fn files_and_what_is_in_them() {
         use PictureKind::*;
         let shown = (Length::points(72), Length::points(36));
-        for kind in [Png, Jpeg, Pict, Wmf, Emf, Dib, Wpg, Gif, Tiff, Svg] {
+        for kind in [Png, Jpeg, Pict, Wmf, Emf, Dib, Wpg, Gem, GemImage, Gif, Tiff, Svg] {
             for data in [&b"any bytes, as long as they are no picture"[..], &[7; 600]] {
                 let file = to_file(kind, data, shown);
                 let called = format!("Pictures/1.{}", name(kind).unwrap());
