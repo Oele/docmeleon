@@ -42,6 +42,7 @@ dependencies = [
  "docmeleon-macwritepro",
  "docmeleon-odt",
  "docmeleon-packing",
+ "docmeleon-paige",
  "docmeleon-papyrus",
  "docmeleon-pfswrite",
  "docmeleon-pictures",
@@ -242,6 +243,16 @@ dependencies = [
  "encoding_rs",
  "miniz_oxide",
  "oem_cp",
+]
+
+[[package]]
+name = "docmeleon-paige"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]

@@ -62,6 +62,8 @@ pub use docmeleon_macwritepro as macwritepro;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
+#[cfg(feature = "paige")]
+pub use docmeleon_paige as paige;
 #[cfg(feature = "papyrus")]
 pub use docmeleon_papyrus as papyrus;
 #[cfg(feature = "pfswrite")]
@@ -163,6 +165,9 @@ pub enum Format {
     /// WordStar 2000 for the IBM PC: only to read.
     #[cfg(feature = "wordstar2000")]
     WordStar2000,
+    /// A document of a program with the text engine Paige: America Online for the Macintosh, Panorama, Mariner Write.
+    #[cfg(feature = "paige")]
+    Paige,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -288,6 +293,8 @@ impl Format {
         Format::ApplixWords,
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000,
+        #[cfg(feature = "paige")]
+        Format::Paige,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -379,6 +386,8 @@ impl Format {
             Format::ApplixWords => "Applix Words",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "WordStar 2000",
+            #[cfg(feature = "paige")]
+            Format::Paige => "Paige",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -465,6 +474,8 @@ impl Format {
             Format::ApplixWords => "aw",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "ws2",
+            #[cfg(feature = "paige")]
+            Format::Paige => "pgf",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -567,6 +578,8 @@ impl Format {
             Format::ApplixWords => false,
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => false,
+            #[cfg(feature = "paige")]
+            Format::Paige => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -676,6 +689,10 @@ impl Format {
             Format::WordStar2000 if docmeleon_wordstar2000::is_wordstar_2000(data) => Match::Sure,
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => Match::No,
+            #[cfg(feature = "paige")]
+            Format::Paige if docmeleon_paige::is_paige(data) => Match::Sure,
+            #[cfg(feature = "paige")]
+            Format::Paige => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -976,6 +993,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_wordstar2000::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "paige")]
+        Format::Paige => {
+            let (document, losses) = docmeleon_paige::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -1136,6 +1158,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::ApplixWords => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "paige")]
+        Format::Paige => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

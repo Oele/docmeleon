@@ -29,6 +29,7 @@ docmeleon-macwrite2 = { path = "crates/macwrite2" }
 docmeleon-macwritepro = { path = "crates/macwritepro" }
 docmeleon-odt = { path = "crates/odt" }
 docmeleon-packing = { path = "crates/packing" }
+docmeleon-paige = { path = "crates/paige" }
 docmeleon-papyrus = { path = "crates/papyrus" }
 docmeleon-pfswrite = { path = "crates/pfswrite" }
 docmeleon-pictures = { path = "crates/pictures" }
@@ -40,8 +41,8 @@ docmeleon-testing = { path = "crates/testing" }
 docmeleon-text = { path = "crates/text" }
 docmeleon-text602 = { path = "crates/text602" }
 docmeleon-word = { path = "crates/word" }
-docmeleon-wordpro = { path = "crates/wordpro" }
 docmeleon-wordperfect = { path = "crates/wordperfect" }
+docmeleon-wordpro = { path = "crates/wordpro" }
 docmeleon-wordstar = { path = "crates/wordstar" }
 docmeleon-wordstar2000 = { path = "crates/wordstar2000" }
 docmeleon-wordworth = { path = "crates/wordworth" }

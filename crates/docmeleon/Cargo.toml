@@ -24,6 +24,7 @@ default = [
     "macwrite2",
     "macwritepro",
     "odt",
+    "paige",
     "papyrus",
     "pfswrite",
     "pictures",
@@ -73,6 +74,8 @@ appleworksgs = ["dep:docmeleon-appleworksgs"]
 applix = ["dep:docmeleon-applix"]
 # WordStar 2000, to read.
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
+# Paige
+paige = ["dep:docmeleon-paige"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -125,6 +128,7 @@ docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
+docmeleon-paige = { workspace = true, optional = true }
 docmeleon-papyrus = { workspace = true, optional = true }
 docmeleon-pfswrite = { workspace = true, optional = true }
 docmeleon-pictures = { workspace = true, optional = true }
