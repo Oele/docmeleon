@@ -29,6 +29,7 @@ default = [
     "geowrite",
     "ibmworks",
     "ichitaro",
+    "justwrite",
     "kindwords",
     "macwrite",
     "macwrite2",
@@ -116,6 +117,8 @@ pocketword = ["dep:docmeleon-pocketword"]
 ichitaro = ["dep:docmeleon-ichitaro"]
 # Dagesh and Accent, to read only
 dagesh = ["dep:docmeleon-dagesh"]
+# JustWrite and Q&A Write for Windows
+justwrite = ["dep:docmeleon-justwrite"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -189,6 +192,7 @@ docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-hangul = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
 docmeleon-ichitaro = { workspace = true, optional = true }
+docmeleon-justwrite = { workspace = true, optional = true }
 docmeleon-kindwords = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }

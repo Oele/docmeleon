@@ -34,6 +34,7 @@ docmeleon-hangul = { path = "crates/hangul" }
 docmeleon-ibmworks = { path = "crates/ibmworks" }
 docmeleon-fullwrite = { path = "crates/fullwrite" }
 docmeleon-ichitaro = { path = "crates/ichitaro" }
+docmeleon-justwrite = { path = "crates/justwrite" }
 docmeleon-kindwords = { path = "crates/kindwords" }
 docmeleon-macwrite = { path = "crates/macwrite" }
 docmeleon-macwrite2 = { path = "crates/macwrite2" }

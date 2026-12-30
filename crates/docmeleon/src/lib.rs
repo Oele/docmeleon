@@ -74,6 +74,8 @@ pub use docmeleon_hangul as hangul;
 pub use docmeleon_ibmworks as ibmworks;
 #[cfg(feature = "ichitaro")]
 pub use docmeleon_ichitaro as ichitaro;
+#[cfg(feature = "justwrite")]
+pub use docmeleon_justwrite as justwrite;
 #[cfg(feature = "kindwords")]
 pub use docmeleon_kindwords as kindwords;
 #[cfg(feature = "macwrite")]
@@ -240,6 +242,9 @@ pub enum Format {
     /// Dagesh and Accent, the word processors for many languages of Kivun and Accent Software, to read only.
     #[cfg(feature = "dagesh")]
     Dagesh,
+    /// JustWrite and Q&A Write, a word processor for Windows.
+    #[cfg(feature = "justwrite")]
+    JustWrite,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -414,6 +419,8 @@ impl Format {
         Format::Ichitaro,
         #[cfg(feature = "dagesh")]
         Format::Dagesh,
+        #[cfg(feature = "justwrite")]
+        Format::JustWrite,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -545,6 +552,8 @@ impl Format {
             Format::Ichitaro => "Ichitaro",
             #[cfg(feature = "dagesh")]
             Format::Dagesh => "Dagesh and Accent",
+            #[cfg(feature = "justwrite")]
+            Format::JustWrite => "JustWrite and Q&A Write for Windows",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -671,6 +680,8 @@ impl Format {
             Format::Ichitaro => "jtd",
             #[cfg(feature = "dagesh")]
             Format::Dagesh => "dgs",
+            #[cfg(feature = "justwrite")]
+            Format::JustWrite => "jw",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -829,6 +840,8 @@ impl Format {
             Format::Ichitaro => false,
             #[cfg(feature = "dagesh")]
             Format::Dagesh => false,
+            #[cfg(feature = "justwrite")]
+            Format::JustWrite => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -986,6 +999,10 @@ impl Format {
             Format::Dagesh if docmeleon_dagesh::is_dagesh(data) => Match::Sure,
             #[cfg(feature = "dagesh")]
             Format::Dagesh => Match::No,
+            #[cfg(feature = "justwrite")]
+            Format::JustWrite if docmeleon_justwrite::is_just_write(data) => Match::Sure,
+            #[cfg(feature = "justwrite")]
+            Format::JustWrite => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1381,6 +1398,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_dagesh::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "justwrite")]
+        Format::JustWrite => {
+            let (document, losses) = docmeleon_justwrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1605,6 +1627,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::Ichitaro => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dagesh")]
         Format::Dagesh => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "justwrite")]
+        Format::JustWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]

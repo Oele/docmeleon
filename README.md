@@ -28,6 +28,8 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Hangul 2.1, 3, and 2002 and later (.hwp), only if it is turned on | yes | no | [about it](docs/hangul.md). 본 제품은 한글과컴퓨터의 ᄒᆞᆫ글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. |
 | IBM Works for OS/2 (.lwp) | yes | no | [about it](docs/ibmworks.md) |
 | FullWrite for the Macintosh | yes | no | [about it](docs/fullwrite.md) |
+| Ichitaro, versions 3 to 12 (.jsw, .jaw, .jbw, .jtd) | yes | no | [about it](docs/ichitaro.md) |
+| JustWrite and Q&A Write for Windows (.jw, .qw, .qwt) | yes | no | [about it](docs/justwrite.md) |
 | KindWords for the Amiga | yes | no | [about it](docs/kindwords.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
@@ -39,7 +41,6 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Papyrus for the Atari, OS/2, Windows and the Mac | yes | no | [about it](docs/papyrus.md) |
 | PFS:Write, IBM Writing Assistant, Professional Write and First Choice for DOS | yes | no | [about it](docs/pfswrite.md) |
 | Pocket Word (.psw, .pwi) | yes | no | [about it](docs/pocketword.md) |
-| Ichitaro, versions 3 to 12 (.jsw, .jaw, .jbw, .jtd) | yes | no | [about it](docs/ichitaro.md) |
 | ProWrite for the Amiga | yes | no | [about it](docs/prowrite.md) |
 | Quill for the Sinclair QL and for DOS (.doc) | yes | no | [about it](docs/quill.md) |
 | Rich Text Format | yes | yes | [about it](docs/rtf.md) |
