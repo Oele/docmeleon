@@ -60,6 +60,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | WordPerfect 6 and later (.wpd) | yes | yes | [about it](docs/wordperfect6.md) |
 | WordStar 2000 | yes | no | [about it](docs/wordstar2000.md) |
 | WordStar 3 to 7 | yes | version 5.5 | [about it](docs/wordstar.md) |
+| WordStar for Windows (.wsd, .wst) | yes | no | [about it](docs/wordstarwindows.md) |
 | Wordworth for the Amiga and for Windows | yes | no | [about it](docs/wordworth.md) |
 | Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
 | Works for DOS and Windows | yes | no | [about it](docs/works-windows.md) |

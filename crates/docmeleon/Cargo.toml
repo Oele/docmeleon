@@ -49,6 +49,7 @@ default = [
     "wordpro",
     "wordstar",
     "wordstar2000",
+    "wordstarwindows",
     "wordworth",
     "works",
     "write",
@@ -90,6 +91,8 @@ applix = ["dep:docmeleon-applix"]
 atariworks = ["dep:docmeleon-atariworks"]
 # WordStar 2000, to read.
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
+# WordStar for Windows, to read only
+wordstarwindows = ["dep:docmeleon-wordstarwindows"]
 # Paige, to read
 paige = ["dep:docmeleon-paige"]
 # DeScribe, to read.
@@ -190,6 +193,7 @@ docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-wordpro = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }
 docmeleon-wordstar2000 = { workspace = true, optional = true }
+docmeleon-wordstarwindows = { workspace = true, optional = true }
 docmeleon-wordworth = { workspace = true, optional = true }
 docmeleon-works = { workspace = true, optional = true }
 docmeleon-write = { workspace = true, optional = true }

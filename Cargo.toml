@@ -57,6 +57,7 @@ docmeleon-wordperfect = { path = "crates/wordperfect" }
 docmeleon-wordpro = { path = "crates/wordpro" }
 docmeleon-wordstar = { path = "crates/wordstar" }
 docmeleon-wordstar2000 = { path = "crates/wordstar2000" }
+docmeleon-wordstarwindows = { path = "crates/wordstarwindows" }
 docmeleon-wordworth = { path = "crates/wordworth" }
 docmeleon-works = { path = "crates/works" }
 docmeleon-write = { path = "crates/write" }

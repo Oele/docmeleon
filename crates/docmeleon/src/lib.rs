@@ -115,6 +115,8 @@ pub use docmeleon_wordpro as wordpro;
 pub use docmeleon_wordstar as wordstar;
 #[cfg(feature = "wordstar2000")]
 pub use docmeleon_wordstar2000 as wordstar2000;
+#[cfg(feature = "wordstarwindows")]
+pub use docmeleon_wordstarwindows as wordstarwindows;
 #[cfg(feature = "wordworth")]
 pub use docmeleon_wordworth as wordworth;
 #[cfg(feature = "works")]
@@ -195,6 +197,9 @@ pub enum Format {
     /// WordStar 2000 for the IBM PC: only to read.
     #[cfg(feature = "wordstar2000")]
     WordStar2000,
+    /// WordStar for Windows, which was called Legacy before: only to read.
+    #[cfg(feature = "wordstarwindows")]
+    WordStarWindows,
     /// A document of a program with the text engine Paige: America Online for the Macintosh, Panorama, Mariner Write.
     #[cfg(feature = "paige")]
     Paige,
@@ -357,6 +362,8 @@ impl Format {
         Format::AtariWorks,
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000,
+        #[cfg(feature = "wordstarwindows")]
+        Format::WordStarWindows,
         #[cfg(feature = "paige")]
         Format::Paige,
         #[cfg(feature = "describe")]
@@ -474,6 +481,8 @@ impl Format {
             Format::AtariWorks => "Atari Works",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "WordStar 2000",
+            #[cfg(feature = "wordstarwindows")]
+            Format::WordStarWindows => "WordStar for Windows",
             #[cfg(feature = "paige")]
             Format::Paige => "Paige",
             #[cfg(feature = "describe")]
@@ -586,6 +595,8 @@ impl Format {
             Format::AtariWorks => "stw",
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => "ws2",
+            #[cfg(feature = "wordstarwindows")]
+            Format::WordStarWindows => "wsd",
             #[cfg(feature = "paige")]
             Format::Paige => "pgf",
             #[cfg(feature = "describe")]
@@ -736,6 +747,8 @@ impl Format {
             Format::Signum => false,
             #[cfg(feature = "chiwriter")]
             Format::ChiWriter => false,
+            #[cfg(feature = "wordstarwindows")]
+            Format::WordStarWindows => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -853,6 +866,10 @@ impl Format {
             Format::WordStar2000 if docmeleon_wordstar2000::is_wordstar_2000(data) => Match::Sure,
             #[cfg(feature = "wordstar2000")]
             Format::WordStar2000 => Match::No,
+            #[cfg(feature = "wordstarwindows")]
+            Format::WordStarWindows if docmeleon_wordstarwindows::is_wordstar_windows(data) => Match::Sure,
+            #[cfg(feature = "wordstarwindows")]
+            Format::WordStarWindows => Match::No,
             #[cfg(feature = "paige")]
             Format::Paige if docmeleon_paige::is_paige(data) => Match::Sure,
             #[cfg(feature = "paige")]
@@ -1210,6 +1227,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_wordstar2000::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "wordstarwindows")]
+        Format::WordStarWindows => {
+            let (document, losses) = docmeleon_wordstarwindows::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "paige")]
         Format::Paige => {
             let (document, losses) = docmeleon_paige::open(data, limits)?;
@@ -1429,6 +1451,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::AtariWorks => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordstar2000")]
         Format::WordStar2000 => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordstarwindows")]
+        Format::WordStarWindows => Err(Error::UnsupportedVersion),
         #[cfg(feature = "paige")]
         Format::Paige => Err(Error::UnsupportedVersion),
         #[cfg(feature = "describe")]
