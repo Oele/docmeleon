@@ -24,6 +24,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
 | Framework II to IV for DOS (.fw2, .fw3, .fw4) | yes | no | [about it](docs/framework.md) |
 | GeoWrite of GeoWorks Ensemble (.000), geoWrite of the Commodore 64 (.cvt) | yes | no | [about it](docs/geowrite.md) |
+| Hangul 2.1, 3, and 2002 and later (.hwp), only if it is turned on | yes | no | [about it](docs/hangul.md). 본 제품은 한글과컴퓨터의 ᄒᆞᆫ글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. |
 | IBM Works for OS/2 (.lwp) | yes | no | [about it](docs/ibmworks.md) |
 | FullWrite for the Macintosh | yes | no | [about it](docs/fullwrite.md) |
 | KindWords for the Amiga | yes | no | [about it](docs/kindwords.md) |
@@ -66,6 +67,10 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Works 1 to 4 for the Macintosh | yes | no | [about it](docs/works.md) |
 | Works for DOS and Windows | yes | no | [about it](docs/works-windows.md) |
 | WriteNow 1 to 4 | yes | versions 4 and 2.2 | [about it](docs/writenow.md) |
+
+Hangul is off unless the feature `hangul` is turned on. The Korean sentence in its row says that this library was developed with reference to
+the published documents on Hancom's Hangul document file (.hwp). Hancom asks that every product made with them shows it, so whoever builds one with
+this feature on [has to do so too](docs/hangul.md).
 
 Old files of a Macintosh often come in a wrapper: MacBinary, AppleSingle and BinHex are taken off without asking.
 

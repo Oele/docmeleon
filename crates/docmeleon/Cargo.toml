@@ -106,6 +106,8 @@ framework = ["dep:docmeleon-framework"]
 chiwriter = ["dep:docmeleon-chiwriter"]
 # Pocket Word, to read only
 pocketword = ["dep:docmeleon-pocketword"]
+# Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
+hangul = ["dep:docmeleon-hangul"]
 # Word on the pocket computers of Psion, to read
 psion = ["dep:docmeleon-psion"]
 # Quill for the Sinclair QL and for DOS, to read
@@ -171,6 +173,7 @@ docmeleon-firstword = { workspace = true, optional = true }
 docmeleon-framework = { workspace = true, optional = true }
 docmeleon-fullwrite = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
+docmeleon-hangul = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
 docmeleon-kindwords = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }

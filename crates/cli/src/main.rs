@@ -25,6 +25,18 @@ What gets lost is told on the standard error output. OUT may not exist yet.
 Exit status: 0 done, 1 not done, 2 not understood.
 ";
 
+/// What has to be said of the formats that are in here.
+#[cfg(feature = "hangul")]
+fn notice() -> String {
+    use docmeleon::hangul::{NOTICE, NOTICE_IN_ENGLISH};
+    format!("\n{NOTICE}\n{NOTICE_IN_ENGLISH}\n")
+}
+
+#[cfg(not(feature = "hangul"))]
+fn notice() -> String {
+    String::new()
+}
+
 enum Trouble {
     Usage,
     Failed(String),
@@ -48,7 +60,7 @@ fn main() -> ExitCode {
 fn run(args: &[OsString]) -> Result<(), Trouble> {
     let is = |arg: &OsString, name: &str| arg.to_str() == Some(name);
     match args {
-        [arg] if is(arg, "--help") || is(arg, "-h") => print(USAGE.as_bytes()),
+        [arg] if is(arg, "--help") || is(arg, "-h") => print((USAGE.to_owned() + &notice()).as_bytes()),
         [arg] if is(arg, "--version") => {
             print(concat!("docmeleon ", env!("CARGO_PKG_VERSION"), "\n").as_bytes())
         }
@@ -57,7 +69,7 @@ fn run(args: &[OsString]) -> Result<(), Trouble> {
                 let only = if f.can_save() { "" } else { ", to read only" };
                 format!("{:<6}{}{only}\n", f.extension(), f.name())
             };
-            print(Format::ALL.iter().map(line).collect::<String>().as_bytes())
+            print((Format::ALL.iter().map(line).collect::<String>() + &notice()).as_bytes())
         }
         [arg, file] if is(arg, "--text") => {
             let opened = read(file)?;

@@ -113,6 +113,8 @@ fn says_what_is_wrong() {
         "fw3   Framework, to read only",
         "chi   ChiWriter, to read only",
         "psw   Pocket Word, to read only",
+        #[cfg(feature = "hangul")]
+        "hwp   Hangul, to read only",
         "wrd   Psion Word, to read only",
         "doc   Quill, to read only",
         "wd5   Word for DOS",
@@ -143,8 +145,10 @@ fn says_what_is_wrong() {
         "wn    WriteNow 3 and 4",
         "wn2   WriteNow 1 and 2",
     ];
-    assert_eq!(
-        String::from_utf8_lossy(&run(&["--formats"]).stdout),
-        formats.map(|format| format!("{format}\n")).concat()
-    );
+    let shown = String::from_utf8(run(&["--formats"]).stdout).unwrap();
+    let notice = shown.strip_prefix(&formats.map(|format| format!("{format}\n")).concat()).unwrap();
+    // Hancom asks for a sentence, where its format can be read.
+    assert_eq!(notice.contains("본 제품은 한글과컴퓨터의"), cfg!(feature = "hangul"));
+    assert_eq!(notice.is_empty(), !cfg!(feature = "hangul"));
+    assert!(run(&["--help"]).stdout.ends_with(notice.as_bytes()));
 }

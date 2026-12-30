@@ -112,13 +112,33 @@ fn unpack(packed: &[u8], most: usize) -> (Vec<u8>, bool) {
     match decompress_to_vec_with_limit(packed, most) {
         Ok(data) => (data, false),
         Err(error) if error.status == TINFLStatus::HasMoreOutput => (error.output, true),
-        Err(mut error) => {
-            // Behind what was read stand the zeros of the room for more.
-            let end = error.output.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
-            error.output.truncate(end);
-            (error.output, false)
-        }
+        Err(error) => (what_was_read(error.output), false),
     }
+}
+
+/// What was read of damaged bytes: behind it stand the zeros of the room for more.
+fn what_was_read(mut output: Vec<u8>) -> Vec<u8> {
+    let end = output.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
+    output.truncate(end);
+    output
+}
+
+/// What is in bytes that are packed with deflate and nothing around it, as far as they can be read, and whether that is all of it.
+/// It is an error if it is more than there may be. What stands behind the packed bytes is left alone.
+pub fn inflate(packed: &[u8], budget: &mut Budget) -> Result<(Vec<u8>, bool), Error> {
+    budget.work(packed.len())?;
+    let (data, is_whole) = match decompress_to_vec_with_limit(packed, budget.memory_left()) {
+        Ok(data) => (data, true),
+        Err(error) if error.status == TINFLStatus::HasMoreOutput => {
+            // It was as much as there may be.
+            budget.memory(error.output.len().saturating_add(1))?;
+            return Err(Error::Limit(Limit::Memory));
+        }
+        Err(error) => (what_was_read(error.output), false),
+    };
+    budget.memory(data.len())?;
+    budget.work(data.len())?;
+    Ok((data, is_whole))
 }
 
 /// The name of a part as other parts are compared with it: from the file's root, and capitals make no difference.
@@ -182,25 +202,17 @@ impl<'a> Zip<'a> {
         };
         let Some(rest) = packed().filter(|_| entry.flags & PASSWORD == 0) else { return Ok(None) };
         let packed = &rest[..entry.packed.unwrap_or(rest.len()).min(rest.len())];
-        budget.work(packed.len())?;
         let (data, is_whole) = match entry.method {
-            STORED => (Cow::Borrowed(packed), entry.packed == Some(packed.len())),
-            DEFLATED => match decompress_to_vec_with_limit(packed, budget.memory_left()) {
-                Ok(bytes) => (Cow::Owned(bytes), true),
-                Err(error) if error.status == TINFLStatus::HasMoreOutput => {
-                    // It was as much as there may be.
-                    budget.memory(error.output.len().saturating_add(1))?;
-                    return Err(Error::Limit(Limit::Memory));
-                }
-                // What there is of it.
-                Err(error) => (Cow::Owned(error.output), false),
-            },
+            STORED => {
+                budget.work(packed.len())?;
+                (Cow::Borrowed(packed), entry.packed == Some(packed.len()))
+            }
+            DEFLATED => {
+                let (bytes, is_whole) = inflate(packed, budget)?;
+                (Cow::Owned(bytes), is_whole)
+            }
             _ => return Ok(None),
         };
-        if let Cow::Owned(bytes) = &data {
-            budget.memory(bytes.len())?;
-            budget.work(bytes.len())?;
-        }
         let is_whole = is_whole && (entry.packed.is_none() || crc32(&data) == entry.crc);
         Ok(Some(Part { data, is_whole }))
     }
@@ -361,6 +373,18 @@ mod tests {
         zip.store("[Content_Types].xml", b"<Types/>");
         zip.add("word/document.xml", &b"alpha bravo ".repeat(1000));
         zip.finish().unwrap()
+    }
+
+    #[test]
+    fn bytes_that_are_only_packed() {
+        let mut packed = compress_to_vec(&b"alpha ".repeat(500), LEVEL);
+        let whole = packed.len();
+        packed.extend(b"behind it");
+        assert_eq!(inflate(&packed, &mut budget()).unwrap(), (b"alpha ".repeat(500), true));
+        let (start, is_whole) = inflate(&packed[..whole / 2], &mut budget()).unwrap();
+        assert!(!is_whole && b"alpha ".repeat(500).starts_with(&start));
+        let little = Limits { memory: 2999, ..Limits::default() };
+        assert_eq!(inflate(&packed, &mut Budget::new(&little)), Err(Error::Limit(Limit::Memory)));
     }
 
     #[test]
