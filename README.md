@@ -18,6 +18,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Applix Words (.aw, .ah) | yes | no | [about it](docs/applix.md) |
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
+| DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |

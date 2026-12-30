@@ -19,6 +19,7 @@ docmeleon-applix = { path = "crates/applix" }
 docmeleon-clarisworks = { path = "crates/clarisworks" }
 docmeleon-core = { path = "crates/core" }
 docmeleon-dca = { path = "crates/dca" }
+docmeleon-describe = { path = "crates/describe" }
 docmeleon-doc = { path = "crates/doc" }
 docmeleon-docx = { path = "crates/docx" }
 docmeleon-dosword = { path = "crates/dosword" }

@@ -15,6 +15,7 @@ default = [
     "applix",
     "clarisworks",
     "dca",
+    "describe",
     "doc",
     "docx",
     "dosword",
@@ -76,6 +77,8 @@ applix = ["dep:docmeleon-applix"]
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
 # Paige
 paige = ["dep:docmeleon-paige"]
+# DeScribe, to read.
+describe = ["dep:docmeleon-describe"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -118,6 +121,7 @@ docmeleon-applix = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-dca = { workspace = true, optional = true }
+docmeleon-describe = { workspace = true, optional = true }
 docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }
