@@ -16,6 +16,7 @@ default = [
     "doc",
     "docx",
     "dosword",
+    "finalwriter",
     "firstword",
     "macwrite",
     "macwrite2",
@@ -23,6 +24,7 @@ default = [
     "odt",
     "pfswrite",
     "pictures",
+    "prowrite",
     "rtf",
     "simpletext",
     "starwriter",
@@ -30,6 +32,7 @@ default = [
     "wordperfect",
     "wordpro",
     "wordstar",
+    "wordworth",
     "works",
     "write",
     "writenow",
@@ -52,6 +55,12 @@ text602 = ["dep:docmeleon-text602"]
 pfswrite = ["dep:docmeleon-pfswrite"]
 # Lotus Word Pro: reading only.
 wordpro = ["dep:docmeleon-wordpro"]
+# ProWrite for the Amiga, to read
+prowrite = ["dep:docmeleon-prowrite"]
+# Wordworth for the Amiga and for Windows, to read
+wordworth = ["dep:docmeleon-wordworth"]
+# Final Writer and Final Copy for the Amiga, to read
+finalwriter = ["dep:docmeleon-finalwriter"]
 # Word for DOS.
 dosword = ["dep:docmeleon-dosword"]
 # MacWrite 1 to 5.
@@ -95,6 +104,7 @@ docmeleon-dca = { workspace = true, optional = true }
 docmeleon-doc = { workspace = true, optional = true }
 docmeleon-docx = { workspace = true, optional = true }
 docmeleon-dosword = { workspace = true, optional = true }
+docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
@@ -103,6 +113,7 @@ docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
 docmeleon-pfswrite = { workspace = true, optional = true }
 docmeleon-pictures = { workspace = true, optional = true }
+docmeleon-prowrite = { workspace = true, optional = true }
 docmeleon-rtf = { workspace = true, optional = true }
 docmeleon-simpletext = { workspace = true, optional = true }
 docmeleon-starwriter = { workspace = true, optional = true }
@@ -111,6 +122,7 @@ docmeleon-text602 = { workspace = true, optional = true }
 docmeleon-wordperfect = { workspace = true, optional = true }
 docmeleon-wordpro = { workspace = true, optional = true }
 docmeleon-wordstar = { workspace = true, optional = true }
+docmeleon-wordworth = { workspace = true, optional = true }
 docmeleon-works = { workspace = true, optional = true }
 docmeleon-write = { workspace = true, optional = true }
 docmeleon-writenow = { workspace = true, optional = true }

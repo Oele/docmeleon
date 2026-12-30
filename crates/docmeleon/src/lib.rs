@@ -45,6 +45,8 @@ pub use docmeleon_doc as doc;
 pub use docmeleon_docx as docx;
 #[cfg(feature = "dosword")]
 pub use docmeleon_dosword as dosword;
+#[cfg(feature = "finalwriter")]
+pub use docmeleon_finalwriter as finalwriter;
 #[cfg(feature = "firstword")]
 pub use docmeleon_firstword as firstword;
 #[cfg(feature = "macwrite")]
@@ -60,6 +62,8 @@ use docmeleon_packing::mac_file::{self, DataFork};
 pub use docmeleon_pfswrite as pfswrite;
 #[cfg(feature = "pictures")]
 pub use docmeleon_pictures as pictures;
+#[cfg(feature = "prowrite")]
+pub use docmeleon_prowrite as prowrite;
 #[cfg(feature = "rtf")]
 pub use docmeleon_rtf as rtf;
 #[cfg(feature = "simpletext")]
@@ -77,6 +81,8 @@ pub use docmeleon_wordperfect as wordperfect;
 pub use docmeleon_wordpro as wordpro;
 #[cfg(feature = "wordstar")]
 pub use docmeleon_wordstar as wordstar;
+#[cfg(feature = "wordworth")]
+pub use docmeleon_wordworth as wordworth;
 #[cfg(feature = "works")]
 pub use docmeleon_works as works;
 #[cfg(feature = "write")]
@@ -125,6 +131,15 @@ pub enum Format {
     /// Lotus Word Pro 96 to 9.8, to read only.
     #[cfg(feature = "wordpro")]
     WordPro,
+    /// ProWrite for the Amiga; it is read only.
+    #[cfg(feature = "prowrite")]
+    ProWrite,
+    /// Wordworth for the Amiga and for Windows; it is read only.
+    #[cfg(feature = "wordworth")]
+    Wordworth,
+    /// Final Writer and Final Copy for the Amiga; it is read only.
+    #[cfg(feature = "finalwriter")]
+    FinalWriter,
     /// Word for DOS, versions 1 to 6. What is saved is of version 5.
     #[cfg(feature = "dosword")]
     DosWord,
@@ -231,6 +246,12 @@ impl Format {
         Format::PfsWrite,
         #[cfg(feature = "wordpro")]
         Format::WordPro,
+        #[cfg(feature = "prowrite")]
+        Format::ProWrite,
+        #[cfg(feature = "wordworth")]
+        Format::Wordworth,
+        #[cfg(feature = "finalwriter")]
+        Format::FinalWriter,
         #[cfg(feature = "dosword")]
         Format::DosWord,
         #[cfg(feature = "dosword")]
@@ -304,6 +325,12 @@ impl Format {
             Format::PfsWrite => "PFS:Write",
             #[cfg(feature = "wordpro")]
             Format::WordPro => "Word Pro",
+            #[cfg(feature = "prowrite")]
+            Format::ProWrite => "ProWrite",
+            #[cfg(feature = "wordworth")]
+            Format::Wordworth => "Wordworth",
+            #[cfg(feature = "finalwriter")]
+            Format::FinalWriter => "Final Writer",
             #[cfg(feature = "dosword")]
             Format::DosWord => "Word for DOS",
             #[cfg(feature = "dosword")]
@@ -372,6 +399,12 @@ impl Format {
             Format::PfsWrite => "pfs",
             #[cfg(feature = "wordpro")]
             Format::WordPro => "lwp",
+            #[cfg(feature = "prowrite")]
+            Format::ProWrite => "pw",
+            #[cfg(feature = "wordworth")]
+            Format::Wordworth => "ww",
+            #[cfg(feature = "finalwriter")]
+            Format::FinalWriter => "fw",
             #[cfg(feature = "dosword")]
             Format::DosWord => "wd5",
             #[cfg(feature = "dosword")]
@@ -454,6 +487,12 @@ impl Format {
             Format::Dca => false,
             #[cfg(feature = "wordpro")]
             Format::WordPro => false,
+            #[cfg(feature = "prowrite")]
+            Format::ProWrite => false,
+            #[cfg(feature = "wordworth")]
+            Format::Wordworth => false,
+            #[cfg(feature = "finalwriter")]
+            Format::FinalWriter => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -533,6 +572,18 @@ impl Format {
             Format::WordPro if docmeleon_wordpro::is_word_pro(data) => Match::Sure,
             #[cfg(feature = "wordpro")]
             Format::WordPro => Match::No,
+            #[cfg(feature = "prowrite")]
+            Format::ProWrite if docmeleon_prowrite::is_prowrite(data) => Match::Sure,
+            #[cfg(feature = "prowrite")]
+            Format::ProWrite => Match::No,
+            #[cfg(feature = "wordworth")]
+            Format::Wordworth if docmeleon_wordworth::is_wordworth(data) => Match::Sure,
+            #[cfg(feature = "wordworth")]
+            Format::Wordworth => Match::No,
+            #[cfg(feature = "finalwriter")]
+            Format::FinalWriter if docmeleon_finalwriter::is_final_writer(data) => Match::Sure,
+            #[cfg(feature = "finalwriter")]
+            Format::FinalWriter => Match::No,
             #[cfg(feature = "dosword")]
             Format::DosWord if docmeleon_dosword::is_dos_word(data) => Match::Sure,
             #[cfg(feature = "dosword")]
@@ -793,6 +844,21 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_wordpro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "prowrite")]
+        Format::ProWrite => {
+            let (document, losses) = docmeleon_prowrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "wordworth")]
+        Format::Wordworth => {
+            let (document, losses) = docmeleon_wordworth::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "finalwriter")]
+        Format::FinalWriter => {
+            let (document, losses) = docmeleon_finalwriter::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "dosword")]
         Format::DosWord | Format::MacWord1 => {
             if docmeleon_dosword::is_mac_word(data) != (format == Format::MacWord1) {
@@ -934,6 +1000,12 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::PfsWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "wordpro")]
         Format::WordPro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "prowrite")]
+        Format::ProWrite => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "wordworth")]
+        Format::Wordworth => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "finalwriter")]
+        Format::FinalWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "dosword")]
         Format::DosWord => {
             let (data, losses) = docmeleon_dosword::save(document, limits)?;

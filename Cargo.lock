@@ -33,6 +33,7 @@ dependencies = [
  "docmeleon-doc",
  "docmeleon-docx",
  "docmeleon-dosword",
+ "docmeleon-finalwriter",
  "docmeleon-firstword",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
@@ -41,6 +42,7 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-pfswrite",
  "docmeleon-pictures",
+ "docmeleon-prowrite",
  "docmeleon-rtf",
  "docmeleon-simpletext",
  "docmeleon-starwriter",
@@ -50,6 +52,7 @@ dependencies = [
  "docmeleon-wordperfect",
  "docmeleon-wordpro",
  "docmeleon-wordstar",
+ "docmeleon-wordworth",
  "docmeleon-works",
  "docmeleon-write",
  "docmeleon-writenow",
@@ -148,6 +151,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-finalwriter"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-firstword"
 version = "0.0.0"
 dependencies = [
@@ -225,6 +238,16 @@ dependencies = [
  "docmeleon-packing",
  "docmeleon-testing",
  "miniz_oxide",
+]
+
+[[package]]
+name = "docmeleon-prowrite"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
 ]
 
 [[package]]
@@ -315,6 +338,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-wordstar"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-wordworth"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",
