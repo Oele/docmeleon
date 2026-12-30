@@ -23,9 +23,11 @@ default = [
     "firstword",
     "geowrite",
     "ibmworks",
+    "fullwrite",
     "macwrite",
     "macwrite2",
     "macwritepro",
+    "nisus",
     "odt",
     "paige",
     "papyrus",
@@ -79,7 +81,7 @@ appleworksgs = ["dep:docmeleon-appleworksgs"]
 applix = ["dep:docmeleon-applix"]
 # WordStar 2000, to read.
 wordstar2000 = ["dep:docmeleon-wordstar2000"]
-# Paige
+# Paige, to read
 paige = ["dep:docmeleon-paige"]
 # DeScribe, to read.
 describe = ["dep:docmeleon-describe"]
@@ -97,6 +99,8 @@ macwrite = ["dep:docmeleon-macwrite"]
 macwrite2 = ["dep:docmeleon-macwrite2"]
 # MacWrite Pro, to read only.
 macwritepro = ["dep:docmeleon-macwritepro"]
+# FullWrite for the Macintosh, to read
+fullwrite = ["dep:docmeleon-fullwrite"]
 # 1st Word and 1st Word Plus, to read only
 firstword = ["dep:docmeleon-firstword"]
 # AbiWord, to read only.
@@ -111,6 +115,8 @@ odt = ["dep:docmeleon-odt"]
 pictures = ["dep:docmeleon-pictures"]
 # Rich Text Format.
 rtf = ["dep:docmeleon-rtf"]
+# Nisus and Nisus Writer for the Macintosh, to read
+nisus = ["dep:docmeleon-nisus"]
 # SimpleText and TeachText for the Macintosh, to read
 simpletext = ["dep:docmeleon-simpletext"]
 # Microsoft Works for the Macintosh, for DOS and for Windows, to read only.
@@ -141,9 +147,11 @@ docmeleon-finalwriter = { workspace = true, optional = true }
 docmeleon-firstword = { workspace = true, optional = true }
 docmeleon-geowrite = { workspace = true, optional = true }
 docmeleon-ibmworks = { workspace = true, optional = true }
+docmeleon-fullwrite = { workspace = true, optional = true }
 docmeleon-macwrite = { workspace = true, optional = true }
 docmeleon-macwrite2 = { workspace = true, optional = true }
 docmeleon-macwritepro = { workspace = true, optional = true }
+docmeleon-nisus = { workspace = true, optional = true }
 docmeleon-odt = { workspace = true, optional = true }
 docmeleon-packing.workspace = true
 docmeleon-paige = { workspace = true, optional = true }

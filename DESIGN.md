@@ -19,7 +19,7 @@ This page says what is hard to change later, and why it was chosen. What is not 
 | `docmeleon-cli` | The program `docmeleon`: says what is in a file, converts it, gives its text | the front door |
 | `docmeleon-testing` | Random documents, damaged files, and a way to say what a document comes to. Only for our own tests | core, text |
 
-So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP, XML and the chunks of IFF in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, Works (for the Macintosh, DOS and Windows), ClarisWorks, AppleWorks for the Apple II, AppleWorks GS, Applix Words, Ami Pro, Word Pro, 1st Word, AbiWord, DCA/RFT, GeoWrite, IBM Works for OS/2, DeScribe, SimpleText, StarWriter, Text602, ProWrite, Wordworth, Final Writer, Word of Psion, Quill, Paige, Papyrus, PFS:Write and its family, WriteNow, WordPerfect 4 and later and that for the Macintosh, WordStar, WordStar 2000, .doc, .docx with the XML of Word 2003, OpenDocument text with that of OpenOffice 1, Windows Write, Word for DOS with Word 1 for the Macintosh, the pictures, the front door, the program and the tests.
+So far there are the core, the text, character sets, fonts and print records of the Macintosh, OLE files, ZIP, XML and the chunks of IFF in the packing, RTF, MacWrite, MacWrite II, MacWrite Pro, FullWrite, Nisus, Works (for the Macintosh, DOS and Windows), ClarisWorks, AppleWorks for the Apple II, AppleWorks GS, Applix Words, Ami Pro, Word Pro, 1st Word, AbiWord, DCA/RFT, GeoWrite, IBM Works for OS/2, DeScribe, SimpleText, StarWriter, Text602, ProWrite, Wordworth, Final Writer, Word of Psion, Quill, Paige, Papyrus, PFS:Write and its family, WriteNow, WordPerfect 4 and later and that for the Macintosh, WordStar, WordStar 2000, .doc, .docx with the XML of Word 2003, OpenDocument text with that of OpenOffice 1, Windows Write, Word for DOS with Word 1 for the Macintosh, the pictures, the front door, the program and the tests.
 
 As a module for a web page (wasm32, `opt-level = "s"`, one unit, brotli), reading and writing, all formats together are 1.2 MB on 2026-12-29, and 1.3 MB with the conversion of pictures. One format alone is 129 KB (MacWrite II) to 348 KB (.doc with all its versions), of which about 120 KB is shared: 91 KB
 of that are tables of character sets, mostly of Chinese, Japanese and Korean.
@@ -109,7 +109,7 @@ words. Rounding within a format's own step is no loss.
 ## Recognising a file
 
 Each format looks at the bytes and answers no, maybe or sure; a file's name never decides. If no format is sure, the front door takes off the wrappers in which files of a Macintosh travelled (MacBinary, AppleSingle, BinHex; to a fixed depth)
-and asks again. The type that such a wrapper says, and the resource fork in it, are used for SimpleText only: its files are plain texts without them. The bytes tell enough for the others. So a wrapper can be looked at as a file and as what is in it, and the surer of the two holds.
+and asks again. The type that such a wrapper says, and the resource fork in it, are used for SimpleText and Nisus only: their files are plain texts without them. The bytes tell enough for the others. So a wrapper can be looked at as a file and as what is in it, and the surer of the two holds.
 If two formats are still equal, both are named and the program
 chooses.
 

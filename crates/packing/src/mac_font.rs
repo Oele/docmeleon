@@ -52,8 +52,11 @@ pub fn page(number: u16) -> Option<u16> {
         1 => 932,
         2 => 950,
         3 => 949,
-        7 => 10_007,
+        // Arabic, Hebrew, Greek, Cyrillic.
+        4..=7 => 10_000 + script,
         25 => 936,
+        // Central Europe.
+        29 => 10_029,
         _ => return None,
     })
 }

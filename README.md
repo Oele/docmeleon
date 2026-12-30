@@ -22,9 +22,11 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | Final Writer, Final Copy II for the Amiga | yes | no | [about it](docs/finalwriter.md) |
 | GeoWrite of GeoWorks Ensemble (.000), geoWrite of the Commodore 64 (.cvt) | yes | no | [about it](docs/geowrite.md) |
 | IBM Works for OS/2 (.lwp) | yes | no | [about it](docs/ibmworks.md) |
+| FullWrite for the Macintosh | yes | no | [about it](docs/fullwrite.md) |
 | MacWrite 1 to 5 | yes | yes | [about it](docs/macwrite.md) |
 | MacWrite II | yes | no | [about it](docs/macwrite2.md) |
 | MacWrite Pro | yes | no | [about it](docs/macwritepro.md) |
+| Nisus and Nisus Writer for the Macintosh | yes | no | [about it](docs/nisus.md) |
 | OpenDocument text (.odt; .ott and .fodt to read) | yes | yes | [about it](docs/odt.md) |
 | OpenOffice 1 and StarOffice 6 and 7 text (.sxw, .stw) | yes | no | [about it](docs/sxw.md) |
 | Paige, the text engine in America Online for the Macintosh, Panorama, Mariner Write Lite and others | yes | no | [about it](docs/paige.md) |

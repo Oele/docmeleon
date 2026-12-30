@@ -38,11 +38,13 @@ dependencies = [
  "docmeleon-dosword",
  "docmeleon-finalwriter",
  "docmeleon-firstword",
+ "docmeleon-fullwrite",
  "docmeleon-geowrite",
  "docmeleon-ibmworks",
  "docmeleon-macwrite",
  "docmeleon-macwrite2",
  "docmeleon-macwritepro",
+ "docmeleon-nisus",
  "docmeleon-odt",
  "docmeleon-packing",
  "docmeleon-paige",
@@ -211,6 +213,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docmeleon-fullwrite"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
 name = "docmeleon-geowrite"
 version = "0.0.0"
 dependencies = [
@@ -252,6 +264,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-macwritepro"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-nisus"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

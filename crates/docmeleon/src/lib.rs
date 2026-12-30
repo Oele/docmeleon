@@ -55,6 +55,8 @@ pub use docmeleon_dosword as dosword;
 pub use docmeleon_finalwriter as finalwriter;
 #[cfg(feature = "firstword")]
 pub use docmeleon_firstword as firstword;
+#[cfg(feature = "fullwrite")]
+pub use docmeleon_fullwrite as fullwrite;
 #[cfg(feature = "geowrite")]
 pub use docmeleon_geowrite as geowrite;
 #[cfg(feature = "ibmworks")]
@@ -65,6 +67,8 @@ pub use docmeleon_macwrite as macwrite;
 pub use docmeleon_macwrite2 as macwrite2;
 #[cfg(feature = "macwritepro")]
 pub use docmeleon_macwritepro as macwritepro;
+#[cfg(feature = "nisus")]
+pub use docmeleon_nisus as nisus;
 #[cfg(feature = "odt")]
 pub use docmeleon_odt as odt;
 use docmeleon_packing::mac_file::{self, DataFork};
@@ -205,6 +209,9 @@ pub enum Format {
     /// MacWrite Pro 1.0 and 1.5, which can be read only.
     #[cfg(feature = "macwritepro")]
     MacWritePro,
+    /// FullWrite and FullWrite Professional for the Macintosh; they are read only.
+    #[cfg(feature = "fullwrite")]
+    FullWrite,
     /// 1st Word and 1st Word Plus, for the Atari ST and others; they are read only.
     #[cfg(feature = "firstword")]
     FirstWord,
@@ -226,6 +233,9 @@ pub enum Format {
     /// Rich Text Format, of all versions.
     #[cfg(feature = "rtf")]
     Rtf,
+    /// Nisus and Nisus Writer for the Macintosh, in the wrapper of a Macintosh file; they are read only.
+    #[cfg(feature = "nisus")]
+    Nisus,
     /// SimpleText and TeachText for the Macintosh, in the wrapper of a Macintosh file; they are read only.
     #[cfg(feature = "simpletext")]
     SimpleText,
@@ -338,6 +348,8 @@ impl Format {
         Format::MacWrite2,
         #[cfg(feature = "macwritepro")]
         Format::MacWritePro,
+        #[cfg(feature = "fullwrite")]
+        Format::FullWrite,
         #[cfg(feature = "firstword")]
         Format::FirstWord,
         #[cfg(feature = "abiword")]
@@ -352,6 +364,8 @@ impl Format {
         Format::OpenOffice1,
         #[cfg(feature = "rtf")]
         Format::Rtf,
+        #[cfg(feature = "nisus")]
+        Format::Nisus,
         #[cfg(feature = "simpletext")]
         Format::SimpleText,
         #[cfg(feature = "works")]
@@ -441,6 +455,8 @@ impl Format {
             Format::MacWrite2 => "MacWrite II",
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => "MacWrite Pro",
+            #[cfg(feature = "fullwrite")]
+            Format::FullWrite => "FullWrite",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "1st Word",
             #[cfg(feature = "abiword")]
@@ -455,6 +471,8 @@ impl Format {
             Format::OpenOffice1 => "OpenOffice 1 text",
             #[cfg(feature = "rtf")]
             Format::Rtf => "Rich Text Format",
+            #[cfg(feature = "nisus")]
+            Format::Nisus => "Nisus and Nisus Writer",
             #[cfg(feature = "simpletext")]
             Format::SimpleText => "SimpleText and TeachText",
             #[cfg(feature = "works")]
@@ -539,6 +557,8 @@ impl Format {
             Format::MacWrite2 => "mw2",
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => "mwp",
+            #[cfg(feature = "fullwrite")]
+            Format::FullWrite => "fwr",
             #[cfg(feature = "firstword")]
             Format::FirstWord => "doc",
             #[cfg(feature = "abiword")]
@@ -553,6 +573,8 @@ impl Format {
             Format::OpenOffice1 => "sxw",
             #[cfg(feature = "rtf")]
             Format::Rtf => "rtf",
+            #[cfg(feature = "nisus")]
+            Format::Nisus => "nis",
             #[cfg(feature = "simpletext")]
             Format::SimpleText => "txt",
             #[cfg(feature = "works")]
@@ -645,6 +667,10 @@ impl Format {
             Format::Quill => false,
             #[cfg(feature = "ibmworks")]
             Format::IbmWorks => false,
+            #[cfg(feature = "nisus")]
+            Format::Nisus => false,
+            #[cfg(feature = "fullwrite")]
+            Format::FullWrite => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -792,6 +818,10 @@ impl Format {
             Format::MacWritePro if docmeleon_macwritepro::is_macwritepro(data) => Match::Sure,
             #[cfg(feature = "macwritepro")]
             Format::MacWritePro => Match::No,
+            #[cfg(feature = "fullwrite")]
+            Format::FullWrite if docmeleon_fullwrite::is_fullwrite(data) => Match::Sure,
+            #[cfg(feature = "fullwrite")]
+            Format::FullWrite => Match::No,
             #[cfg(feature = "firstword")]
             Format::FirstWord if docmeleon_firstword::is_first_word(data) => Match::Sure,
             #[cfg(feature = "firstword")]
@@ -818,6 +848,13 @@ impl Format {
             Format::Rtf if docmeleon_rtf::is_rtf(data) => Match::Sure,
             #[cfg(feature = "rtf")]
             Format::Rtf => Match::No,
+            #[cfg(feature = "nisus")]
+            // Its text may be one of another format, such as RTF.
+            Format::Nisus if docmeleon_nisus::is_nisus(data) => Match::Maybe,
+            #[cfg(feature = "nisus")]
+            Format::Nisus => Match::No,
+            #[cfg(all(feature = "simpletext", feature = "nisus"))]
+            Format::SimpleText if docmeleon_nisus::is_nisus(data) => Match::No,
             #[cfg(feature = "simpletext")]
             Format::SimpleText => match docmeleon_simpletext::kind(data) {
                 Some(docmeleon_simpletext::Kind::ReadOnly) => Match::Sure,
@@ -1126,6 +1163,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_macwritepro::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "fullwrite")]
+        Format::FullWrite => {
+            let (document, losses) = docmeleon_fullwrite::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "firstword")]
         Format::FirstWord => {
             let (document, losses) = docmeleon_firstword::open(data, limits)?;
@@ -1157,6 +1199,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
         #[cfg(feature = "rtf")]
         Format::Rtf => {
             let (document, losses) = docmeleon_rtf::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
+        #[cfg(feature = "nisus")]
+        Format::Nisus => {
+            let (document, losses) = docmeleon_nisus::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
         #[cfg(feature = "simpletext")]
@@ -1292,6 +1339,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::MacWrite2 => Err(Error::UnsupportedVersion),
         #[cfg(feature = "macwritepro")]
         Format::MacWritePro => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "fullwrite")]
+        Format::FullWrite => Err(Error::UnsupportedVersion),
         #[cfg(feature = "firstword")]
         Format::FirstWord => Err(Error::UnsupportedVersion),
         #[cfg(feature = "abiword")]
@@ -1312,6 +1361,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
             let (data, losses) = docmeleon_rtf::save(document, limits)?;
             Ok(Saved { data, losses })
         }
+        #[cfg(feature = "nisus")]
+        Format::Nisus => Err(Error::UnsupportedVersion),
         #[cfg(feature = "simpletext")]
         Format::SimpleText => Err(Error::UnsupportedVersion),
         #[cfg(feature = "works")]
@@ -1543,6 +1594,24 @@ mod tests {
         assert_eq!(recognise(old), (Match::Maybe, vec![Format::WordPerfect4]));
         assert_eq!(format(&mac_binary(b"TEXTttxt", old, b"")), plain(Match::Maybe));
         assert_eq!(recognise(&mac_binary(b"????????", old, b"")), (Match::Maybe, vec![Format::WordPerfect4]));
+    }
+
+    /// The text of a file of Nisus is one that any program can have made. Its wrapper says that this one did.
+    #[test]
+    fn a_text_of_nisus() {
+        use docmeleon_testing::mac_binary;
+        let limits = Limits::default();
+        let format = |data: &[u8]| (recognise(data), open(data, &limits).map(|opened| opened.format));
+        let text = b"Only text, of which nothing says what it is.\r";
+        for kind in [b"TEXTNISI", b"STATNISI", b"GLOSNISI"] {
+            let data = mac_binary(kind, text, b"");
+            assert_eq!(format(&data), ((Match::Maybe, vec![Format::Nisus]), Ok(Format::Nisus)));
+        }
+        // Its macros are no documents, and the text of another program is not its own.
+        assert_eq!(recognise(&mac_binary(b"SMACNISI", text, b"")), (Match::No, vec![]));
+        assert_eq!(recognise(&mac_binary(b"TEXTttxt", text, b"")).1, [Format::SimpleText]);
+        let rtf = mac_binary(b"TEXTNISI", b"{\\rtf1 Hello}", b"");
+        assert_eq!(format(&rtf), ((Match::Sure, vec![Format::Rtf]), Ok(Format::Rtf)));
     }
 
     #[test]

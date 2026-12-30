@@ -5,6 +5,8 @@ use std::borrow::Cow;
 use encoding_rs::Encoding;
 use oem_cp::code_table::{DECODING_TABLE_CP_MAP, ENCODING_TABLE_CP_MAP};
 
+use crate::mac_sets::upper_half;
+
 /// The set of the classic Mac OS in the West.
 pub const MAC_ROMAN: u16 = 10_000;
 /// The set of Windows in the West.
@@ -42,7 +44,10 @@ fn encoding(page: u16) -> Option<&'static Encoding> {
 
 /// Whether [`decode`] knows a set.
 pub fn is_known(page: u16) -> bool {
-    page != 1361 && (encoding(page).is_some() || DECODING_TABLE_CP_MAP.contains_key(&page))
+    page != 1361
+        && (encoding(page).is_some()
+            || upper_half(page).is_some()
+            || DECODING_TABLE_CP_MAP.contains_key(&page))
 }
 
 /// Whether a set is one of DOS with one byte for each character.
@@ -61,6 +66,10 @@ pub fn encode_dos(page: u16, c: char) -> Option<u8> {
 /// The text of these bytes in the set with this number, with [`UNKNOWN`] for each character that the set does not have.
 /// A set that is not known is read as that of Windows in the West.
 pub fn decode(page: u16, bytes: &[u8]) -> Cow<'_, str> {
+    if let Some(upper) = upper_half(page) {
+        let of = |&byte: &u8| byte.checked_sub(0x80).map_or(char::from(byte), |at| upper[usize::from(at)]);
+        return Cow::Owned(bytes.iter().map(of).collect());
+    }
     if let (None, Some(table)) = (encoding(page), DECODING_TABLE_CP_MAP.get(&page)) {
         return Cow::Owned(table.decode_string_lossy(bytes));
     }
@@ -183,6 +192,9 @@ mod tests {
         assert_eq!(mac_text(950, b"\xa4\xa4\xa4\xfd\xfe\xfd"), "中王™©");
         assert_eq!(mac_text(936, b"\xd6\xd0\x80\xd6"), "中ü\u{fffd}");
         assert_eq!(mac_text(MAC_ROMAN, b"a\xfe\xff"), decode(MAC_ROMAN, b"a\xfe\xff"));
+        assert_eq!(decode(10_005, b"\xf9\xec\xe5\xed\xa0a"), "\u{5e9}\u{5dc}\u{5d5}\u{5dd} a");
+        assert_eq!(decode(10_004, b"\xc7\xe4\xb1"), "\u{627}\u{644}\u{661}");
+        assert_eq!((decode(10_006, b"\xe1\xe2"), decode(10_029, b"\x8b\x97")), ("αβ".into(), "čó".into()));
         // One that nobody has: as Windows in the West.
         assert_eq!(decode(4, b"\xe9"), "é");
         assert_eq!([437, 850, 1252, 932, 10_000].map(is_known), [true; 5]);
