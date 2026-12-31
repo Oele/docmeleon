@@ -32,6 +32,7 @@ dependencies = [
  "docmeleon-atariworks",
  "docmeleon-chiwriter",
  "docmeleon-clarisworks",
+ "docmeleon-clearlook",
  "docmeleon-core",
  "docmeleon-dagesh",
  "docmeleon-dca",
@@ -156,6 +157,16 @@ dependencies = [
 
 [[package]]
 name = "docmeleon-clarisworks"
+version = "0.0.0"
+dependencies = [
+ "docmeleon-core",
+ "docmeleon-packing",
+ "docmeleon-testing",
+ "docmeleon-text",
+]
+
+[[package]]
+name = "docmeleon-clearlook"
 version = "0.0.0"
 dependencies = [
  "docmeleon-core",

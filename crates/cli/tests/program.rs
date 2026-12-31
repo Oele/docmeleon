@@ -119,6 +119,7 @@ fn says_what_is_wrong() {
         "jw    JustWrite and Q&A Write for Windows, to read only",
         "stw   ST Writer, to read only",
         "doc   DeskMate, to read only",
+        "ctx   Clearlook, to read only",
         #[cfg(feature = "hangul")]
         "hwp   Hangul, to read only",
         "tmd   TextMaker, to read only",

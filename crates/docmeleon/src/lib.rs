@@ -43,6 +43,8 @@ pub use docmeleon_atariworks as atariworks;
 pub use docmeleon_chiwriter as chiwriter;
 #[cfg(feature = "clarisworks")]
 pub use docmeleon_clarisworks as clarisworks;
+#[cfg(feature = "clearlook")]
+pub use docmeleon_clearlook as clearlook;
 pub use docmeleon_core as core;
 use docmeleon_core::{Budget, How, Place, What};
 pub use docmeleon_core::{Error, Limits, Losses};
@@ -255,6 +257,9 @@ pub enum Format {
     /// DeskMate, Tandy's programs for its computers with DOS: the documents of Text, to read only.
     #[cfg(feature = "deskmate")]
     DeskMate,
+    /// Clearlook, a word processor for OS/2 of Clearlook Corp. and Sundial Systems, to read only.
+    #[cfg(feature = "clearlook")]
+    Clearlook,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -435,6 +440,8 @@ impl Format {
         Format::StWriter,
         #[cfg(feature = "deskmate")]
         Format::DeskMate,
+        #[cfg(feature = "clearlook")]
+        Format::Clearlook,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -572,6 +579,8 @@ impl Format {
             Format::StWriter => "ST Writer",
             #[cfg(feature = "deskmate")]
             Format::DeskMate => "DeskMate",
+            #[cfg(feature = "clearlook")]
+            Format::Clearlook => "Clearlook",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -704,6 +713,8 @@ impl Format {
             Format::StWriter => "stw",
             #[cfg(feature = "deskmate")]
             Format::DeskMate => "doc",
+            #[cfg(feature = "clearlook")]
+            Format::Clearlook => "ctx",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -868,6 +879,8 @@ impl Format {
             Format::StWriter => false,
             #[cfg(feature = "deskmate")]
             Format::DeskMate => false,
+            #[cfg(feature = "clearlook")]
+            Format::Clearlook => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -1037,6 +1050,10 @@ impl Format {
             Format::DeskMate if docmeleon_deskmate::is_deskmate(data) => Match::Sure,
             #[cfg(feature = "deskmate")]
             Format::DeskMate => Match::No,
+            #[cfg(feature = "clearlook")]
+            Format::Clearlook if docmeleon_clearlook::is_clearlook(data) => Match::Sure,
+            #[cfg(feature = "clearlook")]
+            Format::Clearlook => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1447,6 +1464,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_deskmate::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "clearlook")]
+        Format::Clearlook => {
+            let (document, losses) = docmeleon_clearlook::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1677,6 +1699,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::StWriter => Err(Error::UnsupportedVersion),
         #[cfg(feature = "deskmate")]
         Format::DeskMate => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "clearlook")]
+        Format::Clearlook => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]

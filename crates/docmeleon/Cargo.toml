@@ -16,6 +16,7 @@ default = [
     "atariworks",
     "chiwriter",
     "clarisworks",
+    "clearlook",
     "dagesh",
     "dca",
     "describe",
@@ -125,6 +126,8 @@ justwrite = ["dep:docmeleon-justwrite"]
 stwriter = ["dep:docmeleon-stwriter"]
 # DeskMate, to read only
 deskmate = ["dep:docmeleon-deskmate"]
+# Clearlook, to read only
+clearlook = ["dep:docmeleon-clearlook"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -183,6 +186,7 @@ docmeleon-applix = { workspace = true, optional = true }
 docmeleon-atariworks = { workspace = true, optional = true }
 docmeleon-chiwriter = { workspace = true, optional = true }
 docmeleon-clarisworks = { workspace = true, optional = true }
+docmeleon-clearlook = { workspace = true, optional = true }
 docmeleon-core.workspace = true
 docmeleon-dagesh = { workspace = true, optional = true }
 docmeleon-dca = { workspace = true, optional = true }
