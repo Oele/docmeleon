@@ -43,6 +43,7 @@ default = [
     "pfswrite",
     "pictures",
     "pocketword",
+    "protext",
     "prowrite",
     "psion",
     "quill",
@@ -128,6 +129,8 @@ stwriter = ["dep:docmeleon-stwriter"]
 deskmate = ["dep:docmeleon-deskmate"]
 # Clearlook, to read only
 clearlook = ["dep:docmeleon-clearlook"]
+# Protext, which can only be read.
+protext = ["dep:docmeleon-protext"]
 # Hangul of Hancom, to read. Not in `default`: who turns it on has to show the sentence that Hancom asks for (see docs/hangul.md).
 hangul = ["dep:docmeleon-hangul"]
 # TextMaker, to read.
@@ -216,6 +219,7 @@ docmeleon-papyrus = { workspace = true, optional = true }
 docmeleon-pfswrite = { workspace = true, optional = true }
 docmeleon-pictures = { workspace = true, optional = true }
 docmeleon-pocketword = { workspace = true, optional = true }
+docmeleon-protext = { workspace = true, optional = true }
 docmeleon-prowrite = { workspace = true, optional = true }
 docmeleon-psion = { workspace = true, optional = true }
 docmeleon-quill = { workspace = true, optional = true }

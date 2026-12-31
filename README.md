@@ -21,6 +21,7 @@ pictures. It lays nothing out, edits nothing and shows nothing.
 | ClarisWorks 1 to 5, AppleWorks 5 and 6 | yes | no | [about it](docs/clarisworks.md) |
 | Clearlook for OS/2 (.ctx) | yes | no | [about it](docs/clearlook.md) |
 | Dagesh and Accent (.dgs, .acc) | yes | no | [about it](docs/dagesh.md) |
+| Protext for the Amstrad, Atari ST, Amiga and PC (.ptx, .doc) | yes | no | [about it](docs/protext.md) |
 | DCA/RFT of IBM DisplayWrite and others (.rft) | yes | no | [about it](docs/dca.md) |
 | DeScribe for OS/2 and Windows (.dwp) | yes | no | [about it](docs/describe.md) |
 | DeskMate, Text of Tandy (.doc) | yes | no | [about it](docs/deskmate.md) |

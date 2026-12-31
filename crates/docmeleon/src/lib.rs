@@ -103,6 +103,8 @@ pub use docmeleon_pfswrite as pfswrite;
 pub use docmeleon_pictures as pictures;
 #[cfg(feature = "pocketword")]
 pub use docmeleon_pocketword as pocketword;
+#[cfg(feature = "protext")]
+pub use docmeleon_protext as protext;
 #[cfg(feature = "prowrite")]
 pub use docmeleon_prowrite as prowrite;
 #[cfg(feature = "psion")]
@@ -260,6 +262,9 @@ pub enum Format {
     /// Clearlook, a word processor for OS/2 of Clearlook Corp. and Sundial Systems, to read only.
     #[cfg(feature = "clearlook")]
     Clearlook,
+    /// Protext for the Amstrad CPC and PCW, the Atari ST, the Amiga and the PC, by Arnor.
+    #[cfg(feature = "protext")]
+    Protext,
     /// Hangul, the word processor of Hancom: up to 97, and 2002 and later. Only to read. It is off unless it is asked for: Hancom
     /// asks that a product shows the sentence `docmeleon_hangul::NOTICE`.
     #[cfg(feature = "hangul")]
@@ -442,6 +447,8 @@ impl Format {
         Format::DeskMate,
         #[cfg(feature = "clearlook")]
         Format::Clearlook,
+        #[cfg(feature = "protext")]
+        Format::Protext,
         #[cfg(feature = "hangul")]
         Format::Hangul,
         #[cfg(feature = "textmaker")]
@@ -581,6 +588,8 @@ impl Format {
             Format::DeskMate => "DeskMate",
             #[cfg(feature = "clearlook")]
             Format::Clearlook => "Clearlook",
+            #[cfg(feature = "protext")]
+            Format::Protext => "Protext",
             #[cfg(feature = "hangul")]
             Format::Hangul => "Hangul",
             #[cfg(feature = "textmaker")]
@@ -715,6 +724,8 @@ impl Format {
             Format::DeskMate => "doc",
             #[cfg(feature = "clearlook")]
             Format::Clearlook => "ctx",
+            #[cfg(feature = "protext")]
+            Format::Protext => "ptx",
             #[cfg(feature = "hangul")]
             Format::Hangul => "hwp",
             #[cfg(feature = "textmaker")]
@@ -881,6 +892,8 @@ impl Format {
             Format::DeskMate => false,
             #[cfg(feature = "clearlook")]
             Format::Clearlook => false,
+            #[cfg(feature = "protext")]
+            Format::Protext => false,
             #[allow(unreachable_patterns, reason = "every format may be off")]
             _ => true,
         }
@@ -1054,6 +1067,12 @@ impl Format {
             Format::Clearlook if docmeleon_clearlook::is_clearlook(data) => Match::Sure,
             #[cfg(feature = "clearlook")]
             Format::Clearlook => Match::No,
+            #[cfg(feature = "protext")]
+            Format::Protext if docmeleon_protext::has_header(data) => Match::Sure,
+            #[cfg(feature = "protext")]
+            Format::Protext if docmeleon_protext::is_protext(data) => Match::Maybe,
+            #[cfg(feature = "protext")]
+            Format::Protext => Match::No,
             #[cfg(feature = "hangul")]
             Format::Hangul if docmeleon_hangul::is_hangul(data) => Match::Sure,
             #[cfg(feature = "hangul")]
@@ -1469,6 +1488,11 @@ fn open_bare(data: &[u8], format: Format, limits: &Limits) -> Result<Opened, Err
             let (document, losses) = docmeleon_clearlook::open(data, limits)?;
             Ok(Opened { format, document, losses })
         }
+        #[cfg(feature = "protext")]
+        Format::Protext => {
+            let (document, losses) = docmeleon_protext::open(data, limits)?;
+            Ok(Opened { format, document, losses })
+        }
         #[cfg(feature = "hangul")]
         Format::Hangul => {
             let (document, losses) = docmeleon_hangul::open(data, limits)?;
@@ -1701,6 +1725,8 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
         Format::DeskMate => Err(Error::UnsupportedVersion),
         #[cfg(feature = "clearlook")]
         Format::Clearlook => Err(Error::UnsupportedVersion),
+        #[cfg(feature = "protext")]
+        Format::Protext => Err(Error::UnsupportedVersion),
         #[cfg(feature = "hangul")]
         Format::Hangul => Err(Error::UnsupportedVersion),
         #[cfg(feature = "textmaker")]
@@ -1790,6 +1816,18 @@ pub fn save(document: &Document, format: Format, limits: &Limits) -> Result<Save
 #[cfg(all(test, feature = "macwrite", feature = "rtf"))]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "protext")]
+    #[test]
+    fn protext_with_and_without_its_header() {
+        let mut data = [0; 28];
+        data[..6].copy_from_slice(b"\0\0PROT");
+        data[18] = 28;
+        data[20] = 28;
+        data[24] = 28;
+        assert_eq!(Format::Protext.matches(&data), Match::Sure);
+        assert_eq!(Format::Protext.matches(b"A line \r\x8agoes on.\r\n"), Match::Maybe);
+    }
 
     #[test]
     fn files_are_known_by_their_bytes() {
